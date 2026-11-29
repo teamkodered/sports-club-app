@@ -1173,20 +1173,26 @@ export default function CRM() {
     try { const { data } = await supabase.from('settings').select('value').eq('key', 'club_name').maybeSingle(); if (data?.value) club = String(data.value).replace(/^"|"$/g, '') } catch { /* */ }
     const gd = rows.find(r => r.grading_date)?.grading_date || nextGradingDate
     const date = gd ? new Date(gd + 'T12:00:00').toLocaleDateString('en-GB') : ''
+    // one sheet (or more) per age group, as before -- each group starts on a new page, numbering from 1
     const PER = 29, pages = []
-    for (let i = 0; i < Math.max(rows.length, 1); i += PER) pages.push(rows.slice(i, i + PER))
+    const bands = [...new Set(rows.map(r => r.band))]
+    ;(bands.length ? bands : ['']).forEach(band => {
+      const list = rows.filter(r => r.band === band)
+      for (let i = 0; i < Math.max(list.length, 1); i += PER) pages.push({ band, start: i, list: list.slice(i, i + PER), part: Math.floor(i / PER) + 1, parts: Math.ceil(Math.max(list.length, 1) / PER) })
+    })
     const nums = Array.from({ length: 16 }, (_, i) => i + 1)
     const head = `<tr class="h"><th class="no">No</th><th class="nm">Name</th><th class="sm">License<br>No</th><th>Last<br>Grade</th><th class="sm">Grade<br>Taken</th>
       <th class="sm">Basics</th><th class="sm">Evasion</th><th>Power</th>${nums.map(n => `<th class="n">${n}</th>`).join('')}<th class="sm">Balance</th><th class="sm">Sparring</th><th>Speed</th><th>Result</th></tr>`
-    const body = pages.map((list, pi) => {
+    const body = pages.map(pg => {
+      const list = pg.list
       const lines = Array.from({ length: PER }, (_, k) => {
-        const r = list[k], n = pi * PER + k + 1
+        const r = list[k], n = pg.start + k + 1
         return `<tr><td class="no">${n}</td><td class="nm">${r ? esc(r.name) : ''}</td><td></td><td>${r ? esc(r.current_belt || '') : ''}</td><td>${r ? esc(r.grading_for || '') : ''}</td>
           <td></td><td></td><td></td>${nums.map(() => '<td></td>').join('')}<td></td><td></td><td></td><td></td></tr>`
       }).join('')
-      return `<div class="page"><table>
+      return `<div class="page">${pg.band ? `<div class="grp">${esc(pg.band)}${pg.parts > 1 ? ` (${pg.part} of ${pg.parts})` : ''}</div>` : ''}<table>
         <tr class="top"><td colspan="6">NAME OF CLUB : <b>${esc(club)}</b></td><td colspan="8">DATE : <b>${esc(date)}</b></td><td colspan="14">EXAMINER’S NAME :</td></tr>
-        ${head}${lines}</table><div class="foot">Grading Examiner’s Form${pages.length > 1 ? ` · page ${pi + 1} of ${pages.length}` : ''}</div></div>`
+        ${head}${lines}</table><div class="foot">Grading Examiner’s Form${pg.band ? ` · ${esc(pg.band)}` : ''}</div></div>`
     }).join('')
     const win = window.open('', '_blank')
     if (!win) { alert('Please allow pop-ups to print.'); return }
@@ -1200,6 +1206,7 @@ export default function CRM() {
       tr.h th { font-weight: normal; font-size: 8px; text-align: center; line-height: 1.1; height: 22px; }
       th.no, td.no { width: 18px; text-align: left; } th.nm, td.nm { width: 120px; text-align: left; } th.n { width: 14px; font-size: 8.5px; }
       .foot { font-size: 9px; margin-top: 14px; }
+      .grp { font-size: 13px; font-weight: bold; margin: 0 0 4px; }
     </style></head><body>${body}</body></html>`)
     win.document.close(); win.focus()
     setTimeout(() => win.print(), 400)
