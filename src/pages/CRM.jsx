@@ -383,6 +383,7 @@ export default function CRM() {
   // Head Coach: his venue's CRM -- enquiries (venue-limited in the database) and the tabs whose data
   // is already limited to his students. Club inbox, payments, gradings, notices etc. stay hidden.
   const HEAD_COACH_TABS = ['enquiries', 'missed_training', 'stopped_training', 'standing_orders', 'trackers', 'birthdays']
+  const [enqPillOpen, setEnqPillOpen] = useState(null)   // 'method' | 'stage' -- which enquiry filter pill is open
   const [enqVenue, setEnqVenue] = useState('all')
   const [enqSearch, setEnqSearch] = useState('')   // Enquiries search: name, phone, email, who it's for, notes   // admin's venue filter on enquiries
   const location = useLocation()
@@ -3829,7 +3830,8 @@ export default function CRM() {
 
       {tab === 'enquiries' && (
         <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          {/* toolbar: status · + Log new enquiry · Templates · Facebook import, Export on the right */}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
             <select value={enquiryStatusFilter} onChange={e => setEnquiryStatusFilter(e.target.value)} style={{ fontSize: 13 }}>
               <option value="all">All statuses</option>
               <option value="not_started">Not started</option>
@@ -3839,61 +3841,58 @@ export default function CRM() {
               <option value="not_interested">Not interested</option>
               <option value="waiting_list">Waiting list</option>
             </select>
-            <button className="btn btn-sm" onClick={() => setEnqTemplatesOpen(true)} title="View, edit and add enquiry message templates">📝 Templates</button>
-            {!isHeadCoach && <button className="btn btn-sm" disabled={repairing} onClick={repairWebsiteEnquiries}
-              title="Re-read recent website enquiry and booking emails and fix enquiries saved with a scrambled name/email or missing phone">
-              {repairing ? 'Repairing…' : '🔧 Repair website enquiries'}
-            </button>}
             <button className="btn btn-sm btn-primary" onClick={() => { setShowNewEnquiryForm(true); setEnquiryDraft({ name: '', contact_phone: '', contact_email: '', contact_method: 'call', enquiry_date: new Date().toISOString().split('T')[0], notes: '' }) }}>+ Log new enquiry</button>
-            <button className="btn btn-sm" onClick={() => exportToExcel(enquiries.map(e => ({
-              Name: e.name, Phone: e.contact_phone || '', Email: e.contact_email || '',
-              Method: e.contact_method, Date: e.enquiry_date, Status: e.status, Notes: e.notes || '',
-              'Linked member': e.members ? `${e.members.first_name} ${e.members.last_name}` : '',
-            })), 'enquiries')}>⬇️ Export</button>
-          </div>
-
-          <div style={{ marginBottom: 16 }}>
+            <button className="btn btn-sm" onClick={() => setEnqTemplatesOpen(true)} title="View, edit and add enquiry message templates">📝 Templates</button>
             <label className="btn btn-sm" style={{ cursor: 'pointer', display: 'inline-flex' }}>
               {importingFacebookLeads ? 'Importing…' : '📥 Import Facebook leads file'}
               <input type="file" accept=".xls,.xlsx,.csv" style={{ display: 'none' }} disabled={importingFacebookLeads}
                 onChange={e => { if (e.target.files[0]) importFacebookLeadsFile(e.target.files[0]); e.target.value = '' }} />
             </label>
-            {facebookImportResult && (
-              <span style={{ fontSize: 12, marginLeft: 10, color: facebookImportResult.error ? '#E24B4A' : 'var(--text-secondary)' }}>
-                {facebookImportResult.error || `Added ${facebookImportResult.added} new, skipped ${facebookImportResult.skipped} already imported`}
-              </span>
-            )}
+            <button className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => exportToExcel(enquiries.map(e => ({
+              Name: e.name, Phone: e.contact_phone || '', Email: e.contact_email || '',
+              Method: e.contact_method, Date: e.enquiry_date, Status: e.status, Notes: e.notes || '',
+              'Linked member': e.members ? `${e.members.first_name} ${e.members.last_name}` : '',
+            })), 'enquiries')}>⬇️ Export</button>
           </div>
+          {facebookImportResult && (
+            <div style={{ fontSize: 12, marginBottom: 10, color: facebookImportResult.error ? '#E24B4A' : 'var(--text-secondary)' }}>
+              {facebookImportResult.error || `Added ${facebookImportResult.added} new, skipped ${facebookImportResult.skipped} already imported`}
+            </div>
+          )}
 
-          <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            {[['all', 'All'], ['call', 'Call'], ['text', 'Text'], ['email', 'Email'], ['facebook_ad', 'Social media']].map(([val, label]) => (
-              <button key={val} onClick={() => setEnquiryMethodFilter(val)}
-                style={{ padding: '4px 12px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)',
-                  border: `1px solid ${enquiryMethodFilter === val ? '#378ADD' : 'var(--border)'}`,
-                  background: enquiryMethodFilter === val ? '#378ADD18' : 'transparent',
-                  color: enquiryMethodFilter === val ? '#378ADD' : 'var(--text-secondary)', fontWeight: enquiryMethodFilter === val ? 600 : 400 }}>
-                {label}
-              </button>
-            ))}
-            <div style={{ width: 1, height: 18, background: 'var(--border)', margin: '0 2px' }} />
-            {/* Stage counts -- reflect whichever method pill above is
-                selected (e.g. pressing "Call" shows how many phone
-                enquiries are at each stage, not the club-wide total),
-                and doubles as the status filter itself when pressed. */}
-            {[['not_started', 'Enquiries', '#EF9F27'], ['contacted', 'Contacted', '#378ADD'], ['trial_booked', 'Booked', '#8B5CF6'], ['attended', 'Attended', '#0EA5A4'], ['joined', 'Joined', '#1D9E75']].map(([val, label, colour]) => {
-              const count = enquiries.filter(e => e.status === val && (enquiryMethodFilter === 'all' || e.contact_method === enquiryMethodFilter)).length
-              const active = enquiryStatusFilter === val
-              return (
-                <button key={val} onClick={() => setEnquiryStatusFilter(active ? 'all' : val)}
-                  style={{ padding: '4px 12px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)',
-                    border: `1px solid ${active ? colour : 'var(--border)'}`,
-                    background: active ? colour + '18' : 'transparent',
-                    color: active ? colour : 'var(--text-secondary)', fontWeight: active ? 600 : 400 }}>
-                  {count} {label}
-                </button>
-              )
-            })}
-          </div>
+          {/* two pills: how they got in touch, and stage -- press one to open its choices, pick one and it closes */}
+          {(() => {
+            const METHODS = [['all', 'All'], ['call', 'Call'], ['text', 'Text'], ['email', 'Email'], ['facebook_ad', 'Social media']]
+            const STAGES = [['not_started', 'Enquiries', '#EF9F27'], ['contacted', 'Contacted', '#378ADD'], ['trial_booked', 'Booked', '#8B5CF6'], ['attended', 'Attended', '#0EA5A4'], ['joined', 'Joined', '#1D9E75']]
+            const countOf = val => enquiries.filter(e => e.status === val && (enquiryMethodFilter === 'all' || e.contact_method === enquiryMethodFilter)).length
+            const curMethod = METHODS.find(m => m[0] === enquiryMethodFilter) || METHODS[0]
+            const curStage = STAGES.find(st => st[0] === enquiryStatusFilter)
+            const pill = (on, colour) => ({ padding: '5px 14px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)',
+              border: `1px solid ${on ? colour : 'var(--border)'}`, background: on ? colour + '18' : 'transparent', color: on ? colour : 'var(--text-secondary)', fontWeight: on ? 600 : 400 })
+            return (
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button type="button" onClick={() => setEnqPillOpen(o => o === 'method' ? null : 'method')} style={pill(enquiryMethodFilter !== 'all' || enqPillOpen === 'method', '#378ADD')}>
+                    📞 {curMethod[0] === 'all' ? 'All methods' : curMethod[1]} {enqPillOpen === 'method' ? '▲' : '▼'}
+                  </button>
+                  <button type="button" onClick={() => setEnqPillOpen(o => o === 'stage' ? null : 'stage')} style={pill(!!curStage || enqPillOpen === 'stage', curStage ? curStage[2] : '#EF9F27')}>
+                    {curStage ? `${countOf(curStage[0])} ${curStage[1]}` : `All stages · ${STAGES.map(st => countOf(st[0])).join(' / ')}`} {enqPillOpen === 'stage' ? '▲' : '▼'}
+                  </button>
+                </div>
+                {enqPillOpen === 'method' && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                    {METHODS.map(([val, label]) => <button key={val} type="button" onClick={() => { setEnquiryMethodFilter(val); setEnqPillOpen(null) }} style={pill(enquiryMethodFilter === val, '#378ADD')}>{label}</button>)}
+                  </div>
+                )}
+                {enqPillOpen === 'stage' && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                    <button type="button" onClick={() => { setEnquiryStatusFilter('all'); setEnqPillOpen(null) }} style={pill(enquiryStatusFilter === 'all', '#888')}>All stages</button>
+                    {STAGES.map(([val, label, colour]) => <button key={val} type="button" onClick={() => { setEnquiryStatusFilter(val); setEnqPillOpen(null) }} style={pill(enquiryStatusFilter === val, colour)}>{countOf(val)} {label}</button>)}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
           {!isHeadCoach && enquiries.some(e => e.venue) && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
               {[['all', 'All venues'], ['kr-centre', 'KR Centre'], ['derby-moore', 'Derby Moore'], ['moorways', 'Moorways']].map(([k, l]) => {
