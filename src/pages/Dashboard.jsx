@@ -22,6 +22,8 @@ const MEDALS = ['🥇','🥈','🥉','🎖️']
 
 export default function Dashboard() {
   const [showQuickEnquiry, setShowQuickEnquiry] = useState(false)   // 📞 Quick enquiry tile
+  const [tilePrefs, setTilePrefs] = useSyncedPreference('dash_tiles', { order: [], hidden: [] })   // ✏️ tile order / hidden, per person
+  const [editTiles, setEditTiles] = useState(false)
   const { profile, isAdmin, isHeadCoach, pageAccess } = useAuth()
   const [websiteWaiting, setWebsiteWaiting] = useState(0) // 🌐 website profile changes waiting for a coach
   const showWebsite = isAdmin   // website profile approvals: admins only
@@ -379,65 +381,59 @@ export default function Dashboard() {
       })()}
 
       {showQuickEnquiry && <QuickEnquiry onClose={() => setShowQuickEnquiry(false)} />}
-      {/* Quick links */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, marginBottom: 14 }}>
-        {[
-          { label: 'Classes',    icon: '🗓️', to: '/classes',    colour: '#378ADD' },
-          { label: 'Check in',   icon: '✅', to: '/checkin',    colour: '#1D9E75' },
-          { label: 'Forms',      icon: '📝', to: '/forms',      colour: '#EF9F27' },
-          { label: 'Quick enquiry', icon: '📞', to: null, action: 'quickEnquiry', colour: '#06B6D4' },
-          { label: 'My App',     icon: '🎽', to: '/athlete-app', colour: '#8B5CF6' },
-          { label: 'Add Points', icon: '⭐', to: null, action: 'addPoints', colour: '#EC4899' },
-          { label: 'Trackers',   icon: '📈', to: '/trackers',   colour: '#E24B4A' },
-          { label: 'Coaching tools', icon: '🧰', to: '/coaching-tools', colour: '#64748B' },
-        ].filter(l => {
-          // only show shortcuts to pages this person can open (e.g. a Head Coach)
-          const PAGE = { '/classes': 'classes', '/forms': 'forms', '/trackers': 'crm', '/fixtures': 'fixtures', '/checkin': 'registers' }
-          if (l.action === 'addPoints') return pageAccess('registers') === 'edit'
-          if (l.action === 'quickEnquiry') return pageAccess('crm') !== 'none'
-          return !PAGE[l.to] || pageAccess(PAGE[l.to]) !== 'none'
-        }).map(l => l.action ? (
-          <button key={l.label} onClick={() => l.action === 'quickEnquiry' ? setShowQuickEnquiry(true) : setShowAddPoints(true)} style={{
-            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
-            padding: '14px 8px', background: l.colour + '12',
-            border: `1px solid ${l.colour}30`, borderRadius: 'var(--border-radius-lg)',
-            cursor: 'pointer', fontFamily: 'var(--font-sans)',
-          }}>
-            <span style={{ fontSize: 24 }}>{l.icon}</span>
-            <span style={{ fontSize: 12, fontWeight: 500, color: l.colour }}>{l.label}</span>
-          </button>
-        ) : (
-          <Link key={l.label} to={l.to} style={{
-            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
-            padding: '14px 8px', background: l.colour + '12',
-            border: `1px solid ${l.colour}30`, borderRadius: 'var(--border-radius-lg)',
-            textDecoration: 'none',
-          }}>
-            <span style={{ fontSize: 24 }}>{l.icon}</span>
-            <span style={{ fontSize: 12, fontWeight: 500, color: l.colour }}>{l.label}</span>
-          </Link>
-        ))}
-      </div>
-
-      {/* More shortcuts (same as the side menu): under My App / Add Points / Fixtures / Coaching tools */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 8, margin: '14px 0' }}>
-        {[
-          { label: 'Calendar', icon: '📆', to: '/calendar', colour: '#378ADD', page: 'calendar' },
-          { label: 'CRM',      icon: '💳', to: '/crm',      colour: '#1D9E75', page: 'crm' },
-          { label: 'Media',    icon: '🎬', to: '/media',    colour: '#E24B4A', page: 'media' },
-          ...(isAdmin ? [{ label: 'Settings', icon: '⚙️', to: '/settings', colour: '#64748B' }] : []),
-        ].filter(l => !l.page || pageAccess(l.page) !== 'none').map(l => (
-          <Link key={l.label} to={l.to} style={{
-            display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
-            padding: '14px 8px', background: l.colour + '12',
-            border: `1px solid ${l.colour}30`, borderRadius: 'var(--border-radius-lg)',
-            textDecoration: 'none',
-          }}>
-            <span style={{ fontSize: 24 }}>{l.icon}</span>
-            <span style={{ fontSize: 12, fontWeight: 500, color: l.colour }}>{l.label}</span>
-          </Link>
-        ))}
-      </div>
+      {/* Quick tiles -- editable: ✏️ Edit tiles to move them (◀ ▶) and hide / show them; saved for this person */}
+      {(() => {
+        const ALL = [
+          { key: 'classes', label: 'Classes', icon: '🗓️', to: '/classes', colour: '#378ADD', page: 'classes' },
+          { key: 'checkin', label: 'Check in', icon: '✅', to: '/checkin', colour: '#1D9E75', page: 'registers' },
+          { key: 'forms', label: 'Forms', icon: '📝', to: '/forms', colour: '#EF9F27', page: 'forms' },
+          { key: 'quickEnquiry', label: 'Quick enquiry', icon: '📞', action: 'quickEnquiry', colour: '#06B6D4', page: 'crm' },
+          { key: 'myapp', label: 'My App', icon: '🎽', to: '/athlete-app', colour: '#8B5CF6' },
+          { key: 'addPoints', label: 'Add Points', icon: '⭐', action: 'addPoints', colour: '#EC4899', page: 'registers', edit: true },
+          { key: 'trackers', label: 'Trackers', icon: '📈', to: '/trackers', colour: '#E24B4A', page: 'crm' },
+          { key: 'coaching', label: 'Coaching tools', icon: '🧰', to: '/coaching-tools', colour: '#64748B' },
+          { key: 'calendar', label: 'Calendar', icon: '📆', to: '/calendar', colour: '#378ADD', page: 'calendar' },
+          { key: 'crm', label: 'CRM', icon: '💳', to: '/crm', colour: '#1D9E75', page: 'crm' },
+          { key: 'media', label: 'Media', icon: '🎬', to: '/media', colour: '#E24B4A', page: 'media' },
+          ...(isAdmin ? [{ key: 'settings', label: 'Settings', icon: '⚙️', to: '/settings', colour: '#64748B' }] : []),
+        ].filter(l => !l.page || (l.edit ? pageAccess(l.page) === 'edit' : pageAccess(l.page) !== 'none'))
+        const order = [...(tilePrefs.order || []).filter(k => ALL.some(t => t.key === k)), ...ALL.map(t => t.key).filter(k => !(tilePrefs.order || []).includes(k))]
+        const hidden = new Set(tilePrefs.hidden || [])
+        const tiles = order.map(k => ALL.find(t => t.key === k)).filter(t => t && (editTiles || !hidden.has(t.key)))
+        const move = (k, d) => { const o = [...order], i = o.indexOf(k), j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; setTilePrefs({ ...tilePrefs, order: o }) }
+        const toggle = k => { const h = new Set(hidden); h.has(k) ? h.delete(k) : h.add(k); setTilePrefs({ ...tilePrefs, order, hidden: [...h] }) }
+        const tileStyle = (l, off) => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '14px 8px', background: l.colour + '12',
+          border: `1px ${editTiles ? 'dashed' : 'solid'} ${l.colour}${editTiles ? '88' : '30'}`, borderRadius: 'var(--border-radius-lg)', cursor: 'pointer',
+          fontFamily: 'var(--font-sans)', textDecoration: 'none', opacity: off ? 0.35 : 1, position: 'relative', minHeight: 76, boxSizing: 'border-box' })
+        const inner = l => <><span style={{ fontSize: 24 }}>{l.icon}</span><span style={{ fontSize: 12, fontWeight: 500, color: l.colour, textAlign: 'center' }}>{l.label}</span></>
+        return (
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginBottom: 6 }}>
+              {editTiles && <button type="button" className="btn btn-sm" onClick={() => setTilePrefs({ order: [], hidden: [] })}>Reset</button>}
+              <button type="button" className={`btn btn-sm${editTiles ? ' btn-primary' : ''}`} onClick={() => setEditTiles(v => !v)}>{editTiles ? '✓ Done' : '✏️ Edit tiles'}</button>
+            </div>
+            {editTiles && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>◀ ▶ move a tile · 👁 hide or show it · saved for you on every device</div>}
+            <div className="kc-dash-tiles" style={{ display: 'grid', gap: 8 }}>
+              {tiles.map((l, idx) => {
+                const off = hidden.has(l.key)
+                if (editTiles) return (
+                  <div key={l.key} style={tileStyle(l, off)}>
+                    {inner(l)}
+                    <div style={{ display: 'flex', gap: 4, marginTop: 2 }}>
+                      <button type="button" className="btn btn-sm" aria-label={`Move ${l.label} earlier`} disabled={idx === 0} onClick={() => move(l.key, -1)} style={{ padding: '2px 8px', minHeight: 32 }}>◀</button>
+                      <button type="button" className="btn btn-sm" aria-label={`${off ? 'Show' : 'Hide'} ${l.label}`} onClick={() => toggle(l.key)} style={{ padding: '2px 8px', minHeight: 32 }}>{off ? '🚫' : '👁'}</button>
+                      <button type="button" className="btn btn-sm" aria-label={`Move ${l.label} later`} disabled={idx === tiles.length - 1} onClick={() => move(l.key, 1)} style={{ padding: '2px 8px', minHeight: 32 }}>▶</button>
+                    </div>
+                  </div>
+                )
+                return l.action
+                  ? <button key={l.key} type="button" onClick={() => l.action === 'quickEnquiry' ? setShowQuickEnquiry(true) : setShowAddPoints(true)} style={tileStyle(l)}>{inner(l)}</button>
+                  : <Link key={l.key} to={l.to} style={tileStyle(l)}>{inner(l)}</Link>
+              })}
+            </div>
+          </div>
+        )
+      })()}
 
       {/* Recent points */}
       {recentPts.length > 0 && (

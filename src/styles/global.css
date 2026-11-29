@@ -2269,3 +2269,23 @@ body.kc-bh .kc-bh-openwrap { will-change: auto; }
 
 /* room below an open section, so its last boxes (e.g. Watt bike reps) can always be scrolled up above the keyboard */
 body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
+
+/* ── 📱 Phone bottom bar (staff) ── */
+.kc-bottom-bar { display: none; }
+@media (max-width: 767px) {
+  .has-bottom-bar { --kc-bb: calc(62px + env(safe-area-inset-bottom, 0px)); }
+  .kc-bottom-bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    height: var(--kc-bb); padding-bottom: env(safe-area-inset-bottom, 0px); box-sizing: border-box; background: var(--bg); border-top: 1px solid var(--border); }
+  .kc-bb-item { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--text-secondary); text-decoration: none;
+    font-size: 11px; font-weight: 700; background: none; border: none; font-family: inherit; cursor: pointer; min-height: 48px; }
+  .kc-bb-item.on { color: #FF5A57; }
+  .has-bottom-bar .app-main { padding-bottom: calc(var(--kc-bb) + 12px) !important; }
+  .has-bottom-bar .app-menu-btn { display: none !important; }            /* More replaces the floating menu button */
+  .has-bottom-bar .app-sidebar { padding-bottom: var(--kc-bb); }          /* the menu's last items stay above the bar */
+  /* things pinned to the bottom of the screen sit above the bar */
+  .has-bottom-bar .reg-m-bulk { bottom: var(--kc-bb); }
+  .has-bottom-bar .reg-m-undo, .has-bottom-bar .enq-undo, .has-bottom-bar .reg-undo-any { bottom: calc(var(--kc-bb) + 12px); }
+}
+/* Coach home tiles: 4 across on a PC, 3 on a phone */
+.kc-dash-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 640px) { .kc-dash-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

@@ -451,6 +451,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
   const cardSwipe = useRef(null)
   // Register rows: mini photo or initials in the avatar (remembered on this device)
   const showRowPhotos = true // photos always on for now (the photos/initials toggle was removed)
+  const [brokenPhotos, setBrokenPhotos] = useState({})   // photos that failed to load -> initials instead
   const [mCardTab, setMCardTab] = useState({})
   const [contactMore, setContactMore] = useState({}) // contact card: parent/guardian + emergency open, per student // mobile expanded card: 'contact' | 'profile' per student
   const photoInputRef = useRef(null)
@@ -2336,7 +2337,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
                             // Photo: tap shows it large (tap again to close). No photo: initials open the details as before.
                             if (showRowPhotos && st.photo_url) setEnlargedPhoto(st.photo_url)
                             else setMExpanded(open ? null : st.id)
-                          }}>{showRowPhotos && st.photo_url ? <img src={st.photo_url} alt="" loading="lazy" className="reg-m-avatar-img" /> : initials}</button>
+                          }}>{showRowPhotos && st.photo_url && !brokenPhotos[st.id] ? <img src={st.photo_url} alt="" decoding="async" className="reg-m-avatar-img" onError={() => setBrokenPhotos(b => ({ ...b, [st.id]: true }))} /> : initials}</button>
                       )}
                       <div className="reg-m-body">
                         <div className="reg-m-name">

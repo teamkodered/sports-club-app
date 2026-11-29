@@ -127,7 +127,7 @@ export default function Layout() {
   return (
     <>
     <JoinConfirmPrompt />
-    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-tertiary)' }}>
+    <div className={isStaff ? 'has-bottom-bar' : undefined} style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg-tertiary)' }}>
 
       {/* Mobile overlay */}
       {mobileOpen && (
@@ -331,6 +331,27 @@ export default function Layout() {
           <Outlet />
         </div>
       </main>
+
+      {/* 📱 Phone bottom bar (staff): the four most-used pages + More (opens the full menu, so every page stays one tap away) */}
+      {isStaff && (
+        <nav className="kc-bottom-bar" aria-label="Main">
+          {[['/dashboard', 'Home', 'dashboard', '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>'],
+            ['/registers', 'Registers', 'registers', '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/>'],
+            ['/students', 'Students', 'students', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'],
+            ['/crm', 'CRM', 'crm', '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/>']]
+            .filter(([, , page]) => pageAccess(page) !== 'none')
+            .map(([to, label, , icon]) => (
+              <NavLink key={to} to={to} onClick={close} className={({ isActive }) => `kc-bb-item${isActive ? ' on' : ''}`}>
+                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: icon }} />
+                <span>{label}</span>
+              </NavLink>
+            ))}
+          <button type="button" className={`kc-bb-item${mobileOpen ? ' on' : ''}`} onClick={() => setMobileOpen(v => !v)} aria-label="More pages">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+            <span>More</span>
+          </button>
+        </nav>
+      )}
 
       {/* Mobile hamburger */}
       {!hideMobileMenuButton && (

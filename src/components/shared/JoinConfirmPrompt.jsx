@@ -85,7 +85,7 @@ export default function JoinConfirmPrompt() {
       )}
       {!ask && waiting.length > 0 && (
         <button type="button" onClick={() => { setAsk(waiting[0]); setWaiting(w => w.slice(1)) }}
-          style={{ position: 'fixed', right: 14, bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))', zIndex: 850, borderRadius: 20, padding: '8px 14px', border: '1px solid #EF9F27', background: '#1A1F24', color: '#EF9F27', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: '0 4px 14px rgba(0,0,0,0.4)' }}>
+          style={{ position: 'fixed', right: 14, bottom: 'calc(var(--kc-bb, 0px) + 14px + env(safe-area-inset-bottom, 0px))', zIndex: 850, borderRadius: 20, padding: '8px 14px', border: '1px solid #EF9F27', background: '#1A1F24', color: '#EF9F27', fontWeight: 700, fontSize: 13, cursor: 'pointer', boxShadow: '0 4px 14px rgba(0,0,0,0.4)' }}>
           ⏳ {waiting.length} to confirm — {waiting[0].name} joined?
         </button>
       )}
