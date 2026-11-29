@@ -1164,17 +1164,45 @@ export default function CRM() {
     setTimeout(() => win.print(), 300)
   }
 
-  function printExaminersForm(rows) {
-    const bandsPresent = [...new Set(rows.map(r => r.band))]
-    let html = `<h1>Grading examiners form</h1><p style="font-size:12px;color:#666;">${new Date().toLocaleDateString('en-GB')}</p>`
-    bandsPresent.forEach(band => {
-      html += `<h2>${band}</h2><table><thead><tr><th>Name</th><th>Age</th><th>Current belt</th><th>Grading for</th><th>Result</th></tr></thead><tbody>`
-      rows.filter(r => r.band === band).forEach(r => {
-        html += `<tr><td>${r.name}</td><td>${r.age ?? ''}</td><td>${r.current_belt || ''}</td><td>${r.grading_for}</td><td>PASS&nbsp;&nbsp;/&nbsp;&nbsp;REFER&nbsp;&nbsp;/&nbsp;&nbsp;FAIL</td></tr>`
-      })
-      html += `</tbody></table>`
-    })
-    printGradingWindow('Examiners form', html)
+  // 🖨️ Examiners form -- the PKA "Grading Examiner's Form" layout: landscape, club / date / examiner across the top,
+  // No · Name · Licence No · Last Grade · Grade Taken · Basics · Evasion · Power · 1–16 · Balance · Sparring · Speed · Result,
+  // 29 rows a page (more students = more pages; blank rows to fill each page)
+  async function printExaminersForm(rows) {
+    const esc = v => String(v ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
+    let club = 'KR Centre'
+    try { const { data } = await supabase.from('settings').select('value').eq('key', 'club_name').maybeSingle(); if (data?.value) club = String(data.value).replace(/^"|"$/g, '') } catch { /* */ }
+    const gd = rows.find(r => r.grading_date)?.grading_date || nextGradingDate
+    const date = gd ? new Date(gd + 'T12:00:00').toLocaleDateString('en-GB') : ''
+    const PER = 29, pages = []
+    for (let i = 0; i < Math.max(rows.length, 1); i += PER) pages.push(rows.slice(i, i + PER))
+    const nums = Array.from({ length: 16 }, (_, i) => i + 1)
+    const head = `<tr class="h"><th class="no">No</th><th class="nm">Name</th><th class="sm">License<br>No</th><th>Last<br>Grade</th><th class="sm">Grade<br>Taken</th>
+      <th class="sm">Basics</th><th class="sm">Evasion</th><th>Power</th>${nums.map(n => `<th class="n">${n}</th>`).join('')}<th class="sm">Balance</th><th class="sm">Sparring</th><th>Speed</th><th>Result</th></tr>`
+    const body = pages.map((list, pi) => {
+      const lines = Array.from({ length: PER }, (_, k) => {
+        const r = list[k], n = pi * PER + k + 1
+        return `<tr><td class="no">${n}</td><td class="nm">${r ? esc(r.name) : ''}</td><td></td><td>${r ? esc(r.current_belt || '') : ''}</td><td>${r ? esc(r.grading_for || '') : ''}</td>
+          <td></td><td></td><td></td>${nums.map(() => '<td></td>').join('')}<td></td><td></td><td></td><td></td></tr>`
+      }).join('')
+      return `<div class="page"><table>
+        <tr class="top"><td colspan="6">NAME OF CLUB : <b>${esc(club)}</b></td><td colspan="8">DATE : <b>${esc(date)}</b></td><td colspan="14">EXAMINER’S NAME :</td></tr>
+        ${head}${lines}</table><div class="foot">Grading Examiner’s Form${pages.length > 1 ? ` · page ${pi + 1} of ${pages.length}` : ''}</div></div>`
+    }).join('')
+    const win = window.open('', '_blank')
+    if (!win) { alert('Please allow pop-ups to print.'); return }
+    win.document.write(`<html><head><title>Grading Examiner's Form</title><style>
+      @page { size: A4 landscape; margin: 10mm; }
+      body { font-family: Arial, sans-serif; color: #000; margin: 0; }
+      .page { page-break-after: always; } .page:last-child { page-break-after: auto; }
+      table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+      td, th { border: 1px solid #000; font-size: 9px; padding: 1px 3px; height: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      tr.top td { font-size: 11px; height: 26px; }
+      tr.h th { font-weight: normal; font-size: 8px; text-align: center; line-height: 1.1; height: 22px; }
+      th.no, td.no { width: 18px; text-align: left; } th.nm, td.nm { width: 120px; text-align: left; } th.n { width: 14px; font-size: 8.5px; }
+      .foot { font-size: 9px; margin-top: 14px; }
+    </style></head><body>${body}</body></html>`)
+    win.document.close(); win.focus()
+    setTimeout(() => win.print(), 400)
   }
 
   function printCertificateList(rows) {
