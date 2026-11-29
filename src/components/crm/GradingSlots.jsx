@@ -11,6 +11,10 @@ export const DEFAULT_SLOTS = [
   { time: '10:15', label: '7–13 years · Red – Green', minAge: 7, maxAge: 13, from: 'Red', to: 'Green' },
   { time: '11:15', label: '7+ · Blue – Brown tag / Junior black', minAge: 7, maxAge: 99, from: 'Blue', to: 'Black' },
 ]
+// 💬 confirmation message -- {parent} {child} {name} {date} {time} {venue} {grade} {price}
+export const DEFAULT_MSG = "Hi {parent}, {child}'s grading is confirmed for {date} at {time} at {venue}. They're grading for {grade}. The grading fee is £{price} -- please pay before the day if you haven't already. Please arrive 15 minutes early in full kit. Any questions, just reply. Thanks, KR Centre"
+const bandOf = gf => /black|\bdan\b/i.test(gf || '') ? 'black' : /brown/i.test(gf || '') ? 'brown' : 'standard'
+const ukPhone = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '44' + d.slice(1); return d.length >= 10 ? d : '' }
 export function pickSlot(r, slots) {
   const age = Number(r.age), g = rank(r.grading_for)
   const fits = s => (s.minAge == null || age >= s.minAge) && (s.maxAge == null || age <= s.maxAge)
@@ -20,7 +24,46 @@ export function pickSlot(r, slots) {
 
 export default function GradingSlots({ rows, onSaved, onPrintExaminers }) {
   const [slots, setSlots] = useState(DEFAULT_SLOTS), [edit, setEdit] = useState(false), [busy, setBusy] = useState(false)
-  useEffect(() => { supabase.from('settings').select('value').eq('key', 'grading_slots').maybeSingle().then(({ data }) => { if (Array.isArray(data?.value) && data.value.length) setSlots(data.value) }) }, [])
+  const [msg, setMsg] = useState(DEFAULT_MSG), [editMsg, setEditMsg] = useState(false), [venue, setVenue] = useState('KR Centre'), [prices, setPrices] = useState({})
+  const [sent, setSent] = useState({})   // id -> true once WhatsApp / Text was opened for them (this visit + saved)
+  useEffect(() => {
+    supabase.from('settings').select('key, value').in('key', ['grading_slots', 'grading_slot_message', 'club_name']).then(({ data }) => {
+      (data || []).forEach(r => {
+        if (r.key === 'grading_slots' && Array.isArray(r.value) && r.value.length) setSlots(r.value)
+        if (r.key === 'grading_slot_message' && r.value) setMsg(String(r.value).replace(/^"|"$/g, ''))
+        if (r.key === 'club_name' && r.value) setVenue(String(r.value).replace(/^"|"$/g, ''))
+      })
+    })
+    supabase.from('fee_items').select('band, price').eq('kind', 'grading').then(({ data }) => setPrices(Object.fromEntries((data || []).map(x => [x.band, Number(x.price)]))))
+  }, [])
+  const phoneOf = r => r.students?.guardian_phone || r.students?.members?.phone || ''
+  const textFor = (r, time) => {
+    const child = (r.students?.members?.first_name || String(r.name || '').split(' ')[0] || '').trim()
+    const parent = String(r.students?.guardian_name || '').trim().split(' ')[0] || 'there'
+    const date = r.grading_date ? new Date(r.grading_date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : 'the grading day'
+    const price = prices[bandOf(r.grading_for)]
+    return msg.replace(/\{parent\}/g, parent).replace(/\{child\}/g, child).replace(/\{name\}/g, r.name || child).replace(/\{date\}/g, date)
+      .replace(/\{time\}/g, time).replace(/\{venue\}/g, venue).replace(/\{grade\}/g, r.grading_for || '').replace(/\{price\}/g, price ? price.toFixed(2) : '--')
+  }
+  async function markSent(r) {
+    setSent(x => ({ ...x, [r.id]: true }))
+    await supabase.from('grading_expressions').update({ slot_messaged_at: new Date().toISOString() }).eq('id', r.id)
+  }
+  function sendWa(r, time) {
+    const ph = ukPhone(phoneOf(r))
+    window.open(ph ? `https://wa.me/${ph}?text=${encodeURIComponent(textFor(r, time))}` : `https://wa.me/?text=${encodeURIComponent(textFor(r, time))}`, '_blank')
+    markSent(r)
+  }
+  function sendSms(r, time) {
+    const ph = String(phoneOf(r)).replace(/[^\d+]/g, '')
+    window.location.href = `sms:${ph}?&body=${encodeURIComponent(textFor(r, time))}`
+    markSent(r)
+  }
+  async function saveMsg() {
+    const { error } = await supabase.from('settings').upsert({ key: 'grading_slot_message', value: msg }, { onConflict: 'key' })
+    if (error) return alert(error.message)
+    setEditMsg(false)
+  }
   const byTime = useMemo(() => {
     const m = Object.fromEntries(slots.map(s => [s.time, []])); m.none = []
     rows.forEach(r => { const t = r.time_slot && m[r.time_slot] ? r.time_slot : 'none'; m[t].push(r) })
@@ -64,7 +107,20 @@ export default function GradingSlots({ rows, onSaved, onPrintExaminers }) {
         <button className="btn btn-sm" disabled={busy} onClick={() => autoAllocate(true)}>↻ Re-allocate all</button>
         <button className="btn btn-sm" onClick={printList}>🖨️ Print slot lists</button>
         <button className="btn btn-sm" onClick={() => setEdit(v => !v)}>⚙️ Slots</button>
+        <button className="btn btn-sm" onClick={() => setEditMsg(v => !v)}>💬 Message</button>
       </div>
+      {editMsg && (
+        <div style={{ border: '1px dashed var(--border-strong)', borderRadius: 8, padding: 10, marginBottom: 10, fontSize: 12 }}>
+          <b>Confirmation message</b> <span style={{ color: 'var(--text-tertiary)' }}>-- fills in: {'{parent} {child} {date} {time} {venue} {grade} {price}'}</span>
+          <textarea rows={4} value={msg} onChange={e => setMsg(e.target.value)} style={{ width: '100%', margin: '6px 0', resize: 'vertical' }} />
+          {rows[0] && <div style={{ fontSize: 11, color: 'var(--text-secondary)', background: 'var(--bg-secondary)', padding: 8, borderRadius: 6, marginBottom: 6 }}>Preview: {textFor(rows[0], rows[0].time_slot || slots[0]?.time || '')}</div>}
+          <div style={{ display: 'flex', gap: 6 }}>
+            <button className="btn btn-sm btn-primary" onClick={saveMsg}>Save message</button>
+            <button className="btn btn-sm" onClick={() => setMsg(DEFAULT_MSG)}>Reset to standard</button>
+          </div>
+          {!Object.keys(prices).length && <div style={{ color: '#EF9F27', marginTop: 6 }}>Set the grading prices in Sell → Gradings, courses & Level Up → ⚙️ Prices so {'{price}'} fills in.</div>}
+        </div>
+      )}
       {edit && (
         <div style={{ border: '1px dashed var(--border-strong)', borderRadius: 8, padding: 10, marginBottom: 10, fontSize: 12 }}>
           {slots.map((s, i) => (
@@ -91,9 +147,16 @@ export default function GradingSlots({ rows, onSaved, onPrintExaminers }) {
             </div>
             <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 8 }}>{c.sub}</div>
             {c.key !== 'none' && byTime[c.key].length > 0 && <button className="btn btn-sm" style={{ fontSize: 11, marginBottom: 6 }} onClick={() => onPrintExaminers(byTime[c.key], `${c.title} · ${c.sub}`)}>🖨️ Examiners form for {c.title}</button>}
+            {c.key !== 'none' && byTime[c.key].length > 0 && <div style={{ fontSize: 10, color: 'var(--text-tertiary)', marginBottom: 4 }}>💬 WhatsApp · ✉️ Text -- green once sent ({byTime[c.key].filter(r => sent[r.id] || r.slot_messaged_at).length}/{byTime[c.key].length})</div>}
             {byTime[c.key].map(r => (
               <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '4px 0', borderTop: '1px solid var(--border)' }}>
                 <span style={{ flex: 1, minWidth: 0 }}><b>{r.name}</b> <span style={{ color: 'var(--text-tertiary)' }}>{r.age ?? ''} · {r.current_belt || '—'} → {r.grading_for}</span></span>
+                {c.key !== 'none' && <>
+                  <button type="button" title={phoneOf(r) ? `WhatsApp ${phoneOf(r)}` : 'No number on file -- WhatsApp will ask who to send to'} onClick={() => sendWa(r, c.key)}
+                    style={{ fontSize: 13, padding: '1px 5px', borderRadius: 6, border: '1px solid #25D36688', background: (sent[r.id] || r.slot_messaged_at) ? '#25D36633' : 'transparent', cursor: 'pointer' }}>💬</button>
+                  <button type="button" title={phoneOf(r) ? `Text ${phoneOf(r)}` : 'No number on file'} onClick={() => sendSms(r, c.key)}
+                    style={{ fontSize: 13, padding: '1px 5px', borderRadius: 6, border: '1px solid var(--border)', background: (sent[r.id] || r.slot_messaged_at) ? '#25D36622' : 'transparent', cursor: 'pointer' }}>✉️</button>
+                </>}
                 <select value={c.key === 'none' ? '' : c.key} disabled={busy} onChange={e => setSlot([r.id], e.target.value || null)} style={{ fontSize: 11, maxWidth: 82 }} title="Move to another slot">
                   {c.key === 'none' && <option value="">Move…</option>}
                   {slots.map(s => <option key={s.time} value={s.time}>{s.time}</option>)}
