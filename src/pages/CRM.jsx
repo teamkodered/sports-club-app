@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment, useRef } from 'react'
+import GradingSlots from '../components/crm/GradingSlots.jsx'
 import { sessionGroups, isTrainingRow } from '../lib/sessionGroups.js'
 import { mainFirst } from '../lib/mainClass.js'
 import GradingRequestSheet from '../components/shared/GradingRequestSheet.jsx'
@@ -888,6 +889,7 @@ export default function CRM() {
   const [gradingQ, setGradingQ] = useState('')               // type to search (name) -- both views
   const [gradingOkF, setGradingOkF] = useState('all')        // 'all' | 'waiting' (not OK'd) | 'ok' (coach OK'd)
   const [gradingApprF, setGradingApprF] = useState('all')    // 'all' | 'approved' | 'not' (admin approval)
+  const [showSlots, setShowSlots] = useState(false)   // 🕘 grading time slots panel
   const [gradingPaidF, setGradingPaidF] = useState('all')    // 'all' | 'paid' | 'unpaid' (grading fee)
   const [gradingSheet, setGradingSheet] = useState(null)     // request opened by tapping it
   const gradingNameOf = r => (r.students?.members ? `${r.students.members.first_name} ${r.students.members.last_name}` : (r.student_name || r.name || '')).toLowerCase()
@@ -1167,7 +1169,7 @@ export default function CRM() {
   // 🖨️ Examiners form -- the PKA "Grading Examiner's Form" layout: landscape, club / date / examiner across the top,
   // No · Name · Licence No · Last Grade · Grade Taken · Basics · Evasion · Power · 1–16 · Balance · Sparring · Speed · Result,
   // 29 rows a page (more students = more pages; blank rows to fill each page)
-  async function printExaminersForm(rows) {
+  async function printExaminersForm(rows, groupTitle = null) {
     const esc = v => String(v ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
     let club = 'KR Centre'
     try { const { data } = await supabase.from('settings').select('value').eq('key', 'club_name').maybeSingle(); if (data?.value) club = String(data.value).replace(/^"|"$/g, '') } catch { /* */ }
@@ -1175,9 +1177,10 @@ export default function CRM() {
     const date = gd ? new Date(gd + 'T12:00:00').toLocaleDateString('en-GB') : ''
     // one sheet (or more) per age group, as before -- each group starts on a new page, numbering from 1
     const PER = 29, pages = []
-    const bands = [...new Set(rows.map(r => r.band))]
+    // a time slot's form = one group titled with the slot; otherwise one per age group
+    const bands = groupTitle ? [groupTitle] : [...new Set(rows.map(r => r.band))]
     ;(bands.length ? bands : ['']).forEach(band => {
-      const list = rows.filter(r => r.band === band)
+      const list = groupTitle ? rows : rows.filter(r => r.band === band)
       for (let i = 0; i < Math.max(list.length, 1); i += PER) pages.push({ band, start: i, list: list.slice(i, i + PER), part: Math.floor(i / PER) + 1, parts: Math.ceil(Math.max(list.length, 1) / PER) })
     })
     const nums = Array.from({ length: 16 }, (_, i) => i + 1)
@@ -5563,10 +5566,13 @@ export default function CRM() {
                   <button className="btn btn-sm" style={{ borderColor: '#8B5CF6', color: '#8B5CF6', fontWeight: 700 }} onClick={() => sendGradingToCoaches(selectedRows)}>📤 Send to coaches</button>
                   <button className="btn btn-sm" onClick={() => setShowOrderForm(v => !v)}>📋 Generate belt order form</button>
                   <button className="btn btn-sm" onClick={() => printExaminersForm(selectedRows)}>🖨️ Print examiners form</button>
+                  <button className={`btn btn-sm${showSlots ? ' btn-primary' : ''}`} onClick={() => setShowSlots(v => !v)}>🕘 Time slots</button>
                   <button className="btn btn-sm" onClick={() => printCertificateList(selectedRows)}>🖨️ Print certificate list</button>
                   <button className="btn btn-sm" onClick={() => setShowBeltStock(v => !v)}>📦 Stock list of belts</button>
                 </div>
 
+                {showSlots && <GradingSlots rows={allRows.filter(r => !r.grading_list)} onPrintExaminers={(list, title) => printExaminersForm(list, title)}
+                  onSaved={(ids, time) => setGradingRequests(prev => prev.map(x => ids.includes(x.id) ? { ...x, time_slot: time } : x))} />}
                 {/* Belt order form (tally) */}
                 {showOrderForm && (
                   <div className="card" style={{ padding: 14, marginBottom: 14 }}>
