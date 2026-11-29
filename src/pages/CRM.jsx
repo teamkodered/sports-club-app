@@ -19,7 +19,7 @@ import AwardsPanel from '../components/crm/AwardsPanel.jsx'
 import { INTEREST_GROUPS, interestOf, nextDateForDay, introOf } from '../lib/enquiryInterest.js'
 import { viewAsVenueScope } from '../lib/viewAsScope.js'
 import ParentRequestsPanel from '../components/parent/ParentRequestsPanel.jsx'
-import EnquirySendTemplates, { DEFAULT_ENQUIRY_TEMPLATES, upgradeStarterTemplates, kindOf, whatsappHref } from '../components/crm/EnquiryTemplates.jsx'
+import EnquirySendTemplates, { DEFAULT_ENQUIRY_TEMPLATES, upgradeStarterTemplates, kindOf, whatsappHref, personaliseEnquiry, ACTIVE_TPL_KEY } from '../components/crm/EnquiryTemplates.jsx'
 import MessagePrompt, { recipientFromStudent } from '../components/crm/MessagePrompt.jsx'
 import { isDateOnHoliday } from '../lib/attendanceDays.js'
 import { studentProfileLink } from '../lib/studentLinks.js'
@@ -383,6 +383,13 @@ export default function CRM() {
   // Head Coach: his venue's CRM -- enquiries (venue-limited in the database) and the tabs whose data
   // is already limited to his students. Club inbox, payments, gradings, notices etc. stay hidden.
   const HEAD_COACH_TABS = ['enquiries', 'missed_training', 'stopped_training', 'standing_orders', 'trackers', 'birthdays']
+  // /crm?tab=trackers (Dashboard tile) opens that tab, loading what it needs
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get('tab')
+    if (!t) return
+    setTab(t)
+    if (t === 'trackers') { loadEnquiries(); loadLeadSources(); loadJoinsVsStops(); loadTrainedPerDay() }
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [enqPillOpen, setEnqPillOpen] = useState(null)   // 'method' | 'stage' -- which enquiry filter pill is open
   const [enqVenue, setEnqVenue] = useState('all')
   const [enqSearch, setEnqSearch] = useState('')   // Enquiries search: name, phone, email, who it's for, notes   // admin's venue filter on enquiries
@@ -4187,23 +4194,41 @@ export default function CRM() {
               onClick={() => setContactPopupFor(null)}>
               <div className="card" style={{ width: '100%', maxWidth: 400 }} onClick={e => e.stopPropagation()}>
                 <h3 style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Contact {contactPopupFor.name}</h3>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-                  {contactPopupFor.contact_phone && <a className="btn btn-sm" href={`tel:${contactPopupFor.contact_phone}`}>📞 Call</a>}
-                  {contactPopupFor.contact_phone && /^(?:\+447|07)/.test(contactPopupFor.contact_phone) && (
-                    <a className="btn btn-sm" href={`sms:${contactPopupFor.contact_phone}`}>💬 Text</a>
-                  )}
-                  {contactPopupFor.contact_phone && (
-                    <a className="btn btn-sm" style={{ borderColor: '#25D36688', color: '#25D366' }} target="_blank" rel="noreferrer"
-                      href={whatsappHref(contactPopupFor.contact_phone, `Hi ${String(contactPopupFor.name || '').split(' ')[0]}, `)}>🟢 WhatsApp</a>
-                  )}
+                {(() => {
+                  // 📌 template locked in (hold one in 📝 Templates): written for THIS person, copied ready to paste
+                  let tid = null; try { tid = localStorage.getItem(ACTIVE_TPL_KEY) } catch { /* */ }
+                  const tpl = tid ? enquiryTemplates.find(t => String(t.id) === String(tid)) : null
+                  const msg = tpl ? personaliseEnquiry(String(tpl.body || ''), contactPopupFor, enqClasses) : `Hi ${String(contactPopupFor.name || '').split(' ')[0]}, `
+                  const copy = () => { try { navigator.clipboard.writeText(msg) } catch { /* */ } }
+                  return (
+                    <>
+                      {tpl && (
+                        <div style={{ fontSize: 12, marginBottom: 10, padding: '6px 10px', borderRadius: 8, background: '#25D36614', border: '1px solid #25D36655', display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <span style={{ flex: 1 }}>📌 <b>{tpl.label}</b> -- written for {String(contactPopupFor.name || '').split(' ')[0]}, copied when you press Text / WhatsApp</span>
+                          <button type="button" aria-label="Stop using this template" onClick={() => { try { localStorage.removeItem(ACTIVE_TPL_KEY) } catch { /* */ } ; setContactPopupFor(c => ({ ...c })) }} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer' }}>✕</button>
+                        </div>
+                      )}
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+                        {contactPopupFor.contact_phone && <a className="btn btn-sm" href={`tel:${contactPopupFor.contact_phone}`}>📞 Call</a>}
+                        {contactPopupFor.contact_phone && /^(?:\+447|07)/.test(contactPopupFor.contact_phone) && (
+                          <a className="btn btn-sm" onClick={copy} href={`sms:${contactPopupFor.contact_phone}${tpl ? `?&body=${encodeURIComponent(msg)}` : ''}`}>💬 Text</a>
+                        )}
+                        {contactPopupFor.contact_phone && (
+                          <a className="btn btn-sm" onClick={copy} style={{ borderColor: '#25D36688', color: '#25D366' }} target="_blank" rel="noreferrer"
+                            href={whatsappHref(contactPopupFor.contact_phone, msg)}>🟢 WhatsApp</a>
+                        )}
+                        {tpl && <button type="button" className="btn btn-sm" onClick={copy}>📋 Copy message</button>}
                   {contactPopupFor.contact_email && (
                     <button className="btn btn-sm" onClick={() => {
                       setEmailingEnquiry(contactPopupFor)
-                      setEnquiryEmailDraft({ subject: 'Following up from KR Centre', body: `Hi ${contactPopupFor.name.split(' ')[0]},\n\n` })
+                      setEnquiryEmailDraft({ subject: tpl?.subject || 'Following up from KR Centre', body: tpl ? msg : `Hi ${contactPopupFor.name.split(' ')[0]},\n\n` })
                       setContactPopupFor(null)
                     }}>✉️ Email</button>
                   )}
-                </div>
+                      </div>
+                    </>
+                  )
+                })()}
                 <p style={{ fontSize: 13, marginBottom: 10 }}>Have you contacted them? (in case this happened outside the app, e.g. a personal phone call)</p>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}

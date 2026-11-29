@@ -150,6 +150,9 @@ const toWhatsappNumber = phone => { const d = String(phone || '').replace(/[^0-9
 
 // On a phone, open the WhatsApp app straight away (skips wa.me's "Continue to chat" page)
 const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+// 📌 the enquiry template held to 'lock in' -- used by the contact pop-up (filled in for each person)
+export const ACTIVE_TPL_KEY = 'kc_enq_active_tpl'
+
 export const whatsappHref = (phone, text) => isPhone()
   ? `whatsapp://send?phone=${toWhatsappNumber(phone)}&text=${encodeURIComponent(text)}`
   : `https://wa.me/${toWhatsappNumber(phone)}?text=${encodeURIComponent(text)}`
@@ -240,7 +243,8 @@ export default function EnquirySendTemplates({ title = null, kind = 'enquiry', c
   const [pickQ, setPickQ] = useState('')
   const [pickStage, setPickStage] = useState('not_started')
   const [tplId, setTplId] = useState(templates[0]?.id || null)
-  const [copiedId, setCopiedId] = useState(null)   // template just copied (tap a template)
+  const [activeTpl, setActiveTpl] = useState(() => { try { return localStorage.getItem(ACTIVE_TPL_KEY) } catch { return null } })   // 📌 template locked in for contacting
+  const holdRef = useRef(null)
   const [channel, setChannel] = useState(noEmail ? 'whatsapp' : 'email')   // 'email' | 'whatsapp' | 'text'
   const [overrides, setOverrides] = useState({})         // enquiry id -> edited text
   const [step, setStep] = useState('choose')             // 'choose' | 'preview' | 'sending' | 'done'
@@ -377,11 +381,16 @@ export default function EnquirySendTemplates({ title = null, kind = 'enquiry', c
             </div>
           ) : (
             <div className="ets-col">
+              <div className="ets-hint" style={{ marginBottom: 4 }}>📌 <b>Hold</b> a template to use it when you contact people: Text / WhatsApp then open with it written for that person, and it's copied ready to paste. Hold it again to stop.</div>
               {templates.map(t => (
-                <div key={t.id} className="ets-tplrow">
-                  <span role="button" tabIndex={0} title="Tap to copy this message" style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, cursor: 'copy' }}
-                    onClick={async () => { try { await navigator.clipboard.writeText(String(t.body || '')); setCopiedId(t.id); setTimeout(() => setCopiedId(c => c === t.id ? null : c), 1800) } catch { alert('Could not copy -- long-press the message to copy it instead.') } }}>
-                    <b style={{ fontWeight: 600 }}>{t.label}{copiedId === t.id && <span style={{ marginLeft: 8, fontSize: 12, color: '#1D9E75', fontWeight: 700 }}>✓ Copied</span>}</b>
+                <div key={t.id} className="ets-tplrow" style={activeTpl === t.id ? { background: '#25D36614', borderRadius: 8 } : undefined}>
+                  {/* HOLD a template to lock it in: Call / Text / WhatsApp on each enquiry then use it, filled in for that person (and copied ready to paste) */}
+                  <span role="button" tabIndex={0} title="Hold to use this template when you contact people (hold again to stop)"
+                    style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, cursor: 'pointer', userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}
+                    onContextMenu={e => e.preventDefault()}
+                    onPointerDown={() => { clearTimeout(holdRef.current); holdRef.current = setTimeout(() => { const next = activeTpl === t.id ? null : t.id; setActiveTpl(next); try { next ? localStorage.setItem(ACTIVE_TPL_KEY, next) : localStorage.removeItem(ACTIVE_TPL_KEY) } catch { /* */ } ; navigator.vibrate?.(30) }, 450) }}
+                    onPointerUp={() => clearTimeout(holdRef.current)} onPointerLeave={() => clearTimeout(holdRef.current)} onPointerCancel={() => clearTimeout(holdRef.current)}>
+                    <b style={{ fontWeight: 600 }}>{t.label}{activeTpl === t.id && <span style={{ marginLeft: 8, fontSize: 12, color: '#25D366', fontWeight: 700 }}>📌 In use</span>}</b>
                     <span style={{ fontSize: 12, color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 380 }}>{String(t.body || '').replace(/\s+/g, ' ').slice(0, 90)}…</span>
                   </span>
                   <span className="ets-row">

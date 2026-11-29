@@ -390,7 +390,7 @@ export default function Dashboard() {
           { key: 'quickEnquiry', label: 'Quick enquiry', icon: '📞', action: 'quickEnquiry', colour: '#06B6D4', page: 'crm' },
           { key: 'myapp', label: 'My App', icon: '🎽', to: '/athlete-app', colour: '#8B5CF6' },
           { key: 'addPoints', label: 'Add Points', icon: '⭐', action: 'addPoints', colour: '#EC4899', page: 'registers', edit: true },
-          { key: 'trackers', label: 'Trackers', icon: '📈', to: '/trackers', colour: '#E24B4A', page: 'crm' },
+          { key: 'trackers', label: 'Trackers', icon: '📈', to: '/crm?tab=trackers', colour: '#E24B4A', page: 'crm' },
           { key: 'coaching', label: 'Coaching tools', icon: '🧰', to: '/coaching-tools', colour: '#64748B' },
           { key: 'calendar', label: 'Calendar', icon: '📆', to: '/calendar', colour: '#378ADD', page: 'calendar' },
           { key: 'crm', label: 'CRM', icon: '💳', to: '/crm', colour: '#1D9E75', page: 'crm' },
