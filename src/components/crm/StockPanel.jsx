@@ -230,7 +230,7 @@ function SellForm({ items, coaches, discounts, defaultCoach, onSold, supplier })
           {discounts.map(d => <button key={d.name} type="button" className={disc.name === d.name ? 'on' : ''} onClick={() => setDisc({ type: d.type, value: Number(d.value), name: d.name })}>{d.name}</button>)}
         </div>
         <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-          <select value={disc.type} onChange={e => setDisc(d => ({ ...d, type: e.target.value, name: '' }))} style={{ width: 120 }}><option value="none">No discount</option><option value="pct">% off</option><option value="amount">£ off</option></select>
+          <select value={disc.type} onChange={e => setDisc(d => ({ ...d, type: e.target.value, name: '' }))} style={{ minWidth: 150, maxWidth: '100%' }}><option value="none">No discount</option><option value="pct">% off</option><option value="amount">£ off</option></select>
           {disc.type !== 'none' && <input type="number" step="0.01" value={disc.value} onChange={e => setDisc(d => ({ ...d, value: Number(e.target.value), name: '' }))} style={{ width: 100 }} />}
         </div>
       </div>
