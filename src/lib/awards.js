@@ -3,7 +3,7 @@ import { supabase } from './supabase.js'
 
 export const CLASS_CATS = ['Best newcomer', 'Most improved', 'Most committed', 'Student of the year']
 export const SQUAD_CATS = ['Best newcomer', 'Most improved', 'Most committed', 'Most determined', 'Coaches fighter', 'Fighters fighter']
-export const CLUB_CATS = ['Coaches coach', 'Junior leader', 'Tinys leader', 'Special warrior award', 'Mentions']
+export const CLUB_CATS = ['Coaches coach', 'Junior leader', 'Tinys leader', 'Fabio leaders award', 'Special warrior award', 'Mentions']
 export const VOTE_CATS = ['Fighters fighter']
 
 // suggestion hint + how to sort the picker for a category
