@@ -150,7 +150,7 @@ const toWhatsappNumber = phone => { const d = String(phone || '').replace(/[^0-9
 
 // On a phone, open the WhatsApp app straight away (skips wa.me's "Continue to chat" page)
 const isPhone = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
-const whatsappHref = (phone, text) => isPhone()
+export const whatsappHref = (phone, text) => isPhone()
   ? `whatsapp://send?phone=${toWhatsappNumber(phone)}&text=${encodeURIComponent(text)}`
   : `https://wa.me/${toWhatsappNumber(phone)}?text=${encodeURIComponent(text)}`
 
@@ -240,6 +240,7 @@ export default function EnquirySendTemplates({ title = null, kind = 'enquiry', c
   const [pickQ, setPickQ] = useState('')
   const [pickStage, setPickStage] = useState('not_started')
   const [tplId, setTplId] = useState(templates[0]?.id || null)
+  const [copiedId, setCopiedId] = useState(null)   // template just copied (tap a template)
   const [channel, setChannel] = useState(noEmail ? 'whatsapp' : 'email')   // 'email' | 'whatsapp' | 'text'
   const [overrides, setOverrides] = useState({})         // enquiry id -> edited text
   const [step, setStep] = useState('choose')             // 'choose' | 'preview' | 'sending' | 'done'
@@ -378,8 +379,9 @@ export default function EnquirySendTemplates({ title = null, kind = 'enquiry', c
             <div className="ets-col">
               {templates.map(t => (
                 <div key={t.id} className="ets-tplrow">
-                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                    <b style={{ fontWeight: 600 }}>{t.label}</b>
+                  <span role="button" tabIndex={0} title="Tap to copy this message" style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0, cursor: 'copy' }}
+                    onClick={async () => { try { await navigator.clipboard.writeText(String(t.body || '')); setCopiedId(t.id); setTimeout(() => setCopiedId(c => c === t.id ? null : c), 1800) } catch { alert('Could not copy -- long-press the message to copy it instead.') } }}>
+                    <b style={{ fontWeight: 600 }}>{t.label}{copiedId === t.id && <span style={{ marginLeft: 8, fontSize: 12, color: '#1D9E75', fontWeight: 700 }}>✓ Copied</span>}</b>
                     <span style={{ fontSize: 12, color: 'var(--text-tertiary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 380 }}>{String(t.body || '').replace(/\s+/g, ' ').slice(0, 90)}…</span>
                   </span>
                   <span className="ets-row">

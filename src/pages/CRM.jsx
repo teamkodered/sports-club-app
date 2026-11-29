@@ -19,7 +19,7 @@ import AwardsPanel from '../components/crm/AwardsPanel.jsx'
 import { INTEREST_GROUPS, interestOf, nextDateForDay, introOf } from '../lib/enquiryInterest.js'
 import { viewAsVenueScope } from '../lib/viewAsScope.js'
 import ParentRequestsPanel from '../components/parent/ParentRequestsPanel.jsx'
-import EnquirySendTemplates, { DEFAULT_ENQUIRY_TEMPLATES, upgradeStarterTemplates, kindOf } from '../components/crm/EnquiryTemplates.jsx'
+import EnquirySendTemplates, { DEFAULT_ENQUIRY_TEMPLATES, upgradeStarterTemplates, kindOf, whatsappHref } from '../components/crm/EnquiryTemplates.jsx'
 import MessagePrompt, { recipientFromStudent } from '../components/crm/MessagePrompt.jsx'
 import { isDateOnHoliday } from '../lib/attendanceDays.js'
 import { studentProfileLink } from '../lib/studentLinks.js'
@@ -4192,6 +4192,10 @@ export default function CRM() {
                   {contactPopupFor.contact_phone && <a className="btn btn-sm" href={`tel:${contactPopupFor.contact_phone}`}>📞 Call</a>}
                   {contactPopupFor.contact_phone && /^(?:\+447|07)/.test(contactPopupFor.contact_phone) && (
                     <a className="btn btn-sm" href={`sms:${contactPopupFor.contact_phone}`}>💬 Text</a>
+                  )}
+                  {contactPopupFor.contact_phone && (
+                    <a className="btn btn-sm" style={{ borderColor: '#25D36688', color: '#25D366' }} target="_blank" rel="noreferrer"
+                      href={whatsappHref(contactPopupFor.contact_phone, `Hi ${String(contactPopupFor.name || '').split(' ')[0]}, `)}>🟢 WhatsApp</a>
                   )}
                   {contactPopupFor.contact_email && (
                     <button className="btn btn-sm" onClick={() => {
