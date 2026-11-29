@@ -128,6 +128,7 @@ export default function Settings() {
 
   if (loading) return <div className="loading">Loading settings…</div>
 
+  const sub = { fontSize: 11, fontWeight: 600, margin: '12px 0 6px', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }
   function SECTION(label) {
     return (
       <h2 style={{ fontSize: 11, fontWeight: 600, margin: '20px 0 10px', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</h2>
@@ -373,14 +374,14 @@ export default function Settings() {
             <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>{groupName}</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {items.map(item => (
-                <div key={item.idx} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div key={item.idx} className="kc-pt-row" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <input type="number" value={item.points}
                     onChange={e => updateItem(item.idx, 'points', parseInt(e.target.value) || 0)}
                     style={{ width: 60, padding: '6px 8px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, fontWeight: 700, textAlign: 'center', background: 'var(--bg-secondary)', color: item.points < 0 ? '#a32d2d' : '#1d9e75' }} />
                   <input value={item.label}
                     onChange={e => updateItem(item.idx, 'label', e.target.value)}
                     placeholder="Reason"
-                    style={{ flex: 1, padding: '6px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }} />
+                    style={{ flex: '1 1 140px', minWidth: 0, padding: '6px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }} />
                   <select value={item.group || 'General'}
                     onChange={e => {
                       if (e.target.value === '__new__') {
@@ -454,11 +455,12 @@ export default function Settings() {
         <p>Configure club details, belt levels, age categories, point types and Fit II Fight options</p>
       </div>
 
-      {/* Always first: Team — roles & access, then Club details. New sections go below these. */}
-      {SECTION('Team — roles & access')}
+      {/* Folding sections, in the same order as before (Team and Club details always first). Each opens / closes; the
+          app remembers which are open. New sections go below Club details. */}
+      <Fold id="team" title="👥 Team — roles & access" hint="Coaches, leaders, admins and what they can see">
       <TeamAccess />
-
-      {SECTION('Club details')}
+      </Fold>
+      <Fold id="club" title="🏠 Club details" hint="Name, icon, tagline, coach sign-up code, membership documents">
       <div className="card" style={{ marginBottom: 10 }}>
         <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 14 }}>Club information</div>
         <div style={{ display: 'flex', gap: 10, marginBottom: 10 }}>
@@ -507,6 +509,8 @@ export default function Settings() {
         <div style={{ fontSize: 13 }}><b>🔒 Membership documents</b><div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>New uploads are private. Move older ones too, so they can't be opened from a link.</div></div>
         <button className="btn btn-sm btn-primary" disabled={!!docMove} onClick={moveDocs}>{docMove ? `Moving ${docMove.done}/${docMove.total}…` : 'Move older documents to private storage'}</button>
       </div>
+      </Fold>
+      <Fold id="data" title="📅 Calendars & import" hint="Shared Google calendars, importing a spreadsheet">
       <GoogleCalendarsSettings />
 
       {/* Import data (moved here from the side menu) */}
@@ -515,18 +519,19 @@ export default function Settings() {
         <Link to="/import" className="btn btn-sm btn-primary">Open Import data</Link>
       </div>
 
+      </Fold>
+      <Fold id="questions" title="❓ Fit II Fight questions" hint="Always-on questions; rename, hide, reorder or add questions">
       <FocusAlwaysOnSettings />
       <QuestionsManager />
-
-
-      {SECTION('Points System')}
+      </Fold>
+      <Fold id="points" title="⭐ Points system" hint="Register / coach point types, athlete app points">
       <PointTypesEditor />
       <AthleteHousePointsEditor />
-
-      {SECTION('Reminders')}
+      </Fold>
+      <Fold id="reminders" title="🔔 Reminders" hint="Reminder notifications for athletes">
       <ReminderRulesEditor />
-
-      {SECTION('Fit II Fight Options')}
+      </Fold>
+      <Fold id="f2fopts" title="🥊 Fit II Fight options" hint="Running, Watt bike, bodyweight, stretch, test, technique and mentality lists">
       <ListSetting label="Running categories & tests" settingKey="f2f_run_categories"
         hint='JSON format: {"Category name": ["Test 1", "Test 2"], …}. Category name determines whether the input is distance (km) or time (mm:ss) — categories containing "Distance" use km, everything else uses time.' />
       <ListSetting label="Watt bike types" settingKey="f2f_watt_types" hint="One per line. 'Custom' interval option is always available automatically and doesn't need to be listed here." />
@@ -537,18 +542,20 @@ export default function Settings() {
       <ListSetting label="Technique types" settingKey="f2f_technique_types" hint="One per line" />
       <ListSetting label="Mentality activities" settingKey="f2f_mentality_types" hint="One per line" />
 
-      {/* belts, levels and age groups -- near the bottom, just above the database connection */}
-      {SECTION('PKA Belt System')}
+      </Fold>
+      <Fold id="belts" title="🥋 Belts, levels & age groups" hint="PKA junior / senior belts, KRBA levels, age categories">
+      <div style={sub}>PKA belt system</div>
       <ListSetting label="Junior belts (under 16)" settingKey="pka_junior_belts" hint="Displayed on PKA student records for members under 16" />
       <ListSetting label="Senior belts (16+)" settingKey="pka_senior_belts" hint="Displayed on PKA student records for members 16 and over" />
 
-      {SECTION('KRBA Levels')}
+      <div style={sub}>KRBA levels</div>
       <ListSetting label="KRBA boxing levels" settingKey="krba_levels" hint="Used on KRBA student records" />
 
-      {SECTION('Age Categories')}
+      <div style={sub}>Age categories</div>
       <ListSetting label="Age categories" settingKey="age_categories" hint='JSON format: [{"label":"Under 8","min":0,"max":7}, …]' />
 
-      {SECTION('Supabase Connection')}
+      </Fold>
+      <Fold id="supabase" title="🔌 Supabase connection" hint="Database connection (set in Netlify)">
       <div className="card">
         <div style={{ fontSize: 14, fontWeight: 500, marginBottom: 12 }}>Database connection</div>
         <div className="field"><label>Supabase URL</label>
@@ -556,6 +563,28 @@ export default function Settings() {
         </div>
         <p style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Connection credentials are set via environment variables in your Netlify dashboard.</p>
       </div>
+      </Fold>
     </div>
+  )
+}
+
+// one folding Settings section: press the bar to open / close (remembered on this device). Contents stay loaded
+// while closed, so nothing typed is lost.
+function Fold({ id, title, hint, children }) {
+  const key = `kc_settings_open_${id}`
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem(key) === '1' } catch { return false } })
+  const toggle = () => setOpen(o => { try { localStorage.setItem(key, o ? '0' : '1') } catch { /* */ } return !o })
+  return (
+    <section style={{ marginBottom: 10 }}>
+      <button type="button" onClick={toggle} aria-expanded={open}
+        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderRadius: 12, border: '1px solid var(--border)', background: 'var(--bg)', color: 'var(--text)', cursor: 'pointer', textAlign: 'left', fontFamily: 'var(--font-sans)' }}>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontSize: 15, fontWeight: 700 }}>{title}</span>
+          {hint && <span style={{ display: 'block', fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>{hint}</span>}
+        </span>
+        <span style={{ fontSize: 14, color: 'var(--text-tertiary)' }}>{open ? '▲' : '▼'}</span>
+      </button>
+      <div style={{ display: open ? 'block' : 'none', marginTop: 8 }}>{children}</div>
+    </section>
   )
 }

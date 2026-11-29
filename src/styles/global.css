@@ -2298,7 +2298,7 @@ body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
   /* no zoom-in when tapping a box on an iPhone (it zooms on text under 16px) */
   .app-main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .app-main select, .app-main textarea { font-size: 16px; }
   /* thumb-sized small buttons */
-  .app-main .btn.btn-sm { min-height: 36px; }
+  .app-main .btn.btn-sm:not([style*="height"]) { min-height: 36px; }
   /* cards and pop-ups never wider than the screen */
   .app-main .card { max-width: 100%; box-sizing: border-box; }
   .app-main { padding-left: 12px !important; padding-right: 12px !important; }
@@ -2307,3 +2307,6 @@ body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
   /* page headings a touch smaller */
   .app-main h1 { font-size: 22px; }
 }
+/* shown / hidden only on phones */
+.kc-only-phone { display: none; }
+@media (max-width: 640px) { .kc-only-phone { display: block; } .kc-hide-phone { display: none !important; } }

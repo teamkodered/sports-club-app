@@ -898,6 +898,7 @@ export default function CRM() {
   const [gradingOkF, setGradingOkF] = useState('all')        // 'all' | 'waiting' (not OK'd) | 'ok' (coach OK'd)
   const [gradingApprF, setGradingApprF] = useState('all')    // 'all' | 'approved' | 'not' (admin approval)
   const [showSlots, setShowSlots] = useState(false)   // 🕘 grading time slots panel
+  const [gradeActionsOpen, setGradeActionsOpen] = useState(false), [gradeFilterOpen, setGradeFilterOpen] = useState(null)   // 📱 folded grading actions / filter pills
   const [gradingPaidF, setGradingPaidF] = useState('all')    // 'all' | 'paid' | 'unpaid' (grading fee)
   const [gradingSheet, setGradingSheet] = useState(null)     // request opened by tapping it
   const gradingNameOf = r => (r.students?.members ? `${r.students.members.first_name} ${r.students.members.last_name}` : (r.student_name || r.name || '')).toLowerCase()
@@ -5303,15 +5304,29 @@ export default function CRM() {
           </div>
           <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
             <input value={gradingQ} onChange={e => setGradingQ(e.target.value)} placeholder="🔍 Type a name to search…" style={{ flex: '1 1 200px', maxWidth: 320 }} />
-            {[['paid', '💷 Paid'], ['unpaid', 'Not paid']].map(([k, l]) => (
-              <button key={k} type="button" className={`btn btn-sm${gradingPaidF === k ? ' btn-primary' : ''}`} onClick={() => setGradingPaidF(f => f === k ? 'all' : k)}>{l} ({gradingRequests.filter(r => { const p = r.fee && r.fee.paid + 0.001 >= r.fee.price && r.fee.price > 0; return k === 'paid' ? p : !p }).length})</button>
-            ))}
-            {[['approved', '✓ Approved'], ['not', 'Not approved']].map(([k, l]) => (
-              <button key={k} type="button" className={`btn btn-sm${gradingApprF === k ? ' btn-primary' : ''}`} onClick={() => setGradingApprF(f => f === k ? 'all' : k)}>{l} ({gradingRequests.filter(r => k === 'approved' ? r.coach_approved : !r.coach_approved).length})</button>
-            ))}
-            {[['all', 'All'], ['waiting', 'Not OK\'d by coach'], ['ok', 'Coach OK\'d']].map(([k, l]) => (
-              <button key={k} type="button" className={`btn btn-sm${gradingOkF === k ? ' btn-primary' : ''}`} onClick={() => setGradingOkF(f => f === k && k !== 'all' ? 'all' : k)}>{l}{k !== 'all' ? ` (${gradingRequests.filter(r => k === 'ok' ? r.coach_ok : !r.coach_ok).length})` : ''}</button>
-            ))}
+            {/* three folded pills (Paid / Approved / Coach OK): press one to open its choices, pick one and it closes */}
+            {(() => {
+              const isPaid = r => r.fee && r.fee.paid + 0.001 >= r.fee.price && r.fee.price > 0
+              const groups = [
+                { id: 'paid', icon: '💷', all: 'Paid: all', val: gradingPaidF, set: setGradingPaidF, opts: [['paid', 'Paid', gradingRequests.filter(isPaid).length], ['unpaid', 'Not paid', gradingRequests.filter(r => !isPaid(r)).length]] },
+                { id: 'appr', icon: '✓', all: 'Approved: all', val: gradingApprF, set: setGradingApprF, opts: [['approved', 'Approved', gradingRequests.filter(r => r.coach_approved).length], ['not', 'Not approved', gradingRequests.filter(r => !r.coach_approved).length]] },
+                { id: 'ok', icon: '🥋', all: 'Coach OK: all', val: gradingOkF, set: setGradingOkF, opts: [['ok', "Coach OK'd", gradingRequests.filter(r => r.coach_ok).length], ['waiting', "Not OK'd by coach", gradingRequests.filter(r => !r.coach_ok).length]] },
+              ]
+              return groups.map(g => {
+                const cur = g.opts.find(o => o[0] === g.val)
+                return (
+                  <span key={g.id} style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button type="button" className={`btn btn-sm${cur ? ' btn-primary' : ''}`} onClick={() => setGradeFilterOpen(o => o === g.id ? null : g.id)}>
+                      {g.icon} {cur ? `${cur[1]} (${cur[2]})` : g.all} {gradeFilterOpen === g.id ? '▲' : '▼'}
+                    </button>
+                    {gradeFilterOpen === g.id && <>
+                      <button type="button" className={`btn btn-sm${!cur ? ' btn-primary' : ''}`} onClick={() => { g.set('all'); setGradeFilterOpen(null) }}>All</button>
+                      {g.opts.map(([k, l, n]) => <button key={k} type="button" className={`btn btn-sm${g.val === k ? ' btn-primary' : ''}`} onClick={() => { g.set(k); setGradeFilterOpen(null) }}>{l} ({n})</button>)}
+                    </>}
+                  </span>
+                )
+              })
+            })()}
             <button className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => exportToExcel(gradingRequests.map(r => ({
               Name: `${r.students?.members?.first_name || ''} ${r.students?.members?.last_name || ''}`.trim(),
               Discipline: r.students?.discipline || '',
@@ -5585,8 +5600,11 @@ export default function CRM() {
                   )}
                 </div>
 
-                {/* Actions */}
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+                {/* Actions (on a phone they fold under one Actions button) */}
+                <div className="kc-only-phone" style={{ marginBottom: 8 }}>
+                  <button type="button" className={`btn btn-sm${gradeActionsOpen ? ' btn-primary' : ''}`} onClick={() => setGradeActionsOpen(v => !v)}>⚙️ Actions · {selectedRows.length} of {allRows.length} selected {gradeActionsOpen ? '▲' : '▼'}</button>
+                </div>
+                <div className={gradeActionsOpen ? '' : 'kc-hide-phone'} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
                   <span style={{ fontSize: 12, alignSelf: 'center', color: 'var(--text-secondary)' }}><b>{selectedRows.length}</b> of {allRows.length} selected</span>
                   <button className="btn btn-sm" onClick={() => setGradingSelected(p => ({ ...p, ...Object.fromEntries(allRows.map(r => [r.id, true])) }))}>Select all shown</button>
                   <button className="btn btn-sm" onClick={() => setGradingSelected(p => ({ ...p, ...Object.fromEntries(allRows.map(r => [r.id, false])) }))}>Select none</button>
