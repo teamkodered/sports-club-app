@@ -513,7 +513,16 @@ export default function StudentDatabase() {
       {/* 📱 phone: student cards (tap one for the full record, where every edit lives); Table view keeps the full table one tap away */}
       {tab !== 'Archived athletes' && isPhoneW && (
         <div style={{ marginBottom: 10 }}>
-          <button type="button" className="btn btn-sm" onClick={() => setPhoneTable(v => !v)}>{phoneTable ? '▤ Card view' : '▦ Table view'}</button>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+            <button type="button" className="btn btn-sm" onClick={() => setPhoneTable(v => !v)}>{phoneTable ? '▤ Card view' : '▦ Table view'}</button>
+            {!phoneTable && <>
+              <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Sort</label>
+              <select value={sortKey} onChange={e => { setSortKey(e.target.value); setSortDir('asc') }} style={{ fontSize: 13 }}>
+                {ALL_COLUMNS.filter(c => c.sortable).map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
+              </select>
+              <button type="button" className="btn btn-sm" aria-label="Reverse the order" onClick={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')}>{sortDir === 'asc' ? '↑ A–Z' : '↓ Z–A'}</button>
+            </>}
+          </div>
         </div>
       )}
       {tab !== 'Archived athletes' && isPhoneW && !phoneTable && (
@@ -538,11 +547,24 @@ export default function StudentDatabase() {
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {age != null ? `${age} · ` : ''}{s.pka_belt || s.krba_level || 'Ungraded'} · {s.class_schedule || '—'} {s.class_time || ''} · <span style={{ color: colour }}>{houseName || 'No house'}</span>
                   </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-tertiary)', display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
+                    {m.joined_date && <span>Joined {new Date(m.joined_date + 'T12:00:00').toLocaleDateString('en-GB')}</span>}
+                    {tab === 'Stopped' && m.stopped_at && <span>Stopped {new Date(m.stopped_at).toLocaleDateString('en-GB')}</span>}
+                    <span style={{ color: s.media_restriction === 'Yes' ? '#1D9E75' : '#E24B4A' }}>{s.media_restriction === 'Yes' ? 'Media OK' : s.media_restriction === 'Limited' ? 'Media limited' : s.media_restriction === 'No' ? '⚠ Media No' : 'Media not asked'}</span>
+                    <span>{s.house_points || 0} pts</span>
+                    {[s.is_kr && 'KR', s.discipline === 'KRBA' && 'KRBA', s.is_pts && 'PTs', s.is_leader && 'Leader', s.is_coach && 'Coach', s.in_comp && 'In comp'].filter(Boolean).map(g => <span key={g} style={{ color: '#8FC3F5' }}>{g}</span>)}
+                    {s.student_ref && <span>{s.student_ref}</span>}
+                  </div>
                 </button>
                 {isAdmin && m.status === 'not_started' && tab === 'Not Started' ? (
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                     <button className="btn btn-sm" onClick={() => setMemberStatus(s, 'active')}>✓ Approve</button>
                     <button className="btn btn-sm" onClick={() => setMemberStatus(s, 'pending')}>↩ Pending</button>
+                  </span>
+                ) : isAdmin ? (
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'stretch' }}>
+                    <button className="btn btn-sm" title="Press to change the status (then Send)" onClick={() => previewCycleStatus(s)} style={{ color: stCol, borderColor: stCol + '88' }}>{st === 'not_started' ? 'not started' : st} ↻</button>
+                    {pendingStatusChanges[s.id] && <button className="btn btn-sm btn-primary" onClick={() => commitPendingStatus(s)}>Send</button>}
                   </span>
                 ) : <button className="btn btn-sm" onClick={() => setSelected(s)}>Open</button>}
               </div>
