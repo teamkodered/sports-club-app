@@ -325,7 +325,11 @@ export default function Layout() {
             <button type="button" onClick={stopViewAs}>Exit</button>
           </div>
         )}
-        <Outlet />
+        {/* PC: every page drawn bigger (same step-up as the registers); the register and students list
+            already scale themselves, so they're left as they are */}
+        <div style={{ zoom: /^\/(registers|students)/.test(location.pathname) ? 1 : displayScale.page }}>
+          <Outlet />
+        </div>
       </main>
 
       {/* Mobile hamburger */}
