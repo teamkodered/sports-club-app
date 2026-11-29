@@ -397,7 +397,7 @@ export default function StudentDatabase() {
           <h1>Students</h1>
           <p>
             {tab === 'Stopped' ? `${filtered.length} stopped`
-              : tab === 'Not Started' ? `${filtered.length} not started · pending students move here after a week -- ✓ Approve or ↩ Pending to bring them back`
+              : tab === 'Not Started' ? `${filtered.length} not started · pending students move here after a week -- ✓ Joined or ↩ Pending to bring them back`
               : tab === 'Stopped Squad' ? `${filtered.length} stopped a squad`
               : isAdmin ? `${filtered.length} of ${activeStudentsCount} students` : `${filtered.length} students`}   {/* club-wide total: admins only */}
           </p>
@@ -558,7 +558,7 @@ export default function StudentDatabase() {
                 </button>
                 {isAdmin && m.status === 'not_started' && tab === 'Not Started' ? (
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    <button className="btn btn-sm" onClick={() => setMemberStatus(s, 'active')}>✓ Approve</button>
+                    <button className="btn btn-sm" onClick={() => setMemberStatus(s, 'active')}>✓ Joined</button>
                     <button className="btn btn-sm" onClick={() => setMemberStatus(s, 'pending')}>↩ Pending</button>
                   </span>
                 ) : isAdmin ? (
@@ -804,7 +804,7 @@ export default function StudentDatabase() {
                         <td key={c.key}>
                           {tab === 'Not Started' && m?.status === 'not_started' && isAdmin ? (
                             <span style={{ display: 'inline-flex', gap: 4 }}>
-                              <button onClick={() => setMemberStatus(s, 'active')} className="btn btn-sm" style={{ fontSize: 10, padding: '2px 8px' }} title="They've come back and are starting -- approve them">✓ Approve</button>
+                              <button onClick={() => setMemberStatus(s, 'active')} className="btn btn-sm" style={{ fontSize: 10, padding: '2px 8px' }} title="They've come back and joined -- make them active (their enquiry moves to Joined)">✓ Joined</button>
                               <button onClick={() => setMemberStatus(s, 'pending')} className="btn btn-sm" style={{ fontSize: 10, padding: '2px 8px' }} title="Back to pending (another week to approve)">↩ Pending</button>
                             </span>
                           ) : tab === 'Stopped' && m?.status === 'stopped' ? (

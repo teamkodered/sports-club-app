@@ -2289,3 +2289,21 @@ body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
 /* Coach home tiles: 4 across on a PC, 3 on a phone */
 .kc-dash-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 640px) { .kc-dash-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ── 📱 Phone pass 2: every page ── */
+@media (max-width: 640px) {
+  /* wide tables scroll sideways inside their card instead of squashing or spilling off the screen */
+  .app-main .card > table, .app-main .card > div > table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+  .app-main .card > table th, .app-main .card > table td { white-space: nowrap; }
+  /* no zoom-in when tapping a box on an iPhone (it zooms on text under 16px) */
+  .app-main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), .app-main select, .app-main textarea { font-size: 16px; }
+  /* thumb-sized small buttons */
+  .app-main .btn.btn-sm { min-height: 36px; }
+  /* cards and pop-ups never wider than the screen */
+  .app-main .card { max-width: 100%; box-sizing: border-box; }
+  .app-main { padding-left: 12px !important; padding-right: 12px !important; }
+  /* toolbars: long rows of buttons wrap instead of running off the side */
+  .app-main .card > div[style*="display: flex"]:not([style*="nowrap"]) { flex-wrap: wrap; }
+  /* page headings a touch smaller */
+  .app-main h1 { font-size: 22px; }
+}

@@ -39,7 +39,7 @@ export default function CalendarPage() {
   const [savingHoliday, setSavingHoliday] = useState(false)
   const dragStateRef = useRef({ dragging: false, mode: 'add' }) // mode: whether this drag is adding or removing
   // Shared Google calendars (read-only) + Month / Week / List views + filters
-  const [view, setView] = useState(() => localStorage.getItem('kc_cal_view') || 'month')
+  const [view, setView] = useState(() => localStorage.getItem('kc_cal_view') || (window.matchMedia('(max-width: 640px)').matches ? 'list' : 'month'))   // phones start on the list (Month / Week still there)
   useEffect(() => { try { localStorage.setItem('kc_cal_view', view) } catch { /* ignore */ } }, [view])
   const [weekStart, setWeekStart] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d })
   const [gEvents, setGEvents] = useState([])
