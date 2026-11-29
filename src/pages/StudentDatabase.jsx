@@ -89,6 +89,10 @@ function GroupFilterTh({ sortKey, sortDir, onSort, groupFilter, setGroupFilter, 
 
 export default function StudentDatabase() {
   const { isAdmin, profile, viewAsStudentIds } = useAuth()
+  // 📱 phones get cards (Table view still available)
+  const [isPhoneW, setIsPhoneW] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches)
+  useEffect(() => { const mq = window.matchMedia('(max-width: 640px)'), on = () => setIsPhoneW(mq.matches); mq.addEventListener?.('change', on); return () => mq.removeEventListener?.('change', on) }, [])
+  const [phoneTable, setPhoneTable] = useState(false), [phoneShow, setPhoneShow] = useState(50)
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [students, setStudents]       = useState([])
@@ -506,7 +510,48 @@ export default function StudentDatabase() {
           ) })}
         </div>
       )}
-      {tab !== 'Archived athletes' && <div className="card kc-sticky-head" style={{ padding: 0, overflow: 'auto', maxHeight: `calc((var(--kc-vh, 1vh) * 100 - 140px) * 100 / ${studentsZoom * displayScale.table})`, zoom: `${studentsZoom * displayScale.table}%` }}>   {/* height kept to the screen whatever the zoom */}
+      {/* 📱 phone: student cards (tap one for the full record, where every edit lives); Table view keeps the full table one tap away */}
+      {tab !== 'Archived athletes' && isPhoneW && (
+        <div style={{ marginBottom: 10 }}>
+          <button type="button" className="btn btn-sm" onClick={() => setPhoneTable(v => !v)}>{phoneTable ? '▤ Card view' : '▦ Table view'}</button>
+        </div>
+      )}
+      {tab !== 'Archived athletes' && isPhoneW && !phoneTable && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {filtered.length === 0 && <div className="card" style={{ textAlign: 'center', color: 'var(--text-tertiary)' }}>No students found</div>}
+          {filtered.slice(0, phoneShow).map(s => {
+            const m = s.members || {}, houseName = s.house_name || m?.houses?.name, colour = HOUSE_COLOURS[houseName] || '#888'
+            const st = pendingStatusChanges[s.id] || m.status || 'active'
+            const age = m.date_of_birth ? Math.floor((Date.now() - new Date(m.date_of_birth)) / (365.25 * 864e5)) : null
+            const stCol = { active: '#1D9E75', pending: '#EF9F27', stopped: '#E24B4A', not_started: '#8B5CF6' }[st] || '#888'
+            return (
+              <div key={s.id} className="card" style={{ padding: 10, display: 'flex', alignItems: 'center', gap: 10 }}>
+                <button type="button" onClick={() => setSelected(s)} aria-label={`Open ${m.first_name} ${m.last_name}`}
+                  style={{ width: 48, height: 48, borderRadius: 12, flexShrink: 0, border: 'none', padding: 0, overflow: 'hidden', background: colour + '33', color: colour, fontWeight: 700, fontSize: 15, cursor: 'pointer' }}>
+                  {s.photo_url ? <img src={s.photo_url} alt="" decoding="async" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : `${(m.first_name || '')[0] || ''}${(m.last_name || '')[0] || ''}`}
+                </button>
+                <button type="button" onClick={() => setSelected(s)} style={{ flex: 1, minWidth: 0, background: 'none', border: 'none', padding: 0, textAlign: 'left', color: 'var(--text)', cursor: 'pointer', fontFamily: 'inherit' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.first_name} {m.last_name}</span>
+                    <span style={{ fontSize: 10, color: stCol, border: `1px solid ${stCol}77`, borderRadius: 8, padding: '0 6px', flexShrink: 0 }}>{st === 'not_started' ? 'not started' : st}</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {age != null ? `${age} · ` : ''}{s.pka_belt || s.krba_level || 'Ungraded'} · {s.class_schedule || '—'} {s.class_time || ''} · <span style={{ color: colour }}>{houseName || 'No house'}</span>
+                  </div>
+                </button>
+                {isAdmin && m.status === 'not_started' && tab === 'Not Started' ? (
+                  <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                    <button className="btn btn-sm" onClick={() => setMemberStatus(s, 'active')}>✓ Approve</button>
+                    <button className="btn btn-sm" onClick={() => setMemberStatus(s, 'pending')}>↩ Pending</button>
+                  </span>
+                ) : <button className="btn btn-sm" onClick={() => setSelected(s)}>Open</button>}
+              </div>
+            )
+          })}
+          {filtered.length > phoneShow && <button className="btn" onClick={() => setPhoneShow(n => n + 50)}>Show more ({filtered.length - phoneShow} left)</button>}
+        </div>
+      )}
+      {tab !== 'Archived athletes' && (!isPhoneW || phoneTable) && <div className="card kc-sticky-head" style={{ padding: 0, overflow: 'auto', maxHeight: `calc((var(--kc-vh, 1vh) * 100 - 140px) * 100 / ${studentsZoom * displayScale.table})`, zoom: `${studentsZoom * displayScale.table}%` }}>   {/* height kept to the screen whatever the zoom */}
         <table>
           <thead>
             <tr>
