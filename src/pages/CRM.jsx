@@ -4678,13 +4678,23 @@ export default function CRM() {
                   return (
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12, flexWrap: 'wrap' }}>
                       <span style={{ color: 'var(--text-secondary)' }}>This statement is for</span>
-                      <input type="month" value={u.statement_month || new Date(u.uploaded_at).toISOString().slice(0, 7)}
-                        onChange={async e => {
-                          const v = e.target.value || null
+                      {(() => {
+                        const save = async v => {
                           setPastUploads(list => list.map(x => x.id === u.id ? { ...x, statement_month: v } : x))
                           const { error } = await supabase.from('standing_order_uploads').update({ statement_month: v }).eq('id', u.id)
                           if (error) alert('Could not save: ' + error.message + (/statement_month/.test(error.message) ? ' (run supabase_statement_month.sql)' : ''))
-                        }} />
+                        }
+                        const upMonth = new Date(u.uploaded_at).toISOString().slice(0, 7)
+                        return <>
+                          <input type="month" value={u.statement_month || upMonth} onChange={e => save(e.target.value || null)} />
+                          {u.statement_month
+                            ? <span style={{ color: '#1D9E75', fontWeight: 700 }}>✓ saved</span>
+                            : <>
+                                <span style={{ color: '#EF9F27' }}>not saved -- using the upload month</span>
+                                <button type="button" className="btn btn-sm" onClick={() => save(upMonth)}>✓ Use {new Date(upMonth + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'long' })}</button>
+                              </>}
+                        </>
+                      })()}
                     </div>
                   )
                 })()}
