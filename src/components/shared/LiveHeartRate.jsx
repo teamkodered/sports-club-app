@@ -152,6 +152,7 @@ function WebHeartRate({ live, onSave }) {
             <button type="button" className="btn" onClick={() => live.disconnect()}>Disconnect</button>
           </div>
           {recording && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '8px 0 0' }}>Shown live to coaches and on the League board while recording. Checking out stops and saves it.</p>}
+          {recording && live.shareError && <p style={{ fontSize: 11, color: '#E24B4A', margin: '6px 0 0' }}>⚠ Not reaching coaches / the League board: {live.shareError}</p>}
         </>
       )}
       {status && connected && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '8px 0 0' }}>{status}</p>}

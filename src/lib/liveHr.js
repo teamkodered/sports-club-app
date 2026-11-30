@@ -28,6 +28,7 @@ export function useLiveHeartRate({ studentId, maxHr = 190 }) {
   const meta = useRef({ classId: null, attendanceId: null })
   const lastPush = useRef(0)
   const [dropped, setDropped] = useState(false)     // connection lost -- trying to get it back
+  const [shareError, setShareError] = useState('')   // live sharing to coaches / League board failed (shown on the card)
   const manualOff = useRef(false)
 
   function onValue(e) {
@@ -40,7 +41,7 @@ export function useLiveHeartRate({ studentId, maxHr = 190 }) {
       samples.current.push({ t: Date.now(), bpm: hr })
       if (studentId && Date.now() - lastPush.current > 4000) {
         lastPush.current = Date.now()
-        supabase.from('live_hr').upsert({ student_id: studentId, bpm: hr, max_hr: maxHr, class_id: meta.current.classId, device: device?.name || null, session_started_at: new Date(samples.current[0]?.t || Date.now()).toISOString(), updated_at: new Date().toISOString() }, { onConflict: 'student_id' }).then(() => {}, () => {})
+        supabase.from('live_hr').upsert({ student_id: studentId, bpm: hr, max_hr: maxHr, class_id: meta.current.classId, device: device?.name || null, session_started_at: new Date(samples.current[0]?.t || Date.now()).toISOString(), updated_at: new Date().toISOString() }, { onConflict: 'student_id' }).then(({ error }) => { setShareError(error ? (error.message || 'could not share') : '') }, e => setShareError(String(e?.message || e)))   // shown on the card, so a failed share isn't silent
       }
     }
   }
@@ -151,5 +152,5 @@ export function useLiveHeartRate({ studentId, maxHr = 190 }) {
     return summary
   }
   function disconnect() { manualOff.current = true; try { device?.gatt?.disconnect() } catch { /* */ } setDevice(null); setBpm(null); setDropped(false) }
-  return { supported: bluetoothSupported(), device, connected: !!device && !dropped, dropped, bpm, status, recording, startedAt, maxHr, connect, start, stop, disconnect }
+  return { supported: bluetoothSupported(), device, connected: !!device && !dropped, dropped, bpm, status, recording, startedAt, maxHr, connect, start, stop, disconnect, shareError }
 }
