@@ -53,6 +53,9 @@ export default function MoneyIn({ adhocKeywords = [] }) {
   const [view, setView] = useState('month')
   const [rows, setRows] = useState(null)   // [{ at: Date, src, amount }]
   const [venue, setVenue] = useState('all')
+  const [soMode, setSoMode] = useState(() => localStorage.getItem('kc_moneyin_somode') || 'statement')   // 'statement' | 'paid'
+  useEffect(() => { try { localStorage.setItem('kc_moneyin_somode', soMode) } catch { /* */ } }, [soMode])
+  const useRow = r => !(r.byPaid && soMode !== 'paid') && !(r.bySt && soMode !== 'statement')
   const [pickMonth, setPickMonth] = useState('')   // 'YYYY-MM' -- that month's breakdown
   const [incl, setIncl] = useState(() => { try { return JSON.parse(localStorage.getItem('kc_moneyin_incl')) || { so: true, adhoc: true, fees: false, kit: true } } catch { return { so: true, adhoc: true, fees: false, kit: true } } })
   useEffect(() => { try { localStorage.setItem('kc_moneyin_incl', JSON.stringify(incl)) } catch { /* */ } }, [incl])
@@ -89,9 +92,20 @@ export default function MoneyIn({ adhocKeywords = [] }) {
           const id = `${venueOf}|${dayKey || keyFor(up, 'month')}|${String(p.name || '').toLowerCase().trim()}|${amt}`
           if (seen.has(id)) return; seen.add(id)
           const at = u.statement_month ? new Date(u.statement_month + '-15T12:00:00') : dayKey ? d : up
-          out.push({ at, src: kws.some(w => text.includes(w)) ? 'adhoc' : 'so', amount: amt, venue: venueOf })
+          out.push({ at, src: kws.some(w => text.includes(w)) ? 'adhoc' : 'so', amount: amt, venue: venueOf, byPaid: true })
         })
       })
+      // "by statement": each statement's total in the month it's FOR (set under Past lists, else upload month),
+      // the fullest one per venue per month
+      const bestSt = {}
+      ;(so.data || []).forEach(u => {
+        const venueOf = u.venue || 'kr-centre'
+        const d = u.statement_month ? new Date(u.statement_month + '-15T12:00:00') : new Date(u.uploaded_at)
+        const lines = (u.payments || []).map(p => { const amt = amountOfPayment(p), text = `${p.name || ''} ${JSON.stringify(p.raw || {})}`.toLowerCase(); return { amt, src: kws.some(w => text.includes(w)) ? 'adhoc' : 'so' } }).filter(x => x.amt)
+        const k = `${venueOf}|${keyFor(d, 'month')}`, total = lines.reduce((n, x) => n + x.amt, 0)
+        if (!bestSt[k] || total > bestSt[k].total) bestSt[k] = { d, venue: venueOf, lines, total }
+      })
+      Object.values(bestSt).forEach(b => b.lines.forEach(x => out.push({ at: b.d, src: x.src, amount: x.amt, venue: b.venue, bySt: true })))
       ;(fp.data || []).forEach(p => out.push({ at: new Date(p.created_at), src: 'fees', amount: Number(p.amount) || 0 }))
       ;(ks.data || []).forEach(s => { if (!s.refunded_at) out.push({ at: new Date(s.sold_at), src: 'kit', amount: Number(s.total) || 0 }) })
       setRows(out)
@@ -108,16 +122,16 @@ export default function MoneyIn({ adhocKeywords = [] }) {
       if (view === 'month') d.setMonth(d.getMonth() - 1); else if (view === 'quarter') d.setMonth(d.getMonth() - 3); else d.setFullYear(d.getFullYear() - 1)
     }
     const m = Object.fromEntries(keys.map(k => [k, { so: 0, adhoc: 0, fees: 0, kit: 0 }]))
-    rows.forEach(r => { if (venue !== 'all' && r.venue && r.venue !== venue) return; if (venue !== 'all' && !r.venue) return; const k = keyFor(r.at, view); if (m[k]) m[k][r.src] += r.amount })
+    rows.forEach(r => { if (!useRow(r)) return; if (venue !== 'all' && r.venue && r.venue !== venue) return; if (venue !== 'all' && !r.venue) return; const k = keyFor(r.at, view); if (m[k]) m[k][r.src] += r.amount })
     return keys.map(k => ({ k, ...m[k], total: SOURCES.reduce((t, [s]) => t + (incl[s] ? m[k][s] : 0), 0) }))
-  }, [rows, view, venue, incl])
+  }, [rows, view, venue, incl, soMode])
   const max = Math.max(1, ...buckets.map(b => b.total))
   const monthSums = useMemo(() => {
     if (!rows || !pickMonth) return null
     const t = { so: 0, adhoc: 0, fees: 0, kit: 0 }
-    rows.forEach(r => { if ((venue !== 'all' && r.venue !== venue)) return; if (keyFor(r.at, 'month') === pickMonth) t[r.src] += r.amount })
+    rows.forEach(r => { if (!useRow(r)) return; if ((venue !== 'all' && r.venue !== venue)) return; if (keyFor(r.at, 'month') === pickMonth) t[r.src] += r.amount })
     return t
-  }, [rows, pickMonth, venue])
+  }, [rows, pickMonth, venue, soMode])
   const cur = buckets[buckets.length - 1], prev = buckets[buckets.length - 2]
   const pill = on => ({ padding: '6px 14px', borderRadius: 20, fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-sans)', minHeight: 36, fontWeight: 600,
     border: `1px solid ${on ? '#1D9E75' : 'var(--border)'}`, background: on ? '#1D9E7518' : 'transparent', color: on ? '#1D9E75' : 'var(--text)' })
@@ -129,6 +143,9 @@ export default function MoneyIn({ adhocKeywords = [] }) {
         {[['month', 'Monthly'], ['quarter', 'Quarterly'], ['year', 'Annual']].map(([v, l]) => <button key={v} type="button" style={pill(view === v)} onClick={() => setView(v)}>{l}</button>)}
         <select value={venue} onChange={e => setVenue(e.target.value)} aria-label="Venue" style={{ fontSize: 13 }}>
           <option value="all">All money</option><option value="kr-centre">KR Centre statements</option><option value="derby-moore">Derby Moore statements</option><option value="moorways">Moorways statements</option>
+        </select>
+        <select value={soMode} onChange={e => setSoMode(e.target.value)} aria-label="How standing orders are counted" style={{ fontSize: 13 }} title="Statement month: each statement's payments in the month it's for. Date paid: each payment in the month it reached the bank.">
+          <option value="statement">S/O by statement month</option><option value="paid">S/O by date paid</option>
         </select>
         <input type="month" value={pickMonth} onChange={e => setPickMonth(e.target.value)} aria-label="Pick a month" title="Pick a month to see its breakdown" style={{ fontSize: 13 }} />
         {pickMonth && <button type="button" className="btn btn-sm" onClick={() => setPickMonth('')}>✕</button>}
@@ -184,7 +201,7 @@ export default function MoneyIn({ adhocKeywords = [] }) {
               <span style={{ flex: 1 }}>Total ({labelFor(buckets[0]?.k || '', view)} – {labelFor(cur?.k || '', view)})</span><span>{money(buckets.reduce((n, b) => n + b.total, 0))}</span>
             </div>
           </div>
-          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 8 }}>Standing orders come from the bank statements you upload here -- each payment in the month of its date (or the month you set on a statement under Past lists); the same payment in two uploads counts once. Gradings, courses, Level Up and kit come from Sell, after refunds. Single payments over £2,000 are left out as misreads. Monthly: tap a bar (or pick a month) for its breakdown.</p>
+          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 8 }}>Standing orders: "statement month" puts each statement's payments in the month it's for (set it under Past lists -- otherwise the month it was uploaded), the fullest statement per month; "date paid" puts each payment in the month it reached the bank (many pay at the end of the month before, so months look uneven). Gradings, courses, Level Up and kit come from Sell, after refunds. Single payments over £2,000 are left out as misreads. Monthly: tap a bar (or pick a month) for its breakdown.</p>
         </>
       )}
     </div>
