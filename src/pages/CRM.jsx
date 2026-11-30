@@ -1419,7 +1419,7 @@ export default function CRM() {
   async function loadPastUploads() {
     // Each venue has its OWN list of statements -- never mixed. Staff choose the venue (KR Centre by
     // default); a head coach only ever has his own venue's (the database limits it).
-    let q = supabase.from('standing_order_uploads').select('id, uploaded_at, filename, venue').order('uploaded_at', { ascending: false }).limit(30)
+    let q = supabase.from('standing_order_uploads').select('*').order('uploaded_at', { ascending: false }).limit(30)
     if (!isHeadCoach) q = soVenue === 'kr-centre' ? q.or('venue.is.null,venue.eq.kr-centre') : q.eq('venue', soVenue)
     let { data, error } = await q
     if (error && soVenue === 'kr-centre') ({ data } = await supabase.from('standing_order_uploads').select('id, uploaded_at, filename').order('uploaded_at', { ascending: false }).limit(30))
@@ -4667,9 +4667,27 @@ export default function CRM() {
                       style={{ justifyContent: 'center', width: '100%', ...(activeUploadId === u.id ? { background: 'var(--text)', color: 'var(--bg)' } : {}) }}>
                       {new Date(u.uploaded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                       {' '}{new Date(u.uploaded_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                      {u.statement_month && <span style={{ display: 'block', fontSize: 10, opacity: 0.8 }}>for {new Date(u.statement_month + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}</span>}
                     </button>
                   ))}
                 </div>}
+                {/* the open statement: which month is it for? (Money in counts it there) */}
+                {activeUploadId && (() => {
+                  const u = pastUploads.find(x => x.id === activeUploadId)
+                  if (!u) return null
+                  return (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12, flexWrap: 'wrap' }}>
+                      <span style={{ color: 'var(--text-secondary)' }}>This statement is for</span>
+                      <input type="month" value={u.statement_month || new Date(u.uploaded_at).toISOString().slice(0, 7)}
+                        onChange={async e => {
+                          const v = e.target.value || null
+                          setPastUploads(list => list.map(x => x.id === u.id ? { ...x, statement_month: v } : x))
+                          const { error } = await supabase.from('standing_order_uploads').update({ statement_month: v }).eq('id', u.id)
+                          if (error) alert('Could not save: ' + error.message + (/statement_month/.test(error.message) ? ' (run supabase_statement_month.sql)' : ''))
+                        }} />
+                    </div>
+                  )
+                })()}
               </div>
             )}
             {payments.length > 0 && (
