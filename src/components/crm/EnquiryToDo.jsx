@@ -24,7 +24,7 @@ const SUGGEST = {
 }
 
 export default function EnquiryToDo({ enquiries, templates = [], classes = [], onContact, onPatch, onNotInterested, onOpen }) {
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)   // starts folded -- the count shows on the bar
   const groups = useMemo(() => {
     const t = today(), tm = addDays(1)
     const intro = e => String(e.intro_date || '').slice(0, 10)
