@@ -3886,15 +3886,6 @@ export default function CRM() {
           <EnquiryFunnel enquiries={enquiries} />
           {/* toolbar: status · + Log new enquiry · Templates · Facebook import, Export on the right */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-            {(() => {
-              // one button: press to step through the statuses
-              const ST = [['all', 'All statuses'], ['not_started', 'Not started'], ['contacted', 'Contacted'], ['trial_booked', 'Trial booked'], ['attended', 'Attended'], ['joined', 'Joined'], ['waiting_list', 'Waiting list'], ['not_interested', 'Not interested']]
-              const i = Math.max(0, ST.findIndex(x => x[0] === enquiryStatusFilter))
-              return (
-                <button type="button" className={`btn btn-sm${enquiryStatusFilter !== 'all' ? ' btn-primary' : ''}`} title="Press for the next status"
-                  onClick={() => setEnquiryStatusFilter(ST[(i + 1) % ST.length][0])}>{ST[i][1]} ↻</button>
-              )
-            })()}
             <button className="btn btn-sm btn-primary" onClick={() => { setShowNewEnquiryForm(true); setEnquiryDraft({ name: '', contact_phone: '', contact_email: '', contact_method: 'call', enquiry_date: new Date().toISOString().split('T')[0], notes: '' }) }}>+ Log new enquiry</button>
             <button className="btn btn-sm" onClick={() => setEnqTemplatesOpen(true)} title="View, edit and add enquiry message templates">📝 Templates</button>
             <label className="btn btn-sm" style={{ cursor: 'pointer', display: 'inline-flex' }}>
@@ -3914,36 +3905,21 @@ export default function CRM() {
             </div>
           )}
 
-          {/* two pills: how they got in touch, and stage -- press one to open its choices, pick one and it closes */}
+          {/* two pills -- press to step to the next: how they got in touch, and stage (with counts) */}
           {(() => {
-            const METHODS = [['all', 'All'], ['call', 'Call'], ['text', 'Text'], ['email', 'Email'], ['facebook_ad', 'Social media']]
-            const STAGES = [['not_started', 'Enquiries', '#EF9F27'], ['contacted', 'Contacted', '#378ADD'], ['trial_booked', 'Booked', '#8B5CF6'], ['attended', 'Attended', '#0EA5A4'], ['joined', 'Joined', '#1D9E75']]
-            const countOf = val => enquiries.filter(e => e.status === val && (enquiryMethodFilter === 'all' || e.contact_method === enquiryMethodFilter)).length
-            const curMethod = METHODS.find(m => m[0] === enquiryMethodFilter) || METHODS[0]
-            const curStage = STAGES.find(st => st[0] === enquiryStatusFilter)
-            const pill = (on, colour) => ({ padding: '5px 14px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)',
-              border: `1px solid ${on ? colour : 'var(--border)'}`, background: on ? colour + '18' : 'transparent', color: on ? colour : 'var(--text-secondary)', fontWeight: on ? 600 : 400 })
+            const METHODS = [['all', 'All methods'], ['call', 'Call'], ['text', 'Text'], ['email', 'Email'], ['facebook_ad', 'Social media']]
+            const STAGES = [['all', 'All stages', '#888'], ['not_started', 'Enquiries', '#EF9F27'], ['contacted', 'Contacted', '#378ADD'], ['trial_booked', 'Booked', '#8B5CF6'], ['attended', 'Attended', '#0EA5A4'], ['joined', 'Joined', '#1D9E75'], ['waiting_list', 'Waiting list', '#EF9F27'], ['not_interested', 'Not interested', '#9CA3AF']]
+            const countOf = val => enquiries.filter(e => (val === 'all' || e.status === val) && (enquiryMethodFilter === 'all' || e.contact_method === enquiryMethodFilter)).length
+            const mi = Math.max(0, METHODS.findIndex(m => m[0] === enquiryMethodFilter)), si = Math.max(0, STAGES.findIndex(st => st[0] === enquiryStatusFilter))
+            const [sv, sl, sc] = STAGES[si]
+            const pill = (on, colour) => ({ padding: '5px 14px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap',
+              border: `1px solid ${on ? colour : 'var(--border)'}`, background: on ? colour + '18' : 'transparent', color: on ? colour : 'var(--text-secondary)', fontWeight: 600 })
             return (
-              <div style={{ marginBottom: 8 }}>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button type="button" onClick={() => setEnqPillOpen(o => o === 'method' ? null : 'method')} style={pill(enquiryMethodFilter !== 'all' || enqPillOpen === 'method', '#378ADD')}>
-                    📞 {curMethod[0] === 'all' ? 'All methods' : curMethod[1]} {enqPillOpen === 'method' ? '▲' : '▼'}
-                  </button>
-                  <button type="button" onClick={() => setEnqPillOpen(o => o === 'stage' ? null : 'stage')} style={pill(!!curStage || enqPillOpen === 'stage', curStage ? curStage[2] : '#EF9F27')}>
-                    {curStage ? `${countOf(curStage[0])} ${curStage[1]}` : `All stages · ${STAGES.map(st => countOf(st[0])).join(' / ')}`} {enqPillOpen === 'stage' ? '▲' : '▼'}
-                  </button>
-                </div>
-                {enqPillOpen === 'method' && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                    {METHODS.map(([val, label]) => <button key={val} type="button" onClick={() => { setEnquiryMethodFilter(val); setEnqPillOpen(null) }} style={pill(enquiryMethodFilter === val, '#378ADD')}>{label}</button>)}
-                  </div>
-                )}
-                {enqPillOpen === 'stage' && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                    <button type="button" onClick={() => { setEnquiryStatusFilter('all'); setEnqPillOpen(null) }} style={pill(enquiryStatusFilter === 'all', '#888')}>All stages</button>
-                    {STAGES.map(([val, label, colour]) => <button key={val} type="button" onClick={() => { setEnquiryStatusFilter(val); setEnqPillOpen(null) }} style={pill(enquiryStatusFilter === val, colour)}>{countOf(val)} {label}</button>)}
-                  </div>
-                )}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                <button type="button" title="Press for the next way they got in touch" style={pill(enquiryMethodFilter !== 'all', '#378ADD')}
+                  onClick={() => setEnquiryMethodFilter(METHODS[(mi + 1) % METHODS.length][0])}>📞 {METHODS[mi][1]} ↻</button>
+                <button type="button" title="Press for the next stage" style={pill(sv !== 'all', sc)}
+                  onClick={() => setEnquiryStatusFilter(STAGES[(si + 1) % STAGES.length][0])}>{countOf(sv)} {sl} ↻</button>
               </div>
             )
           })()}
