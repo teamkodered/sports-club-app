@@ -3886,15 +3886,15 @@ export default function CRM() {
           <EnquiryFunnel enquiries={enquiries} />
           {/* toolbar: status · + Log new enquiry · Templates · Facebook import, Export on the right */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-            <select value={enquiryStatusFilter} onChange={e => setEnquiryStatusFilter(e.target.value)} style={{ fontSize: 13 }}>
-              <option value="all">All statuses</option>
-              <option value="not_started">Not started</option>
-              <option value="contacted">Contacted</option>
-              <option value="trial_booked">Trial booked</option>
-              <option value="joined">Joined</option>
-              <option value="not_interested">Not interested</option>
-              <option value="waiting_list">Waiting list</option>
-            </select>
+            {(() => {
+              // one button: press to step through the statuses
+              const ST = [['all', 'All statuses'], ['not_started', 'Not started'], ['contacted', 'Contacted'], ['trial_booked', 'Trial booked'], ['attended', 'Attended'], ['joined', 'Joined'], ['waiting_list', 'Waiting list'], ['not_interested', 'Not interested']]
+              const i = Math.max(0, ST.findIndex(x => x[0] === enquiryStatusFilter))
+              return (
+                <button type="button" className={`btn btn-sm${enquiryStatusFilter !== 'all' ? ' btn-primary' : ''}`} title="Press for the next status"
+                  onClick={() => setEnquiryStatusFilter(ST[(i + 1) % ST.length][0])}>{ST[i][1]} ↻</button>
+              )
+            })()}
             <button className="btn btn-sm btn-primary" onClick={() => { setShowNewEnquiryForm(true); setEnquiryDraft({ name: '', contact_phone: '', contact_email: '', contact_method: 'call', enquiry_date: new Date().toISOString().split('T')[0], notes: '' }) }}>+ Log new enquiry</button>
             <button className="btn btn-sm" onClick={() => setEnqTemplatesOpen(true)} title="View, edit and add enquiry message templates">📝 Templates</button>
             <label className="btn btn-sm" style={{ cursor: 'pointer', display: 'inline-flex' }}>
@@ -3948,12 +3948,19 @@ export default function CRM() {
             )
           })()}
           {!isHeadCoach && enquiries.some(e => e.venue) && (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
-              {[['all', 'All venues'], ['kr-centre', 'KR Centre'], ['derby-moore', 'Derby Moore'], ['moorways', 'Moorways']].map(([k, l]) => {
-                const n = k === 'all' ? enquiries.length : enquiries.filter(e => (e.venue || 'kr-centre') === k).length
-                return <button key={k} type="button" className={`btn btn-sm${enqVenue === k ? ' btn-primary' : ''}`} onClick={() => setEnqVenue(k)}>{l} {n}</button>
-              })}
-            </div>
+            (() => {
+              // one pill: press to step through All venues → KR Centre → Derby Moore → Moorways
+              const V = [['all', 'All venues'], ['kr-centre', 'KR Centre'], ['derby-moore', 'Derby Moore'], ['moorways', 'Moorways']]
+              const i = Math.max(0, V.findIndex(v => v[0] === enqVenue)), [k, l] = V[i]
+              const n = k === 'all' ? enquiries.length : enquiries.filter(e => (e.venue || 'kr-centre') === k).length
+              return (
+                <button type="button" title="Press for the next venue" onClick={() => setEnqVenue(V[(i + 1) % V.length][0])}
+                  style={{ padding: '5px 14px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)', marginBottom: 10, fontWeight: 600,
+                    border: `1px solid ${k !== 'all' ? '#378ADD' : 'var(--border)'}`, background: k !== 'all' ? '#378ADD18' : 'transparent', color: k !== 'all' ? '#378ADD' : 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                  <KcIcon name="building" size={14} /> {l} {n} ↻
+                </button>
+              )
+            })()
           )}
           {showNewEnquiryForm && !editingEnquiryId && enquiryForm()}
           <div style={{ position: 'relative', margin: '4px 0 10px' }}>
