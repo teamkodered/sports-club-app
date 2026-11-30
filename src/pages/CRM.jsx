@@ -3709,44 +3709,26 @@ export default function CRM() {
         const birthdaysThisWeek = birthdays.filter(b => b.daysUntil > 0 && b.daysUntil <= 7)
         const hasAnyReminder = !isHeadCoach && (enqToContact.count > 0 || standingOrderDue || standingOrderNeverChecked || missedActiveCount > 0 || birthdaysToday.length > 0 || birthdaysThisWeek.length > 0)
         if (!hasAnyReminder) return null
+        // small tiles side by side: emoji + number + a word -- tap one to go to it (hold / hover for the detail)
+        const tiles = [
+          enqToContact.count > 0 && { k: 'enq', icon: '📥', n: enqToContact.count, label: enqToContact.today > 0 ? `to contact · ${enqToContact.today} new` : 'to contact', colour: '#1D9E75', tab: 'enquiries',
+            title: `${enqToContact.today ? `${enqToContact.today} new today. ` : ''}${enqToContact.count} enquiries to contact` },
+          (standingOrderDue || standingOrderNeverChecked) && { k: 'so', icon: '📋', n: '!', label: 'S/O check', colour: '#EF9F27', tab: 'standing_orders',
+            title: `Standing order check ${standingOrderNeverChecked ? 'never marked done' : `not done for ${new Date().toLocaleDateString('en-GB', { month: 'long' })}`} -- press and hold to mark done`, hold: markStandingOrderCheckDone },
+          missedActiveCount > 0 && { k: 'missed', icon: '⚠️', n: missedActiveCount, label: 'missed training', colour: '#E24B4A', tab: 'missed_training', title: `${missedActiveCount} students have missed training` },
+          birthdaysToday.length > 0 && { k: 'bday', icon: '🎂', n: birthdaysToday.length, label: 'birthday today', colour: '#378ADD', tab: 'birthdays', title: birthdaysToday.map(b => b.student.members?.first_name).join(', ') },
+          birthdaysThisWeek.length > 0 && { k: 'bweek', icon: '🎈', n: birthdaysThisWeek.length, label: 'birthdays this week', colour: '#378ADD', tab: 'birthdays', title: birthdaysThisWeek.map(b => b.student.members?.first_name).join(', ') },
+        ].filter(Boolean)
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 20 }}>
-            {enqToContact.count > 0 && (
-              <div className="card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, background: '#1D9E7518' }}>
-                <span style={{ fontSize: 13 }}>
-                  📥 {enqToContact.today > 0 ? <b>{enqToContact.today === 1 ? 'You have a new enquiry today. ' : `You have ${enqToContact.today} new enquiries today. `}</b> : null}
-                  {enqToContact.count} {enqToContact.count === 1 ? 'enquiry' : 'enquiries'} to contact
-                </span>
-                <button className="btn btn-sm" onClick={() => setTab('enquiries')}>View</button>
-              </div>
-            )}
-            {(standingOrderDue || standingOrderNeverChecked) && (
-              <div className="card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, background: '#EF9F2718' }}>
-                <span style={{ fontSize: 13 }}>📋 Standing order check {standingOrderNeverChecked ? 'has never been marked done' : `hasn't been done for ${new Date().toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} yet`}</span>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <button className="btn btn-sm" onClick={() => setTab('standing_orders')}>View</button>
-                  <button className="btn btn-sm btn-primary" onClick={markStandingOrderCheckDone}>✓ Mark done for this month</button>
-                </div>
-              </div>
-            )}
-            {missedActiveCount > 0 && (
-              <div className="card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, background: '#E24B4A18' }}>
-                <span style={{ fontSize: 13 }}>⚠️ {missedActiveCount} student{missedActiveCount === 1 ? ' has' : 's have'} missed training</span>
-                <button className="btn btn-sm" onClick={() => setTab('missed_training')}>View list → contact</button>
-              </div>
-            )}
-            {birthdaysToday.length > 0 && (
-              <div className="card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, background: '#378ADD18' }}>
-                <span style={{ fontSize: 13 }}>🎂 It's {birthdaysToday.map(b => `${b.student.members?.first_name}`).join(', ')}'s birthday today!</span>
-                <button className="btn btn-sm" onClick={() => setTab('birthdays')}>View</button>
-              </div>
-            )}
-            {birthdaysThisWeek.length > 0 && (
-              <div className="card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, background: '#378ADD18' }}>
-                <span style={{ fontSize: 13 }}>🎂 {birthdaysThisWeek.map(b => `${b.student.members?.first_name}`).join(', ')} — birthday this week</span>
-                <button className="btn btn-sm" onClick={() => setTab('birthdays')}>View</button>
-              </div>
-            )}
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(tiles.length, 4)}, minmax(0, 1fr))`, gap: 8, marginBottom: 20 }}>
+            {tiles.map(t => (
+              <button key={t.k} type="button" title={t.title} onClick={() => setTab(t.tab)}
+                onContextMenu={t.hold ? e => { e.preventDefault(); if (confirm('Mark the standing order check done for this month?')) t.hold() } : undefined}
+                style={{ background: t.colour + '18', border: `1px solid ${t.colour}55`, borderRadius: 12, padding: '10px 6px', cursor: 'pointer', fontFamily: 'var(--font-sans)', color: 'var(--text)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minWidth: 0 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ fontSize: 20 }}>{t.icon}</span><b style={{ fontSize: 22, color: t.colour, lineHeight: 1 }}>{t.n}</b></span>
+                <span style={{ fontSize: 11, color: 'var(--text-secondary)', textAlign: 'center', lineHeight: 1.2 }}>{t.label}</span>
+              </button>
+            ))}
           </div>
         )
       })()}
