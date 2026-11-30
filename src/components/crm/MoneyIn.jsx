@@ -23,8 +23,8 @@ function amountOfPayment(p) {
   const k = pick(/received|paid\s*in|money\s*in|credit|^in$/i) || pick(/amount|value/i)
   const outKey = keys.find(x => /^spent$|paid\s*out|debit|money\s*out/i.test(x))
   if (k == null && outKey && String(raw[outKey] || '').trim()) return 0   // money going out
+  // a Received / Amount column that's empty on this line = nothing came in (don't fall back to another column)
   let n = k != null ? num(raw[k]) : num(p.amount)
-  if (isNaN(n)) n = num(p.amount)
   if (isNaN(n) || n <= 0 || n > MAX_ONE) return 0
   return Math.round(n * 100) / 100
 }
