@@ -4523,8 +4523,10 @@ export default function CRM() {
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                   {!isHeadCoach && <button type="button" style={pill(soPillOpen === 'venue')} onClick={() => setSoPillOpen(o => o === 'venue' ? null : 'venue')}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="building" size={16} /> Statements: {(VENUES.find(v => v[0] === soVenue) || VENUES[0])[1]} {soPillOpen === 'venue' ? '▲' : '▼'}</span></button>}
-                  <button type="button" style={pill(soPillOpen === 'group' || venueFilter !== 'all')} onClick={() => setSoPillOpen(o => o === 'group' ? null : 'group')}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="users" size={16} /> {(GROUPS.find(g => g[0] === venueFilter) || GROUPS[0])[1]} {soPillOpen === 'group' ? '▲' : '▼'}</span></button>
+                  {/* press to step to the next group: All → KR Centre PKA → Derby Moore → Moorways → KRBA → All */}
+                  <button type="button" style={pill(venueFilter !== 'all')} title="Press for the next group"
+                    onClick={() => { const i = GROUPS.findIndex(g => g[0] === venueFilter); setVenueFilter(GROUPS[(i + 1) % GROUPS.length][0]); setSoPillOpen(null) }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="users" size={16} /> {(GROUPS.find(g => g[0] === venueFilter) || GROUPS[0])[1]} ↻</span></button>
                 </div>
                 {soPillOpen === 'venue' && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
