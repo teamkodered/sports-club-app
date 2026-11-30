@@ -87,12 +87,20 @@ function GroupFilterTh({ sortKey, sortDir, onSort, groupFilter, setGroupFilter, 
   )
 }
 
+const STATUS_CHOICES = [['active', 'Active'], ['pending', 'Pending'], ['stopped', 'Stopped'], ['not_started', 'Not started']]
+
 export default function StudentDatabase() {
   const { isAdmin, profile, viewAsStudentIds } = useAuth()
   // 📱 phones get cards (Table view still available)
   const [isPhoneW, setIsPhoneW] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches)
   useEffect(() => { const mq = window.matchMedia('(max-width: 640px)'), on = () => setIsPhoneW(mq.matches); mq.addEventListener?.('change', on); return () => mq.removeEventListener?.('change', on) }, [])
   const [phoneTable, setPhoneTable] = useState(false), [phoneShow, setPhoneShow] = useState(50)
+  // intro session dates from their enquiries (shown on Not started / pending cards)
+  const [introByMember, setIntroByMember] = useState({})
+  useEffect(() => {
+    supabase.from('enquiries').select('linked_member_id, intro_date').not('linked_member_id', 'is', null).not('intro_date', 'is', null)
+      .then(({ data }) => setIntroByMember(Object.fromEntries((data || []).map(e => [e.linked_member_id, e.intro_date]))), () => {})
+  }, [])
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [students, setStudents]       = useState([])
@@ -548,7 +556,8 @@ export default function StudentDatabase() {
                     {age != null ? `${age} · ` : ''}{s.pka_belt || s.krba_level || 'Ungraded'} · {s.class_schedule || '—'} {s.class_time || ''} · <span style={{ color: colour }}>{houseName || 'No house'}</span>
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--text-tertiary)', display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 2 }}>
-                    {m.joined_date && <span>Joined {new Date(m.joined_date + 'T12:00:00').toLocaleDateString('en-GB')}</span>}
+                    {introByMember[m.id] && <span style={{ color: '#8B5CF6' }}>Intro {new Date(String(introByMember[m.id]).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB')}</span>}
+                    {m.joined_date && <span>{(m.status || 'active') === 'active' ? 'Joined' : 'Signed up'} {new Date(m.joined_date + 'T12:00:00').toLocaleDateString('en-GB')}</span>}
                     {tab === 'Stopped' && m.stopped_at && <span>Stopped {new Date(m.stopped_at).toLocaleDateString('en-GB')}</span>}
                     <span style={{ color: s.media_restriction === 'Yes' ? '#1D9E75' : '#E24B4A' }}>{s.media_restriction === 'Yes' ? 'Media OK' : s.media_restriction === 'Limited' ? 'Media limited' : s.media_restriction === 'No' ? '⚠ Media No' : 'Media not asked'}</span>
                     <span>{s.house_points || 0} pts</span>
@@ -563,8 +572,10 @@ export default function StudentDatabase() {
                   </span>
                 ) : isAdmin ? (
                   <span style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'stretch' }}>
-                    <button className="btn btn-sm" title="Press to change the status (then Send)" onClick={() => previewCycleStatus(s)} style={{ color: stCol, borderColor: stCol + '88' }}>{st === 'not_started' ? 'not started' : st} ↻</button>
-                    {pendingStatusChanges[s.id] && <button className="btn btn-sm btn-primary" onClick={() => commitPendingStatus(s)}>Send</button>}
+                    <select aria-label="Status" value={st} onChange={e => previewSetStatus(s, e.target.value)} style={{ color: stCol, borderColor: stCol + '88', fontSize: 13, minHeight: 36 }}>
+                      {STATUS_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    </select>
+                    {pendingStatusChanges[s.id] && pendingStatusChanges[s.id] !== (m.status || 'active') && <button className="btn btn-sm btn-primary" onClick={() => commitPendingStatus(s)}>Save</button>}
                   </span>
                 ) : <button className="btn btn-sm" onClick={() => setSelected(s)}>Open</button>}
               </div>
@@ -817,16 +828,18 @@ export default function StudentDatabase() {
                             const pending = pendingStatusChanges[s.id]
                             const displayStatus = pending ?? m?.status ?? 'active'
                             return (
-                              <span onClick={isAdmin ? () => previewCycleStatus(s) : undefined}
-                                onContextMenu={isAdmin ? e => {
-                                  e.preventDefault()
-                                  previewSetStatus(s, 'not_started')
-                                } : undefined}
-                                className={`badge ${displayStatus==='active'?'badge-green':displayStatus==='pending'?'badge-amber':displayStatus==='stopped'?'badge-red':'badge-gray'}`}
-                                style={{ fontSize: 10, cursor: isAdmin ? 'pointer' : 'default', outline: pending ? '2px dashed #378ADD' : 'none', outlineOffset: 2 }}
-                                title={isAdmin ? (pending ? 'Not saved yet — press Send to confirm' : 'Tap to cycle Active / Pending / Stopped / Not started') : undefined}>
-                                {displayStatus === 'not_started' ? 'not started' : displayStatus}
-                              </span>
+                              isAdmin ? (
+                                <select aria-label="Status" value={displayStatus} onChange={e => previewSetStatus(s, e.target.value)}
+                                  className={`badge ${displayStatus==='active'?'badge-green':displayStatus==='pending'?'badge-amber':displayStatus==='stopped'?'badge-red':'badge-gray'}`}
+                                  style={{ fontSize: 10, cursor: 'pointer', border: 'none', outline: pending ? '2px dashed #378ADD' : 'none', outlineOffset: 2, fontFamily: 'inherit' }}
+                                  title={pending ? 'Not saved yet -- press Save to confirm' : 'Pick a status, then Save'}>
+                                  {STATUS_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                                </select>
+                              ) : (
+                                <span className={`badge ${displayStatus==='active'?'badge-green':displayStatus==='pending'?'badge-amber':displayStatus==='stopped'?'badge-red':'badge-gray'}`} style={{ fontSize: 10 }}>
+                                  {displayStatus === 'not_started' ? 'not started' : displayStatus}
+                                </span>
+                              )
                             )
                           })()}
                         </td>
@@ -865,8 +878,8 @@ export default function StudentDatabase() {
                         <button className="btn btn-sm" disabled={!pendingStatusChanges[s.id]}
                           style={pendingStatusChanges[s.id] ? { color: '#378ADD', border: '1px solid #378ADD' } : { opacity: 0.4 }}
                           onClick={() => commitPendingStatus(s)}
-                          title={pendingStatusChanges[s.id] ? `Send to ${pendingStatusChanges[s.id]}` : 'Change the status pill first to enable this'}>
-                          Send
+                          title={pendingStatusChanges[s.id] ? `Save as ${pendingStatusChanges[s.id]}` : 'Pick a status first to enable this'}>
+                          Save
                         </button>
                       )}
                     </div>
