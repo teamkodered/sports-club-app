@@ -19,7 +19,10 @@ function amountOfPayment(p) {
   const raw = p.raw || {}
   const keys = Object.keys(raw)
   const pick = re => keys.find(k => re.test(k) && !/balance|account|sort|date|ref|number|no\.?$/i.test(k))
-  const k = pick(/paid\s*in|money\s*in|credit|^in$/i) || pick(/amount|value/i)
+  // NatWest exports come two ways: "Amount" (money in only), or "Received" + "Spent" columns
+  const k = pick(/received|paid\s*in|money\s*in|credit|^in$/i) || pick(/amount|value/i)
+  const outKey = keys.find(x => /^spent$|paid\s*out|debit|money\s*out/i.test(x))
+  if (k == null && outKey && String(raw[outKey] || '').trim()) return 0   // money going out
   let n = k != null ? num(raw[k]) : num(p.amount)
   if (isNaN(n)) n = num(p.amount)
   if (isNaN(n) || n <= 0 || n > MAX_ONE) return 0
@@ -32,7 +35,7 @@ const keyFor = (d, view) => {
 const labelFor = (k, view) => view === 'month' ? new Date(k + '-01T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }) : k
 
 // the date on a statement line (Excel date number, 02/09/2026, 2026-09-02 or "2 Sep 2026"), or null
-function lineDate(p) {
+function lineDate(p, usDates = false) {
   const raw = p.raw || {}
   const k = Object.keys(raw).find(x => /date/i.test(x))
   if (!k) return null
@@ -40,7 +43,11 @@ function lineDate(p) {
   if (typeof v === 'number' && v > 30000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); d.converted = true; return d }   // Excel serial
   const t = String(v || '').trim()
   let m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/)
-  if (m) { const y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return new Date(y, +m[2] - 1, +m[1], 12) }
+  if (m) {
+    const y = m[3].length === 2 ? 2000 + +m[3] : +m[3]
+    if (usDates) return new Date(y, +m[1] - 1, +m[2], 12)   // US m/d (xlsx exports)
+    return new Date(y, +m[2] - 1, +m[1], 12)
+  }
   m = t.match(/^(\d{4})-(\d{2})-(\d{2})/)
   if (m) { const d = new Date(+m[1], +m[2] - 1, +m[3], 12); d.converted = true; return d }
   const d = new Date(t)
@@ -83,7 +90,7 @@ export default function MoneyIn({ adhocKeywords = [] }) {
         ;(u.payments || []).forEach(p => {
           const amt = amountOfPayment(p); if (!amt) return
           const text = `${p.name || ''} ${JSON.stringify(p.raw || {})}`.toLowerCase()
-          let d = lineDate(p)
+          let d = lineDate(p, /\.xlsx?$/i.test(u.filename || ''))
           // A CSV date the importer already turned into a date was read the American way whenever the day was 12
           // or under (UK 10/09 -> 9 Oct): swap those back. Dates over the 12th stayed as UK text and are right.
           if (d && d.converted && /\.csv$/i.test(u.filename || '') && d.getDate() <= 12) d = new Date(d.getFullYear(), d.getDate() - 1, d.getMonth() + 1, 12)
