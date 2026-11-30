@@ -41,6 +41,7 @@ export default function SituationCards({ canEdit }) {
   const [draw, setDraw] = useState(null)        // { mode: 'one'|'pair', cards: [...] }
   const [used, setUsed] = useState([])          // drawn this session (no repeats until the deck runs out)
   const [manage, setManage] = useState(false)
+  const [pickOpen, setPickOpen] = useState(false)   // the Situations tick list
 
   useEffect(() => {
     supabase.from('settings').select('value').eq('key', KEY).maybeSingle()
@@ -77,14 +78,19 @@ export default function SituationCards({ canEdit }) {
           <button className="btn" onClick={() => drawCards('pair')} title="A different secret card for each fighter">🔴🔵 Red / Blue</button>
         </span>
       </div>
-      <div className="sc-groups">
-        {GROUPS.map(g => (
-          <button key={g} type="button" className={groupsOn.has(g) ? 'on' : ''} onClick={() => setGroupsOn(prev => { const n = new Set(prev); n.has(g) ? n.delete(g) : n.add(g); return n.size ? n : prev })}>
-            {g} <span>{deck.filter(c => c.group === g).length}</span>
-          </button>
-        ))}
-      </div>
-
+      {/* one button: which situations the random draw uses (tick on / off) + every card */}
+      <button type="button" className="btn btn-sm" onClick={() => setPickOpen(o => !o)} style={{ marginTop: 10 }}>
+        Situations · {groupsOn.size === GROUPS.length ? 'all' : `${groupsOn.size} of ${GROUPS.length}`} · {pool.length} cards {pickOpen ? '▲' : '▼'}
+      </button>
+      {pickOpen && (
+        <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '6px 10px', marginTop: 8 }}>
+          {GROUPS.map(g => (
+            <label key={g} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--border)', cursor: 'pointer', fontSize: 14 }}>
+              <input type="checkbox" checked={groupsOn.has(g)} style={{ width: 18, height: 18 }}
+                onChange={() => setGroupsOn(prev => { const n = new Set(prev); n.has(g) ? n.delete(g) : n.add(g); return n.size ? n : prev })} />
+              <span style={{ flex: 1 }}>{g}</span><span style={{ color: 'var(--text-tertiary)' }}>{deck.filter(c => c.group === g).length}</span>
+            </label>
+          ))}
       <details className="sc-list">
         <summary>See all cards</summary>
         {GROUPS.map(g => {
@@ -130,6 +136,8 @@ export default function SituationCards({ canEdit }) {
           </div>
         )}
       </details>
+        </div>
+      )}
 
       {draw && (
         <div className="sc-stage" onClick={() => setDraw(null)}>

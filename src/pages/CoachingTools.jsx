@@ -37,6 +37,7 @@ export default function CoachingTools() {
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('all')
+  const [showDocs, setShowDocs] = useState(false)   // documents start folded
   const [adding, setAdding] = useState(null)   // { title, description, category, kind, url, file }
   const [busy, setBusy] = useState(false)
   const [reading, setReading] = useState(null)  // a 'page' item open in the reader
@@ -115,14 +116,17 @@ export default function CoachingTools() {
 
       <div className="ct-filters">
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search…" aria-label="Search coaching tools" />
-        {cats.length > 0 && (
-          <div className="ct-cats">
-            {['all', ...cats].map(c => <button key={c} type="button" className={cat === c ? 'on' : ''} onClick={() => setCat(c)}>{c === 'all' ? 'All' : c}</button>)}
-          </div>
-        )}
+        {/* one pill: press to step through the categories; documents start folded (search opens them) */}
+        <div className="ct-cats" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button type="button" className="on" onClick={() => setShowDocs(v => !v)}>{(showDocs || q.trim()) ? '▲ Hide' : '▼ Show'} documents ({shown.length})</button>
+          {cats.length > 0 && (() => {
+            const list = ['all', ...cats], i = Math.max(0, list.indexOf(cat))
+            return <button type="button" className={cat !== 'all' ? 'on' : ''} title="Press for the next category" onClick={() => { setCat(list[(i + 1) % list.length]); setShowDocs(true) }}>{cat === 'all' ? 'All' : cat} ↻</button>
+          })()}
+        </div>
       </div>
 
-      {items === null ? <p>Loading…</p> : !shown.length ? (
+      {!(showDocs || q.trim()) ? null : items === null ? <p>Loading…</p> : !shown.length ? (
         <div className="card"><p style={{ fontSize: 14, color: 'var(--text-secondary)' }}>{items.length ? 'Nothing matches.' : isAdmin ? 'Nothing here yet — tap + Add to upload a document, video or link.' : 'Nothing here yet.'}</p></div>
       ) : (
         <div className="ct-grid">
