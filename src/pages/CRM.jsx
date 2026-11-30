@@ -395,6 +395,7 @@ export default function CRM() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [soPillOpen, setSoPillOpen] = useState(null)   // standing orders: 'venue' | 'group' pill open
   const [pastListsOpen, setPastListsOpen] = useState(false)
+  const [showAdhocHelp, setShowAdhocHelp] = useState(false)   // ad-hoc keywords: explanation behind the ?
   const [soTplOpen, setSoTplOpen] = useState(null)   // standing orders templates: null = folded on a phone, open on the PC
   const [enqFull, setEnqFull] = useState({})   // phone: enquiries opened to the full card (⋯)
   const [enqPhoneW, setEnqPhoneW] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches)
@@ -4531,9 +4532,8 @@ export default function CRM() {
 
           <div className="card" style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: showUploadHelp ? 6 : 12, position: 'relative' }}>
-              <h2 style={{ fontSize: 15, fontWeight: 600 }}>Upload payment list</h2>
               <button className="btn btn-sm" title="What does this do?" onClick={() => setShowUploadHelp(v => !v)}
-                style={{ width: 20, height: 20, padding: 0, borderRadius: '50%', fontSize: 11, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                style={{ width: 28, height: 28, minHeight: 28, padding: 0, borderRadius: '50%', fontSize: 11, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 ?
               </button>
               <button className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => exportToExcel(students.map(s => ({
@@ -4679,10 +4679,14 @@ export default function CRM() {
           </div>
 
           <div className="card" style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>🏷️ Ad-hoc payment keywords</div>
-            <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, fontWeight: 600, marginBottom: 6 }}>
+              <KcIcon name="note" size={16} /> Ad-hoc payment keywords
+              <button className="btn btn-sm" title="What does this do?" onClick={() => setShowAdhocHelp(v => !v)}
+                style={{ width: 28, height: 28, minHeight: 28, padding: 0, borderRadius: '50%', fontSize: 12, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>?</button>
+            </div>
+            {showAdhocHelp && <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 8 }}>
               Any payment whose description contains one of these words is treated as a one-off (Level Up sessions, equipment, etc.) — shown separately below, never matched to a student or counted as their standing order.
-            </p>
+            </p>}
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
               {adhocKeywords.map((kw, i) => (
                 <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, padding: '3px 8px', borderRadius: 12, background: 'var(--bg-secondary)' }}>
