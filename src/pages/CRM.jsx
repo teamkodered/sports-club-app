@@ -4536,6 +4536,9 @@ export default function CRM() {
                 style={{ width: 28, height: 28, minHeight: 28, padding: 0, borderRadius: '50%', fontSize: 11, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 ?
               </button>
+              {/* payment message templates: same row as ? and Export */}
+              <button type="button" className="btn btn-sm" onClick={() => setSoTplOpen(v => !(v ?? !enqPhoneW))} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <KcIcon name="chat" size={16} /> Templates {(soTplOpen ?? !enqPhoneW) ? '▲' : '▼'}</button>
               <button className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => exportToExcel(students.map(s => ({
                 Name: `${s.members?.first_name || ''} ${s.members?.last_name || ''}`.trim(),
                 Discipline: s.discipline || '',
@@ -4556,8 +4559,6 @@ export default function CRM() {
             )}
 
             {/* payment message templates: folded on a phone (open on the PC) */}
-            <button type="button" className="btn btn-sm" onClick={() => setSoTplOpen(v => !(v ?? !enqPhoneW))} style={{ marginBottom: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <KcIcon name="chat" size={16} /> Payment message templates {(soTplOpen ?? !enqPhoneW) ? '▲' : '▼'}</button>
             <div className={`template-grid${(soTplOpen ?? !enqPhoneW) ? '' : ' so-tpl-folded'}`} style={{ display: (soTplOpen ?? !enqPhoneW) ? 'grid' : 'none', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8, marginBottom: 12 }}>
               {templates.map((t, i) => (
                 editingTemplateIdx === i ? (
