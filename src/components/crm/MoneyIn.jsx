@@ -64,22 +64,29 @@ export default function MoneyIn({ adhocKeywords = [] }) {
         supabase.from('stock_sales').select('sold_at, total, refunded_at').gte('sold_at', since.toISOString()),
       ])
       const out = []
-      // Each statement counts in the month it's FOR (set on the statement in Past lists; otherwise the month it
-      // was uploaded). One statement per venue per month: the fullest one (re-uploads don't double-count).
-      // (The dates inside the files are set-up / first-payment dates, not when the money came in, so they aren't used.)
+      // Where the money lands:
+      //  1. a statement marked "for <month>" (Past lists) -> all its lines in that month;
+      //  2. otherwise each line by its own date -- the CSV import can read 03/11 as 11 March, so a date that
+      //     doesn't sit within the two months before the upload is tried the other way round (3 Nov);
+      //  3. no usable date -> the month it was uploaded.
+      // The same line in several uploads (NatWest exports overlap) counts once.
       const kws = adhocKeywords.map(w => String(w).toLowerCase()).filter(Boolean)
-      const best = {}
+      const seen = new Set()
       ;(so.data || []).forEach(u => {
-        const venueOf = u.venue || 'kr-centre'
-        const d = u.statement_month ? new Date(u.statement_month + '-15T12:00:00') : new Date(u.uploaded_at)
-        const lines = (u.payments || []).map(p => {
-          const amt = amountOfPayment(p), text = `${p.name || ''} ${JSON.stringify(p.raw || {})}`.toLowerCase()
-          return { amt, src: kws.some(w => text.includes(w)) ? 'adhoc' : 'so' }
-        }).filter(x => x.amt)
-        const k = `${venueOf}|${keyFor(d, 'month')}`, total = lines.reduce((n, x) => n + x.amt, 0)
-        if (!best[k] || total > best[k].total) best[k] = { d, venue: venueOf, lines, total }
+        const venueOf = u.venue || 'kr-centre', up = new Date(u.uploaded_at)
+        const fits = d => d && d <= new Date(up.getTime() + 2 * 864e5) && d >= new Date(up.getTime() - 75 * 864e5)
+        ;(u.payments || []).forEach(p => {
+          const amt = amountOfPayment(p); if (!amt) return
+          const text = `${p.name || ''} ${JSON.stringify(p.raw || {})}`.toLowerCase()
+          let d = lineDate(p)
+          if (d && !fits(d) && d.getDate() <= 12) { const sw = new Date(d.getFullYear(), d.getDate() - 1, d.getMonth() + 1, 12); if (fits(sw)) d = sw }
+          const dayKey = d && fits(d) ? d.toISOString().slice(0, 10) : null
+          const id = `${venueOf}|${dayKey || keyFor(up, 'month')}|${String(p.name || '').toLowerCase().trim()}|${amt}`
+          if (seen.has(id)) return; seen.add(id)
+          const at = u.statement_month ? new Date(u.statement_month + '-15T12:00:00') : dayKey ? d : up
+          out.push({ at, src: kws.some(w => text.includes(w)) ? 'adhoc' : 'so', amount: amt, venue: venueOf })
+        })
       })
-      Object.values(best).forEach(b => b.lines.forEach(x => out.push({ at: b.d, src: x.src, amount: x.amt, venue: b.venue })))
       ;(fp.data || []).forEach(p => out.push({ at: new Date(p.created_at), src: 'fees', amount: Number(p.amount) || 0 }))
       ;(ks.data || []).forEach(s => { if (!s.refunded_at) out.push({ at: new Date(s.sold_at), src: 'kit', amount: Number(s.total) || 0 }) })
       setRows(out)
@@ -172,7 +179,7 @@ export default function MoneyIn({ adhocKeywords = [] }) {
               <span style={{ flex: 1 }}>Total ({labelFor(buckets[0]?.k || '', view)} – {labelFor(cur?.k || '', view)})</span><span>{money(buckets.reduce((n, b) => n + b.total, 0))}</span>
             </div>
           </div>
-          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 8 }}>Standing orders come from the bank statements you upload here -- each counts in the month it's for (set it under Past lists), the fullest one per venue per month. Gradings, courses, Level Up and kit come from Sell, after refunds. Single payments over £2,000 are left out as misreads. Monthly: tap a bar (or pick a month) for its breakdown.</p>
+          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 8 }}>Standing orders come from the bank statements you upload here -- each payment in the month of its date (or the month you set on a statement under Past lists); the same payment in two uploads counts once. Gradings, courses, Level Up and kit come from Sell, after refunds. Single payments over £2,000 are left out as misreads. Monthly: tap a bar (or pick a month) for its breakdown.</p>
         </>
       )}
     </div>
