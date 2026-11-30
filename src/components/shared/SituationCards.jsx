@@ -79,14 +79,14 @@ export default function SituationCards({ canEdit }) {
         </span>
       </div>
       {/* one button: which situations the random draw uses (tick on / off) + every card */}
-      <button type="button" className="btn btn-sm" onClick={() => setPickOpen(o => !o)} style={{ marginTop: 10 }}>
+      <button type="button" className="btn btn-sm sc-pick" onClick={() => setPickOpen(o => !o)} style={{ marginTop: 10 }}>
         Situations · {groupsOn.size === GROUPS.length ? 'all' : `${groupsOn.size} of ${GROUPS.length}`} · {pool.length} cards {pickOpen ? '▲' : '▼'}
       </button>
       {pickOpen && (
         <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: '6px 10px', marginTop: 8 }}>
           {GROUPS.map(g => (
-            <label key={g} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', borderTop: '1px solid var(--border)', cursor: 'pointer', fontSize: 14 }}>
-              <input type="checkbox" checked={groupsOn.has(g)} style={{ width: 18, height: 18 }}
+            <label key={g} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', minHeight: 44, boxSizing: 'border-box', borderTop: '1px solid var(--border)', cursor: 'pointer', fontSize: 14 }}>
+              <input type="checkbox" checked={groupsOn.has(g)} style={{ width: 20, height: 20, accentColor: '#E24B4A' }}
                 onChange={() => setGroupsOn(prev => { const n = new Set(prev); n.has(g) ? n.delete(g) : n.add(g); return n.size ? n : prev })} />
               <span style={{ flex: 1 }}>{g}</span><span style={{ color: 'var(--text-tertiary)' }}>{deck.filter(c => c.group === g).length}</span>
             </label>

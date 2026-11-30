@@ -2311,3 +2311,15 @@ body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
 .kc-only-phone { display: none; }
 @media (max-width: 640px) { .kc-only-phone { display: block; } .kc-hide-phone { display: none !important; } }
 .template-grid.so-tpl-folded { display: none !important; }
+
+/* 📱 Coaching tools on a phone (mock-up 11): draw buttons side by side and big, Situations full width,
+   documents as a single column, filter pills thumb-sized */
+@media (max-width: 640px) {
+  .sc-head { flex-direction: column; align-items: stretch; }
+  .sc-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sc-actions .btn { min-height: 48px; justify-content: center; font-size: 15px; font-weight: 700; }
+  .sc-pick { width: 100%; min-height: 44px; justify-content: space-between; font-size: 14px; }
+  .ct-filters input { min-height: 44px; font-size: 16px; }
+  .ct-cats button { min-height: 40px; font-size: 14px; padding: 0 14px; }
+  .ct-grid { grid-template-columns: 1fr; }
+}
