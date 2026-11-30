@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment, useRef } from 'react'
+import KcIcon from '../components/shared/KcIcon.jsx'
 import WaIcon from '../components/shared/WaIcon.jsx'
 import EnquiryToDo, { EnquiryFunnel, speedBadge } from '../components/crm/EnquiryToDo.jsx'
 import GradingSlots from '../components/crm/GradingSlots.jsx'
@@ -393,7 +394,8 @@ export default function CRM() {
     if (t === 'trackers') { loadEnquiries(); loadLeadSources(); loadJoinsVsStops(); loadTrainedPerDay() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const [soPillOpen, setSoPillOpen] = useState(null)   // standing orders: 'venue' | 'group' pill open
-  const [pastListsOpen, setPastListsOpen] = useState(false)   // standing orders: past lists start folded
+  const [pastListsOpen, setPastListsOpen] = useState(false)
+  const [soTplOpen, setSoTplOpen] = useState(null)   // standing orders templates: null = folded on a phone, open on the PC
   const [enqFull, setEnqFull] = useState({})   // phone: enquiries opened to the full card (⋯)
   const [enqPhoneW, setEnqPhoneW] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches)
   useEffect(() => { const mq = window.matchMedia('(max-width: 640px)'), on = () => setEnqPhoneW(mq.matches); mq.addEventListener?.('change', on); return () => mq.removeEventListener?.('change', on) }, [])
@@ -4508,9 +4510,9 @@ export default function CRM() {
               <div style={{ marginBottom: 14 }}>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                   {!isHeadCoach && <button type="button" style={pill(soPillOpen === 'venue')} onClick={() => setSoPillOpen(o => o === 'venue' ? null : 'venue')}>
-                    🏢 Statements: {(VENUES.find(v => v[0] === soVenue) || VENUES[0])[1]} {soPillOpen === 'venue' ? '▲' : '▼'}</button>}
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="building" size={16} /> Statements: {(VENUES.find(v => v[0] === soVenue) || VENUES[0])[1]} {soPillOpen === 'venue' ? '▲' : '▼'}</span></button>}
                   <button type="button" style={pill(soPillOpen === 'group' || venueFilter !== 'all')} onClick={() => setSoPillOpen(o => o === 'group' ? null : 'group')}>
-                    👥 {(GROUPS.find(g => g[0] === venueFilter) || GROUPS[0])[1]} {soPillOpen === 'group' ? '▲' : '▼'}</button>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="users" size={16} /> {(GROUPS.find(g => g[0] === venueFilter) || GROUPS[0])[1]} {soPillOpen === 'group' ? '▲' : '▼'}</span></button>
                 </div>
                 {soPillOpen === 'venue' && (
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
@@ -4553,8 +4555,10 @@ export default function CRM() {
               </p>
             )}
 
-            <p style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8 }}>Message templates — press to select, then choose who to send it to</p>
-            <div className="template-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8, marginBottom: 12 }}>
+            {/* payment message templates: folded on a phone (open on the PC) */}
+            <button type="button" className="btn btn-sm" onClick={() => setSoTplOpen(v => !(v ?? !enqPhoneW))} style={{ marginBottom: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <KcIcon name="chat" size={16} /> Payment message templates {(soTplOpen ?? !enqPhoneW) ? '▲' : '▼'}</button>
+            <div className={`template-grid${(soTplOpen ?? !enqPhoneW) ? '' : ' so-tpl-folded'}`} style={{ display: (soTplOpen ?? !enqPhoneW) ? 'grid' : 'none', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8, marginBottom: 12 }}>
               {templates.map((t, i) => (
                 editingTemplateIdx === i ? (
                   <div key={i} className="card" style={{ padding: 8, background: 'var(--bg-secondary)' }}>
@@ -4635,11 +4639,25 @@ export default function CRM() {
               </div>
             )}
 
-            <input type="file" accept=".xlsx,.xls" onChange={handleFile} />
+            <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, minHeight: 48, borderRadius: 12, border: '1px dashed #378ADD', background: '#378ADD12', color: '#378ADD', fontWeight: 700, fontSize: 14, cursor: 'pointer' }}>
+              <KcIcon name="upload" size={20} /> Upload bank statement (.xlsx)
+              <input type="file" accept=".xlsx,.xls" onChange={handleFile} style={{ display: 'none' }} />
+            </label>
+            {/* at-a-glance counters once a statement is loaded -- tap to jump to that list */}
+            {payments.length > 0 && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, marginTop: 10, textAlign: 'center' }}>
+                {[['Paid', matchedStudentIds.size, '#1D9E75', null], ['Not paid', unpaidStudents.length, '#E24B4A', 'so-unpaid'], ['To link', unmatchedPayments.length, '#EF9F27', 'so-unmatched']].map(([l, n, c, id]) => (
+                  <button key={l} type="button" onClick={() => id && document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    style={{ background: c + '18', border: `1px solid ${c}55`, borderRadius: 10, padding: '8px 0', cursor: id ? 'pointer' : 'default', fontFamily: 'var(--font-sans)' }}>
+                    <div style={{ fontSize: 22, fontWeight: 800, color: c, lineHeight: 1.1 }}>{n}</div><div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{l}</div>
+                  </button>
+                ))}
+              </div>
+            )}
             {pastUploads.length > 0 && (
               <div style={{ marginTop: 12 }}>
                 <button type="button" className="btn btn-sm" onClick={() => setPastListsOpen(v => !v)} style={{ marginBottom: 6 }}>
-                  🗂 Past lists ({pastUploads.length}) {pastListsOpen ? '▲' : '▼'}</button>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="folder" size={16} /> Past lists ({pastUploads.length}) {pastListsOpen ? '▲' : '▼'}</span></button>
                 {pastListsOpen && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 6 }}>
                   {pastUploads.map(u => (
                     <button key={u.id} className="btn btn-sm" onClick={() => openPastUpload(u.id)}
@@ -4705,8 +4723,8 @@ export default function CRM() {
               </div>
             )}
             <div className="so-columns">
-              <div className="card">
-                <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>💳 Unmatched payments ({unmatchedPayments.length})</h3>
+              <div className="card" id="so-unmatched">
+                <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="card" size={18} color="#EF9F27" /> Unmatched payments ({unmatchedPayments.length})</h3>
                 <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 10 }}>
                   Drag onto a student, or click one here then click a student, to link them
                 </p>
@@ -4729,21 +4747,24 @@ export default function CRM() {
                         <span style={{ fontSize: 13, fontWeight: 600 }}>{p.name}</span>
                         {p.amount != null && <span style={{ fontSize: 12, color: 'var(--text-tertiary)', marginLeft: 8 }}>{p.amount}</span>}
                         {selectedPaymentIdx === idx && <div style={{ fontSize: 10, color: '#378ADD', marginTop: 2 }}>Selected — click a student on the right →</div>}
+                        {/* link straight from here (no dragging needed -- works on a phone) */}
+                        <select value="" onClick={e => e.stopPropagation()} onChange={e => { const sid = e.target.value; if (sid) linkPayment(p, sid) }} aria-label={`Link ${p.name} to a student`}
+                          style={{ marginTop: 6, fontSize: 12, maxWidth: 220, display: 'block' }}>
+                          <option value="">Link to…</option>
+                          {unpaidStudents.map(st => <option key={st.id} value={st.id}>{studentFullName(st)}</option>)}
+                        </select>
                       </div>
                       <button
-                        title="Not a student payment / not needed here"
+                        title="Not a student payment / not needed here" aria-label="Remove -- not a student payment"
                         onClick={e => { e.stopPropagation(); removePayment(idx) }}
-                        style={{
-                          border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-tertiary)',
-                          fontSize: 14, lineHeight: 1, padding: '2px 4px', flexShrink: 0,
-                        }}>✕</button>
+                        style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--text-tertiary)', padding: 6, flexShrink: 0 }}><KcIcon name="cross" size={16} /></button>
                     </div>
                   ))}
                 </div>
               </div>
 
-              <div className="card">
-                <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>🚫 Students not paid ({unpaidStudents.length})</h3>
+              <div className="card" id="so-unpaid">
+                <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="alert" size={18} color="#E24B4A" /> Students not paid ({unpaidStudents.length})</h3>
                 <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 10 }}>
                   {selectedPaymentIdx != null ? 'Click a student to link the selected payment' : 'Drop an unmatched payment here to link'}
                 </p>
@@ -4779,26 +4800,28 @@ export default function CRM() {
                         {s.members?.status === 'pending' && <span style={{ fontSize: 10, fontWeight: 700, color: '#B45309', background: '#EF9F2722', borderRadius: 8, padding: '1px 6px' }}>pending</span>}
                         <span style={{ fontSize: 11, color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>{s.student_ref}</span>
                       </span>
-                      <span style={{ display: 'flex', flexWrap: 'wrap', gap: 4, flexShrink: 1, justifyContent: 'flex-end' }}>
-                        <button className="btn btn-sm" style={{ fontSize: 11 }} title="Share payment reminder (text, WhatsApp, email...)"
-                          onClick={e => { e.stopPropagation(); sharePaymentReminder(s.members?.first_name, msgBody) }}>📤</button>
-                        {email && (
-                          <button className="btn btn-sm" style={{ fontSize: 11 }} title={`Send a real email to ${email}`}
-                            onClick={e => { e.stopPropagation(); sendRealEmail(email, 'Membership payment', msgText) }}>✉️</button>
-                        )}
-                        <button className="btn btn-sm" style={{ fontSize: 11, background: hasNotesThisMonth ? '#EF9F2730' : undefined, borderColor: hasNotesThisMonth ? '#EF9F27' : undefined }}
-                          title={hasNotes ? `${athleteNotesByStudent[s.id].length} note(s) — click to view/add` : 'Add a note about this student'}
-                          onClick={e => { e.stopPropagation(); setAddingNoteForStudent(s); setQuickNoteDraft('') }}>📝{hasNotes ? ` ${athleteNotesByStudent[s.id].length}` : ''}</button>
-                        <button className="btn btn-sm" style={{ fontSize: 11 }} title="Mark as sponsored -- moves to paid list, won't be chased for payment"
-                          onClick={e => { e.stopPropagation(); markSponsored(s.id, true) }}>🎗️ Sponsored</button>
-                        <button className="btn btn-sm" style={{ fontSize: 11 }} title="Paid in cash this month -- moves to 'Paid cash this month'"
-                          onClick={e => { e.stopPropagation(); setCash(s.id, true) }}>💵 Cash</button>
-                        <select value="" aria-label="Pays another coach" title="Pays another coach directly -- moves to that coach's list"
-                          onClick={e => e.stopPropagation()} onChange={e => { const c = e.target.value; if (c) setPaysCoach(s.id, c) }}
-                          style={{ fontSize: 11, height: 26, padding: '0 4px', borderRadius: 6, border: '1px solid var(--border-strong)', background: 'var(--bg)', color: 'var(--text)', cursor: 'pointer' }}>
-                          <option value="">↪ Pays…</option>
-                          {payCoachOptions.map(c => <option key={c} value={c}>Pays – {c}</option>)}
-                        </select>
+                      {/* the same 6 buttons, lined up, on every student (own icons) */}
+                      <span style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 4, flex: '1 1 260px', maxWidth: 360 }}>
+                        {(() => {
+                          const ib = (on = true, extra = {}) => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 1, minHeight: 44, padding: '2px 0',
+                            fontSize: 9, fontWeight: 600, borderRadius: 8, border: '1px solid var(--border-strong)', background: 'transparent', color: 'var(--text)', cursor: on ? 'pointer' : 'default', opacity: on ? 1 : 0.3, fontFamily: 'var(--font-sans)', ...extra })
+                          return <>
+                            <button type="button" style={ib(true, { color: '#25D366', borderColor: '#25D36688' })} title="Share a payment reminder (WhatsApp, text, email...)" onClick={e => { e.stopPropagation(); sharePaymentReminder(s.members?.first_name, msgBody) }}><KcIcon name="share" />Remind</button>
+                            <button type="button" style={ib(!!email)} disabled={!email} title={email ? `Send a real email to ${email}` : 'No email on file'} onClick={e => { e.stopPropagation(); if (email) sendRealEmail(email, 'Membership payment', msgText) }}><KcIcon name="mail" />Email</button>
+                            <button type="button" style={ib(true, hasNotesThisMonth ? { borderColor: '#EF9F27', color: '#EF9F27' } : {})} title={hasNotes ? `${athleteNotesByStudent[s.id].length} note(s) -- view / add` : 'Add a note about this student'}
+                              onClick={e => { e.stopPropagation(); setAddingNoteForStudent(s); setQuickNoteDraft('') }}><KcIcon name="note" />{hasNotes ? `Notes ${athleteNotesByStudent[s.id].length}` : 'Note'}</button>
+                            <button type="button" style={ib(true, { color: '#8B5CF6', borderColor: '#8B5CF666' })} title="Mark as sponsored -- moves to paid list, won't be chased for payment" onClick={e => { e.stopPropagation(); markSponsored(s.id, true) }}><KcIcon name="ribbon" />Sponsor</button>
+                            <button type="button" style={ib(true, { color: '#1D9E75', borderColor: '#1D9E7566' })} title="Paid in cash this month -- moves to 'Paid cash this month'" onClick={e => { e.stopPropagation(); setCash(s.id, true) }}><KcIcon name="cash" />Cash</button>
+                            <label style={{ ...ib(), position: 'relative' }} title="Pays another coach directly -- moves to that coach's list" onClick={e => e.stopPropagation()}>
+                              <KcIcon name="coach" />Pays…
+                              <select value="" aria-label="Pays another coach" onChange={e => { const c = e.target.value; if (c) setPaysCoach(s.id, c) }}
+                                style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }}>
+                                <option value="">Pays another coach…</option>
+                                {payCoachOptions.map(c => <option key={c} value={c}>Pays – {c}</option>)}
+                              </select>
+                            </label>
+                          </>
+                        })()}
                       </span>
                     </div>
                     )

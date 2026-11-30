@@ -2310,3 +2310,4 @@ body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
 /* shown / hidden only on phones */
 .kc-only-phone { display: none; }
 @media (max-width: 640px) { .kc-only-phone { display: block; } .kc-hide-phone { display: none !important; } }
+.template-grid.so-tpl-folded { display: none !important; }
