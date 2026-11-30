@@ -392,6 +392,8 @@ export default function CRM() {
     setTab(t)
     if (t === 'trackers') { loadEnquiries(); loadLeadSources(); loadJoinsVsStops(); loadTrainedPerDay() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [soPillOpen, setSoPillOpen] = useState(null)   // standing orders: 'venue' | 'group' pill open
+  const [pastListsOpen, setPastListsOpen] = useState(false)   // standing orders: past lists start folded
   const [enqFull, setEnqFull] = useState({})   // phone: enquiries opened to the full card (⋯)
   const [enqPhoneW, setEnqPhoneW] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches)
   useEffect(() => { const mq = window.matchMedia('(max-width: 640px)'), on = () => setEnqPhoneW(mq.matches); mq.addEventListener?.('change', on); return () => mq.removeEventListener?.('change', on) }, [])
@@ -4496,34 +4498,34 @@ export default function CRM() {
 
       {tab === 'standing_orders' && (
         <div>
-          {!isHeadCoach && (
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-              <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Statements for:</span>
-              {[['kr-centre', 'KR Centre'], ['derby-moore', 'Derby Moore'], ['moorways', 'Moorways']].map(([k, l]) => (
-                <button key={k} type="button" className={`btn btn-sm${soVenue === k ? ' btn-primary' : ''}`} onClick={() => setSoVenue(k)}>{l}</button>
-              ))}
-              <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Each venue has its own separate list.</span>
-            </div>
-          )}
-          <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-            {[
-              { key: 'all', label: 'All' },
-              { key: 'krcentre_pka', label: 'KR Centre PKA' },
-              { key: 'derbymoore', label: 'Derby Moore' },
-              { key: 'moorways', label: 'Moorways' },
-              { key: 'krba', label: 'KRBA' },
-            ].map(f => (
-              <button key={f.key} className="btn btn-sm"
-                onClick={() => setVenueFilter(f.key)}
-                style={{
-                  fontWeight: venueFilter === f.key ? 600 : 400,
-                  background: venueFilter === f.key ? 'var(--text)' : undefined,
-                  color: venueFilter === f.key ? 'var(--bg)' : undefined,
-                }}>
-                {f.label}
-              </button>
-            ))}
-          </div>
+          {/* two pills: which venue's statements, and which students -- press one to open its choices, pick one and it closes */}
+          {(() => {
+            const VENUES = [['kr-centre', 'KR Centre'], ['derby-moore', 'Derby Moore'], ['moorways', 'Moorways']]
+            const GROUPS = [['all', 'All students'], ['krcentre_pka', 'KR Centre PKA'], ['derbymoore', 'Derby Moore'], ['moorways', 'Moorways'], ['krba', 'KRBA']]
+            const pill = on => ({ padding: '6px 14px', borderRadius: 20, fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-sans)', minHeight: 36,
+              border: `1px solid ${on ? '#378ADD' : 'var(--border)'}`, background: on ? '#378ADD18' : 'transparent', color: on ? '#378ADD' : 'var(--text)', fontWeight: 600 })
+            return (
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {!isHeadCoach && <button type="button" style={pill(soPillOpen === 'venue')} onClick={() => setSoPillOpen(o => o === 'venue' ? null : 'venue')}>
+                    🏢 Statements: {(VENUES.find(v => v[0] === soVenue) || VENUES[0])[1]} {soPillOpen === 'venue' ? '▲' : '▼'}</button>}
+                  <button type="button" style={pill(soPillOpen === 'group' || venueFilter !== 'all')} onClick={() => setSoPillOpen(o => o === 'group' ? null : 'group')}>
+                    👥 {(GROUPS.find(g => g[0] === venueFilter) || GROUPS[0])[1]} {soPillOpen === 'group' ? '▲' : '▼'}</button>
+                </div>
+                {soPillOpen === 'venue' && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                    {VENUES.map(([k, l]) => <button key={k} type="button" style={pill(soVenue === k)} onClick={() => { setSoVenue(k); setSoPillOpen(null) }}>{l}</button>)}
+                    <span style={{ fontSize: 11, color: 'var(--text-tertiary)', alignSelf: 'center' }}>Each venue has its own separate list.</span>
+                  </div>
+                )}
+                {soPillOpen === 'group' && (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                    {GROUPS.map(([k, l]) => <button key={k} type="button" style={pill(venueFilter === k)} onClick={() => { setVenueFilter(k); setSoPillOpen(null) }}>{l}</button>)}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
 
           <div className="card" style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: showUploadHelp ? 6 : 12, position: 'relative' }}>
@@ -4636,17 +4638,18 @@ export default function CRM() {
             <input type="file" accept=".xlsx,.xls" onChange={handleFile} />
             {pastUploads.length > 0 && (
               <div style={{ marginTop: 12 }}>
-                <p style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 6 }}>Past lists — click to reopen:</p>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-sm" onClick={() => setPastListsOpen(v => !v)} style={{ marginBottom: 6 }}>
+                  🗂 Past lists ({pastUploads.length}) {pastListsOpen ? '▲' : '▼'}</button>
+                {pastListsOpen && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 6 }}>
                   {pastUploads.map(u => (
                     <button key={u.id} className="btn btn-sm" onClick={() => openPastUpload(u.id)}
                       title={u.filename || undefined}
-                      style={activeUploadId === u.id ? { background: 'var(--text)', color: 'var(--bg)' } : undefined}>
+                      style={{ justifyContent: 'center', width: '100%', ...(activeUploadId === u.id ? { background: 'var(--text)', color: 'var(--bg)' } : {}) }}>
                       {new Date(u.uploaded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                       {' '}{new Date(u.uploaded_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
                     </button>
                   ))}
-                </div>
+                </div>}
               </div>
             )}
             {payments.length > 0 && (
