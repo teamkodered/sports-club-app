@@ -4515,16 +4515,16 @@ export default function CRM() {
           {/* two pills: which venue's statements, and which students -- press one to open its choices, pick one and it closes */}
           {(() => {
             const VENUES = [['kr-centre', 'KR Centre'], ['derby-moore', 'Derby Moore'], ['moorways', 'Moorways']]
-            const GROUPS = [['all', 'All students'], ['krcentre_pka', 'KR Centre PKA'], ['derbymoore', 'Derby Moore'], ['moorways', 'Moorways'], ['krba', 'KRBA']]
+            const GROUPS = [['all', 'All'], ['krcentre_pka', 'KR Centre'], ['derbymoore', 'Derby Moore'], ['moorways', 'Moorways'], ['krba', 'KRBA']]   // short, so both pills fit on one line
             const pill = on => ({ padding: '6px 14px', borderRadius: 20, fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-sans)', minHeight: 36,
               border: `1px solid ${on ? '#378ADD' : 'var(--border)'}`, background: on ? '#378ADD18' : 'transparent', color: on ? '#378ADD' : 'var(--text)', fontWeight: 600 })
             return (
               <div style={{ marginBottom: 14 }}>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                  {!isHeadCoach && <button type="button" style={pill(soPillOpen === 'venue')} onClick={() => setSoPillOpen(o => o === 'venue' ? null : 'venue')}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="building" size={16} /> Statements: {(VENUES.find(v => v[0] === soVenue) || VENUES[0])[1]} {soPillOpen === 'venue' ? '▲' : '▼'}</span></button>}
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center' }}>
+                  {!isHeadCoach && <button type="button" style={{ ...pill(soPillOpen === 'venue'), whiteSpace: 'nowrap' }} title="Which venue's bank statements" onClick={() => setSoPillOpen(o => o === 'venue' ? null : 'venue')}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="building" size={16} /> {(VENUES.find(v => v[0] === soVenue) || VENUES[0])[1]} {soPillOpen === 'venue' ? '▲' : '▼'}</span></button>}
                   {/* press to step to the next group: All → KR Centre PKA → Derby Moore → Moorways → KRBA → All */}
-                  <button type="button" style={pill(venueFilter !== 'all')} title="Press for the next group"
+                  <button type="button" style={{ ...pill(venueFilter !== 'all'), whiteSpace: 'nowrap' }} title="Students shown -- press for the next group"
                     onClick={() => { const i = GROUPS.findIndex(g => g[0] === venueFilter); setVenueFilter(GROUPS[(i + 1) % GROUPS.length][0]); setSoPillOpen(null) }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="users" size={16} /> {(GROUPS.find(g => g[0] === venueFilter) || GROUPS[0])[1]} ↻</span></button>
                 </div>
