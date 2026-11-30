@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { personaliseEnquiry, whatsappHref } from './EnquiryTemplates.jsx'
+import WaIcon from '../shared/WaIcon.jsx'
 
 // 📋 To do today: exactly who needs chasing, in order, with one-tap actions. Sending from here marks them
 // contacted, logs it and sets the next follow-up -- the stage lists underneath stay as they are.
@@ -52,7 +53,7 @@ export default function EnquiryToDo({ enquiries, templates = [], classes = [], o
     const tpl = templates.find(t => (t.kind || 'enquiry') === 'enquiry' && re.test(t.label || ''))
     return { label: tpl?.label || 'Suggested message', text: personaliseEnquiry(tpl?.body || fallback, e, classes) }
   }
-  const btn = { minHeight: 40, padding: '0 4px', fontSize: 12, width: '100%', justifyContent: 'center', boxSizing: 'border-box', whiteSpace: 'nowrap' }
+  const btn = { minHeight: 44, padding: '0 4px', fontSize: 20, lineHeight: 1, width: '100%', justifyContent: 'center', boxSizing: 'border-box', whiteSpace: 'nowrap' }
   // a button slot that's always there (greyed if there's no number) so the columns line up
   const cell = (ok, el, label) => ok ? el : <span className="btn btn-sm" aria-disabled="true" style={{ ...btn, opacity: 0.3, pointerEvents: 'none' }}>{label}</span>
   // welcome messages don't count as chasing: they just mark the welcome as sent
@@ -85,16 +86,16 @@ export default function EnquiryToDo({ enquiries, templates = [], classes = [], o
                 </button>
                 {/* the same 5 buttons in the same place on every row -- greyed out when they don't apply */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
-                  {cell(e.contact_phone, <a className="btn btn-sm" style={btn} href={`tel:${e.contact_phone}`} onClick={() => onContact(e, why === 'welcome' ? 'call' : 'call')}>📞 Call</a>, '📞 Call')}
+                  {cell(e.contact_phone, <a className="btn btn-sm" style={btn} aria-label="Call" title="Call" href={`tel:${e.contact_phone}`} onClick={() => onContact(e, 'call')}>📞</a>, '📞')}
                   {cell(e.contact_phone, <a className="btn btn-sm" style={{ ...btn, borderColor: '#25D36688', color: '#25D366' }} target="_blank" rel="noreferrer" title={`WhatsApp: ${msg.label}`}
-                    href={whatsappHref(e.contact_phone, msg.text)} onClick={() => send(e, why, 'whatsapp', msg.label)}>🟢 WhatsApp</a>, '🟢 WhatsApp')}
+                    aria-label="WhatsApp" href={whatsappHref(e.contact_phone, msg.text)} onClick={() => send(e, why, 'whatsapp', msg.label)}><WaIcon size={22} /></a>, <WaIcon size={22} />)}
                   {cell(e.contact_phone && /^(?:\+447|07)/.test(e.contact_phone), <a className="btn btn-sm" style={btn} title={`Text: ${msg.label}`}
-                    href={`sms:${e.contact_phone}?&body=${encodeURIComponent(msg.text)}`} onClick={() => send(e, why, 'text', msg.label)}>💬 Text</a>, '💬 Text')}
-                  <button type="button" className="btn btn-sm" style={btn} title="Done another way (e.g. your own phone)" onClick={() => send(e, why, 'outside')}>✓ Done</button>
+                    aria-label="Text" href={`sms:${e.contact_phone}?&body=${encodeURIComponent(msg.text)}`} onClick={() => send(e, why, 'text', msg.label)}>💬</a>, '💬')}
+                  <button type="button" className="btn btn-sm" style={btn} aria-label="Done" title="Done another way (e.g. your own phone)" onClick={() => send(e, why, 'outside')}>✅</button>
                   {why === 'cold'
-                    ? <button type="button" className="btn btn-sm" style={{ ...btn, color: '#E24B4A', borderColor: '#E24B4A88' }} onClick={() => onNotInterested(e)}>✗ Not int.</button>
-                    : why === 'welcome' ? <button type="button" className="btn btn-sm" style={btn} title="No welcome needed" onClick={() => onPatch(e, { welcome_sent_at: new Date().toISOString() }, 'note', 'Welcome not needed')}>Skip</button>
-                    : <button type="button" className="btn btn-sm" style={btn} title="Hide it for 2 days" onClick={() => onPatch(e, { next_follow_up: addDays(2) }, 'snooze', 'Snoozed 2 days')}>💤 2d</button>}
+                    ? <button type="button" className="btn btn-sm" style={{ ...btn, color: '#E24B4A', borderColor: '#E24B4A88' }} aria-label="Not interested" title="Not interested" onClick={() => onNotInterested(e)}>🚫</button>
+                    : why === 'welcome' ? <button type="button" className="btn btn-sm" style={btn} aria-label="Skip" title="No welcome needed" onClick={() => onPatch(e, { welcome_sent_at: new Date().toISOString() }, 'note', 'Welcome not needed')}>⏭️</button>
+                    : <button type="button" className="btn btn-sm" style={btn} aria-label="Snooze 2 days" title="Hide it for 2 days" onClick={() => onPatch(e, { next_follow_up: addDays(2) }, 'snooze', 'Snoozed 2 days')}>💤</button>}
                 </div>
               </div>
             )
@@ -102,6 +103,7 @@ export default function EnquiryToDo({ enquiries, templates = [], classes = [], o
           {list.length > 15 && <div style={{ fontSize: 11, color: 'var(--text-tertiary)', paddingTop: 4 }}>+{list.length - 15} more -- they're in the lists below</div>}
         </div>
       ))}
+      {open && total > 0 && <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 8 }}>📞 call · <span style={{ color: '#25D366' }}>●</span> WhatsApp · 💬 text · ✅ done another way · 💤 hide 2 days · 🚫 not interested · ⏭️ no welcome needed</div>}
       {open && !total && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 8 }}>Nobody to chase right now. New enquiries, follow-ups and trial reminders show here.</div>}
     </div>
   )

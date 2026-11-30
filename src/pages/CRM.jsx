@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment, useRef } from 'react'
+import WaIcon from '../components/shared/WaIcon.jsx'
 import EnquiryToDo, { EnquiryFunnel, speedBadge } from '../components/crm/EnquiryToDo.jsx'
 import GradingSlots from '../components/crm/GradingSlots.jsx'
 import { sessionGroups, isTrainingRow } from '../lib/sessionGroups.js'
@@ -391,6 +392,9 @@ export default function CRM() {
     setTab(t)
     if (t === 'trackers') { loadEnquiries(); loadLeadSources(); loadJoinsVsStops(); loadTrainedPerDay() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [enqFull, setEnqFull] = useState({})   // phone: enquiries opened to the full card (⋯)
+  const [enqPhoneW, setEnqPhoneW] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches)
+  useEffect(() => { const mq = window.matchMedia('(max-width: 640px)'), on = () => setEnqPhoneW(mq.matches); mq.addEventListener?.('change', on); return () => mq.removeEventListener?.('change', on) }, [])
   const [enqEvents, setEnqEvents] = useState({})   // enquiry id -> history (loaded when 🕘 History is pressed)
   const [enqPillOpen, setEnqPillOpen] = useState(null)   // 'method' | 'stage' -- which enquiry filter pill is open
   const [enqVenue, setEnqVenue] = useState('all')
@@ -4013,6 +4017,39 @@ export default function CRM() {
                 const stage = stageIdx >= 0 ? ENQUIRY_STAGES[stageIdx] : ENQUIRY_STAGES[0]
                 const sentTo = enq.status === 'sent_derby_moore' ? 'Derby Moore' : enq.status === 'sent_moorways' ? 'Moorways' : null
                 const borderColour = enq.status === 'not_interested' ? '#9CA3AF' : enq.status === 'waiting_list' ? '#EF9F27' : sentTo ? '#6366F1' : stage.colour
+                // 📱 phone: a simple card -- 📞 · WhatsApp · stage · ⋯ (⋯ opens the full card with every button)
+                if (enqPhoneW && !enqFull[enq.id] && !enqSel.length) {
+                  const sb = speedBadge(enq), intro = introOf(enq, enqClasses)
+                  const NAMES = { not_started: 'Enquiry', contacted: 'Contacted', trial_booked: 'Trial booked', attended: 'Attended', joined: 'Joined' }
+                  const ib = { minHeight: 44, fontSize: 20, padding: 0, justifyContent: 'center', width: '100%', lineHeight: 1 }
+                  return (
+                    <div key={enq.id} id={`enq-${enq.id}`} className="card" style={{ padding: 12, borderLeft: `4px solid ${borderColour}` }}>
+                      <div onClick={() => setEnqFull(f => ({ ...f, [enq.id]: true }))} style={{ cursor: 'pointer', marginBottom: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 700, fontSize: 15 }}>{enq.name}</span>
+                          {sb && <span style={{ fontSize: 10, color: sb.colour, border: `1px solid ${sb.colour}88`, borderRadius: 8, padding: '0 6px' }}>{sb.label}</span>}
+                          {enq.duplicate_of && <span style={{ fontSize: 10, color: '#E24B4A' }}>⚠ duplicate?</span>}
+                          <span style={{ marginLeft: 'auto', fontSize: 11, color: borderColour, border: `1px solid ${borderColour}88`, borderRadius: 8, padding: '1px 8px' }}>{sentTo ? `Sent to ${sentTo}` : enq.status === 'not_interested' ? 'Not interested' : enq.status === 'waiting_list' ? 'Waiting list' : (NAMES[enq.status] || enq.status)}</span>
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                          {[enq.contact_phone, enq.enquiry_for?.names?.length ? `for ${enq.enquiry_for.names.join(', ')}` : null, intro ? `Intro ${intro.short}` : null,
+                            enq.next_follow_up && !['joined', 'not_interested'].includes(enq.status) ? `Follow up ${new Date(enq.next_follow_up + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : null,
+                            enq.contact_count ? `${enq.contact_count} contact${enq.contact_count === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')}
+                        </div>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
+                        {enq.contact_phone ? <a className="btn btn-sm" style={ib} aria-label="Call" href={`tel:${enq.contact_phone}`} onClick={() => contactEnquiry(enq, 'call')}>📞</a> : <span className="btn btn-sm" style={{ ...ib, opacity: 0.3 }}>📞</span>}
+                        {enq.contact_phone || enq.contact_email ? <button type="button" className="btn btn-sm" style={{ ...ib, borderColor: '#25D36688' }} aria-label="Message (WhatsApp, text, email, templates)" onClick={() => setContactPopupFor(enq)}><WaIcon size={22} /></button> : <span className="btn btn-sm" style={{ ...ib, opacity: 0.3 }}><WaIcon size={22} /></span>}
+                        <select aria-label="Stage" value={enq.status} onChange={e => updateEnquiryStatus(enq.id, e.target.value)} style={{ minHeight: 44, fontSize: 13, width: '100%' }}>
+                          {ENQUIRY_STAGES.map(st => <option key={st.key} value={st.key}>{NAMES[st.key]}</option>)}
+                          <option value="waiting_list">Waiting list</option><option value="not_interested">Not interested</option>
+                          <option value="sent_derby_moore">Sent to Derby Moore</option><option value="sent_moorways">Sent to Moorways</option>
+                        </select>
+                        <button type="button" className="btn btn-sm" style={ib} aria-label="More -- every option" onClick={() => setEnqFull(f => ({ ...f, [enq.id]: true }))}>⋯</button>
+                      </div>
+                    </div>
+                  )
+                }
                 return (
                 <div key={enq.id} className="card" style={{ padding: 14, borderLeft: `4px solid ${borderColour}`, ...(enqSel.includes(enq.id) ? { outline: '2px solid #378ADD', background: 'color-mix(in srgb, #378ADD 8%, var(--bg))' } : {}) }}
                   onPointerDown={e => {
@@ -4029,6 +4066,7 @@ export default function CRM() {
                     }
                   }}
                   onContextMenu={e => e.preventDefault()}>
+                  {enqPhoneW && enqFull[enq.id] && <button type="button" className="btn btn-sm" style={{ marginBottom: 8 }} onClick={() => setEnqFull(f => { const x = { ...f }; delete x[enq.id]; return x })}>▲ Less</button>}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 10, flexWrap: 'wrap' }} onClick={e => e.stopPropagation()}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       {sentTo ? (
