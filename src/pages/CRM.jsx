@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment, useRef } from 'react'
+import MoneyIn from '../components/crm/MoneyIn.jsx'
 import KcIcon from '../components/shared/KcIcon.jsx'
 import WaIcon from '../components/shared/WaIcon.jsx'
 import EnquiryToDo, { EnquiryFunnel, speedBadge } from '../components/crm/EnquiryToDo.jsx'
@@ -4925,6 +4926,8 @@ export default function CRM() {
             </div>
             </>
           )}
+          {/* 💷 money in -- bottom of the page */}
+          {isAdmin && <MoneyIn adhocKeywords={adhocKeywords} />}
         </div>
       )}
 
