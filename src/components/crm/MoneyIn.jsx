@@ -31,6 +31,22 @@ const keyFor = (d, view) => {
 }
 const labelFor = (k, view) => view === 'month' ? new Date(k + '-01T12:00:00').toLocaleDateString('en-GB', { month: 'short', year: '2-digit' }) : k
 
+// the date on a statement line (Excel date number, 02/09/2026, 2026-09-02 or "2 Sep 2026"), or null
+function lineDate(p) {
+  const raw = p.raw || {}
+  const k = Object.keys(raw).find(x => /date/i.test(x))
+  if (!k) return null
+  const v = raw[k]
+  if (typeof v === 'number' && v > 30000 && v < 80000) return new Date(Math.round((v - 25569) * 864e5))   // Excel serial
+  const t = String(v || '').trim()
+  let m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/)
+  if (m) { const y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return new Date(y, +m[2] - 1, +m[1], 12) }
+  m = t.match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], 12)
+  const d = new Date(t)
+  return isNaN(d) ? null : d
+}
+
 export default function MoneyIn({ adhocKeywords = [] }) {
   const [view, setView] = useState('month')
   const [rows, setRows] = useState(null)   // [{ at: Date, src, amount }]
@@ -48,17 +64,31 @@ export default function MoneyIn({ adhocKeywords = [] }) {
         supabase.from('stock_sales').select('sold_at, total, refunded_at').gte('sold_at', since.toISOString()),
       ])
       const out = []
-      // one statement per venue per month: the FULLEST one uploaded that month (re-uploads and partial
-      // re-uploads don't double-count or undercount)
+      // Statement lines WITH a date count in the month of that date; the same line in several uploads
+      // (re-uploads, overlapping statements) counts once. Statements without dates fall back to the fullest
+      // upload per venue per upload-month.
       const kws = adhocKeywords.map(w => String(w).toLowerCase()).filter(Boolean)
-      const best = {}
+      const seenLine = new Set(), best = {}
       ;(so.data || []).forEach(u => {
-        const d = new Date(u.uploaded_at), k = `${u.venue || 'kr-centre'}|${keyFor(d, 'month')}`
-        const lines = (u.payments || []).map(p => ({ amt: amountOfPayment(p), text: `${p.name || ''} ${JSON.stringify(p.raw || {})}`.toLowerCase() })).filter(x => x.amt)
-        const total = lines.reduce((n, x) => n + x.amt, 0)
-        if (!best[k] || total > best[k].total) best[k] = { d, venue: u.venue || 'kr-centre', lines, total }
+        const venueOf = u.venue || 'kr-centre', up = new Date(u.uploaded_at)
+        const undated = []
+        ;(u.payments || []).forEach(p => {
+          const amt = amountOfPayment(p); if (!amt) return
+          const text = `${p.name || ''} ${JSON.stringify(p.raw || {})}`.toLowerCase()
+          const src = kws.some(w => text.includes(w)) ? 'adhoc' : 'so'
+          const d = lineDate(p)
+          if (d) {
+            const id = `${venueOf}|${d.toISOString().slice(0, 10)}|${String(p.name || '').toLowerCase().trim()}|${amt}`
+            if (seenLine.has(id)) return; seenLine.add(id)
+            out.push({ at: d, src, amount: amt, venue: venueOf })
+          } else undated.push({ amt, src })
+        })
+        if (undated.length) {
+          const k = `${venueOf}|${keyFor(up, 'month')}`, total = undated.reduce((n, x) => n + x.amt, 0)
+          if (!best[k] || total > best[k].total) best[k] = { d: up, venue: venueOf, lines: undated, total }
+        }
       })
-      Object.values(best).forEach(b => b.lines.forEach(x => out.push({ at: b.d, src: kws.some(w => x.text.includes(w)) ? 'adhoc' : 'so', amount: x.amt, venue: b.venue })))
+      Object.values(best).forEach(b => b.lines.forEach(x => out.push({ at: b.d, src: x.src, amount: x.amt, venue: b.venue })))
       ;(fp.data || []).forEach(p => out.push({ at: new Date(p.created_at), src: 'fees', amount: Number(p.amount) || 0 }))
       ;(ks.data || []).forEach(s => { if (!s.refunded_at) out.push({ at: new Date(s.sold_at), src: 'kit', amount: Number(s.total) || 0 }) })
       setRows(out)
@@ -151,7 +181,7 @@ export default function MoneyIn({ adhocKeywords = [] }) {
               <span style={{ flex: 1 }}>Total ({labelFor(buckets[0]?.k || '', view)} – {labelFor(cur?.k || '', view)})</span><span>{money(buckets.reduce((n, b) => n + b.total, 0))}</span>
             </div>
           </div>
-          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 8 }}>Standing orders come from the bank statements you upload here (the fullest one each month, per venue). Gradings, courses, Level Up and kit come from Sell, after refunds. Single payments over £2,000 are left out as misreads. Monthly: tap a bar (or pick a month) for its breakdown.</p>
+          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 8 }}>Standing orders come from the bank statements you upload here -- by the date on each statement line (the same line in two uploads counts once). Gradings, courses, Level Up and kit come from Sell, after refunds. Single payments over £2,000 are left out as misreads. Monthly: tap a bar (or pick a month) for its breakdown.</p>
         </>
       )}
     </div>
