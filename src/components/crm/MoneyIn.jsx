@@ -37,14 +37,16 @@ function lineDate(p) {
   const k = Object.keys(raw).find(x => /date/i.test(x))
   if (!k) return null
   const v = raw[k]
-  if (typeof v === 'number' && v > 30000 && v < 80000) return new Date(Math.round((v - 25569) * 864e5))   // Excel serial
+  if (typeof v === 'number' && v > 30000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); d.converted = true; return d }   // Excel serial
   const t = String(v || '').trim()
   let m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/)
   if (m) { const y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return new Date(y, +m[2] - 1, +m[1], 12) }
   m = t.match(/^(\d{4})-(\d{2})-(\d{2})/)
-  if (m) return new Date(+m[1], +m[2] - 1, +m[3], 12)
+  if (m) { const d = new Date(+m[1], +m[2] - 1, +m[3], 12); d.converted = true; return d }
   const d = new Date(t)
-  return isNaN(d) ? null : d
+  if (isNaN(d)) return null
+  d.converted = true
+  return d
 }
 
 export default function MoneyIn({ adhocKeywords = [] }) {
@@ -79,7 +81,10 @@ export default function MoneyIn({ adhocKeywords = [] }) {
           const amt = amountOfPayment(p); if (!amt) return
           const text = `${p.name || ''} ${JSON.stringify(p.raw || {})}`.toLowerCase()
           let d = lineDate(p)
-          if (d && !fits(d) && d.getDate() <= 12) { const sw = new Date(d.getFullYear(), d.getDate() - 1, d.getMonth() + 1, 12); if (fits(sw)) d = sw }
+          // A CSV date the importer already turned into a date was read the American way whenever the day was 12
+          // or under (UK 10/09 -> 9 Oct): swap those back. Dates over the 12th stayed as UK text and are right.
+          if (d && d.converted && /\.csv$/i.test(u.filename || '') && d.getDate() <= 12) d = new Date(d.getFullYear(), d.getDate() - 1, d.getMonth() + 1, 12)
+          else if (d && !fits(d) && d.getDate() <= 12) { const sw = new Date(d.getFullYear(), d.getDate() - 1, d.getMonth() + 1, 12); if (fits(sw)) d = sw }
           const dayKey = d && fits(d) ? d.toISOString().slice(0, 10) : null
           const id = `${venueOf}|${dayKey || keyFor(up, 'month')}|${String(p.name || '').toLowerCase().trim()}|${amt}`
           if (seen.has(id)) return; seen.add(id)
