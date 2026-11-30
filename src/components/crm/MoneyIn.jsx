@@ -155,13 +155,14 @@ export default function MoneyIn({ adhocKeywords = [] }) {
           <option value="statement">S/O by statement month</option><option value="paid">S/O by date paid</option>
         </select>
         <input type="month" value={pickMonth} onChange={e => setPickMonth(e.target.value)} aria-label="Pick a month" title="Pick a month to see its breakdown" style={{ fontSize: 13 }} />
-        {pickMonth && <button type="button" className="btn btn-sm" onClick={() => setPickMonth('')}>✕</button>}
       </div>
       {monthSums && (
         <div style={{ background: 'var(--bg-secondary)', borderRadius: 10, padding: 10, marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
             <b style={{ fontSize: 14 }}>{new Date(pickMonth + '-01T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</b>
             <span style={{ marginLeft: 'auto', fontSize: 20, fontWeight: 800, color: '#1D9E75' }}>{money(on.reduce((n, [s]) => n + monthSums[s], 0))}</span>
+            <button type="button" aria-label="Close this month" onClick={() => setPickMonth('')}
+              style={{ width: 28, height: 28, borderRadius: 14, border: '1px solid var(--border-strong)', background: 'transparent', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 13, lineHeight: 1, flexShrink: 0 }}>✕</button>
           </div>
           {SOURCES.map(([s, l, c]) => (
             <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '3px 0', opacity: incl[s] ? 1 : 0.4 }}>
