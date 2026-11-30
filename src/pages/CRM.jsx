@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment, useRef } from 'react'
+import EnquiryToDo, { EnquiryFunnel, speedBadge } from '../components/crm/EnquiryToDo.jsx'
 import GradingSlots from '../components/crm/GradingSlots.jsx'
 import { sessionGroups, isTrainingRow } from '../lib/sessionGroups.js'
 import { mainFirst } from '../lib/mainClass.js'
@@ -390,6 +391,7 @@ export default function CRM() {
     setTab(t)
     if (t === 'trackers') { loadEnquiries(); loadLeadSources(); loadJoinsVsStops(); loadTrainedPerDay() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [enqEvents, setEnqEvents] = useState({})   // enquiry id -> history (loaded when 🕘 History is pressed)
   const [enqPillOpen, setEnqPillOpen] = useState(null)   // 'method' | 'stage' -- which enquiry filter pill is open
   const [enqVenue, setEnqVenue] = useState('all')
   const [enqSearch, setEnqSearch] = useState('')   // Enquiries search: name, phone, email, who it's for, notes   // admin's venue filter on enquiries
@@ -581,14 +583,50 @@ export default function CRM() {
     const error = await saveSetting('crm_enquiry_message_templates', next)
     if (error) alert('Could not save templates: ' + saveErrorText(error))
   }
-  // A template sent: counts as a contact, and a new enquiry moves to Contacted
-  async function enquiryTemplateSent(enq) {
+  // 📋 history line on an enquiry (who did what, when)
+  async function logEnquiryEvent(enqId, kind, detail) {
+    const by = [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || null
+    const row = { enquiry_id: enqId, kind, detail: detail || null, by_name: by, created_at: new Date().toISOString() }
+    setEnqEvents(m => m[enqId] ? { ...m, [enqId]: [row, ...m[enqId]] } : m)
+    await supabase.from('enquiry_events').insert(row).then(() => {}, () => {})
+  }
+  // ✉️📞 any contact from the app (call / WhatsApp / text / template / "done another way"): counts as a contact,
+  // a new enquiry moves to Contacted, it's logged, and the next follow-up is set for 3 days' time
+  async function contactEnquiry(enq, kind, detail) {
     const now = new Date().toISOString()
     const nextStatus = enq.status === 'not_started' ? 'contacted' : enq.status
     const next = (enq.contact_count || 0) + 1
-    setEnquiries(prev => prev.map(e => e.id === enq.id ? { ...e, contact_count: next, last_contacted_at: now, status: nextStatus } : e))
-    await supabase.from('enquiries').update({ contact_count: next, last_contacted_at: now, status: nextStatus, updated_at: now }).eq('id', enq.id)
+    const followUp = ['trial_booked'].includes(nextStatus) ? null : new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)
+    const patch = { contact_count: next, last_contacted_at: now, status: nextStatus, next_follow_up: followUp, updated_at: now }
+    setEnquiries(prev => prev.map(e => e.id === enq.id ? { ...e, ...patch } : e))   // shows straight away
+    let { error } = await supabase.from('enquiries').update(patch).eq('id', enq.id)
+    if (error && /next_follow_up/.test(error.message)) { delete patch.next_follow_up; ({ error } = await supabase.from('enquiries').update(patch).eq('id', enq.id)) }
+    logEnquiryEvent(enq.id, kind, detail || ({ call: 'Called', whatsapp: 'WhatsApp', text: 'Text', outside: 'Contacted outside the app', template: 'Template sent', email: 'Email' })[kind])
   }
+  async function patchEnquiry(enq, patch, kind, detail) {
+    setEnquiries(prev => prev.map(e => e.id === enq.id ? { ...e, ...patch } : e))
+    const { error } = await supabase.from('enquiries').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', enq.id)
+    if (error) return alert('Could not save: ' + error.message + (/next_follow_up|duplicate_of/.test(error.message) ? ' (run supabase_enquiry_automation.sql)' : ''))
+    if (kind) logEnquiryEvent(enq.id, kind, detail)
+  }
+  async function loadEnquiryHistory(enqId) {
+    if (enqEvents[enqId]) return setEnqEvents(m => { const x = { ...m }; delete x[enqId]; return x })   // second press hides it
+    const { data } = await supabase.from('enquiry_events').select('*').eq('enquiry_id', enqId).order('created_at', { ascending: false }).limit(50)
+    setEnqEvents(m => ({ ...m, [enqId]: data || [] }))
+  }
+  // duplicate: fold this enquiry's notes into the earlier one, then remove this one
+  async function mergeEnquiryInto(dup) {
+    const orig = enquiries.find(e => e.id === dup.duplicate_of)
+    if (!orig) return alert("The earlier enquiry isn't in this list.")
+    if (!confirm(`Merge into ${orig.name}'s earlier enquiry? Its notes are added there and this copy is removed.`)) return
+    const notes = [orig.notes, dup.notes ? `(${dup.enquiry_date || ''} ${dup.contact_method || ''}) ${dup.notes}` : ''].filter(Boolean).join('\n')
+    await supabase.from('enquiries').update({ notes, contact_email: orig.contact_email || dup.contact_email, contact_phone: orig.contact_phone || dup.contact_phone }).eq('id', orig.id)
+    await supabase.from('enquiries').delete().eq('id', dup.id)
+    setEnquiries(prev => prev.filter(e => e.id !== dup.id).map(e => e.id === orig.id ? { ...e, notes } : e))
+    logEnquiryEvent(orig.id, 'note', `Merged a duplicate enquiry (${dup.contact_method || 'enquiry'} ${dup.enquiry_date || ''})`)
+  }
+  // A template sent: counts as a contact, and a new enquiry moves to Contacted
+  async function enquiryTemplateSent(enq) { await contactEnquiry(enq, 'template') }
   const [viewingEnquiry, setViewingEnquiry] = useState(null)
   const [expandedEnquiryId, setExpandedEnquiryId] = useState(null)
   const [contactPopupFor, setContactPopupFor] = useState(null)
@@ -3839,6 +3877,11 @@ export default function CRM() {
 
       {tab === 'enquiries' && (
         <div>
+          {/* 📋 who to chase today + 📊 how enquiries are turning out */}
+          <EnquiryToDo enquiries={isHeadCoach ? enquiries.filter(e => !e.venue || e.venue !== 'kr-centre') : enquiries} templates={enquiryTemplates} classes={enqClasses}
+            onContact={contactEnquiry} onPatch={patchEnquiry} onNotInterested={e => updateEnquiryStatus(e.id, 'not_interested')}
+            onOpen={e => { setEnquiryStatusFilter('all'); setEnqSearch(e.name) }} />
+          <EnquiryFunnel enquiries={enquiries} />
           {/* toolbar: status · + Log new enquiry · Templates · Facebook import, Export on the right */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
             <select value={enquiryStatusFilter} onChange={e => setEnquiryStatusFilter(e.target.value)} style={{ fontSize: 13 }}>
@@ -4046,6 +4089,7 @@ export default function CRM() {
                       <div>
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
                           <div style={{ fontSize: 15, fontWeight: 600 }}>{enq.name}</div>
+                          {(() => { const sb = speedBadge(enq); return sb ? <span style={{ fontSize: 10, color: sb.colour, border: `1px solid ${sb.colour}88`, borderRadius: 8, padding: '0 6px' }}>{sb.label}</span> : null })()}
                           {enq.contact_phone && <div><PhoneText phone={enq.contact_phone} /></div>}
                           {(() => {
                             const it = interestOf(enq), intro = introOf(enq, enqClasses)
@@ -4073,6 +4117,30 @@ export default function CRM() {
                               For: {enq.enquiry_for.self ? 'themselves' : enq.enquiry_for.names.join(', ')}
                             </span>
                           ) : null}
+                          {/* next follow-up · possible duplicate · contact history */}
+                          {enq.next_follow_up && !['joined', 'not_interested'].includes(enq.status) && (
+                            <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: enq.next_follow_up <= new Date().toISOString().slice(0, 10) ? '#EF9F2722' : 'var(--bg-secondary)', color: enq.next_follow_up <= new Date().toISOString().slice(0, 10) ? '#EF9F27' : 'var(--text-secondary)' }}>
+                              🔁 Follow up {new Date(enq.next_follow_up + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                            </span>
+                          )}
+                          {enq.duplicate_of && (
+                            <span onClick={e => e.stopPropagation()} style={{ fontSize: 11, padding: '2px 8px', borderRadius: 10, background: '#E24B4A18', color: '#E24B4A', display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                              ⚠ Possible duplicate{(() => { const o = enquiries.find(x => x.id === enq.duplicate_of); return o ? ` of ${o.name}` : '' })()}
+                              <button type="button" className="btn btn-sm" style={{ fontSize: 10, padding: '0 6px', minHeight: 0 }} onClick={() => mergeEnquiryInto(enq)}>Merge</button>
+                              <button type="button" className="btn btn-sm" style={{ fontSize: 10, padding: '0 6px', minHeight: 0 }} onClick={() => patchEnquiry(enq, { duplicate_of: null }, 'note', 'Not a duplicate')}>Not a duplicate</button>
+                            </span>
+                          )}
+                          <button type="button" className="btn btn-sm" style={{ fontSize: 10, padding: '1px 8px', minHeight: 0 }} onClick={e => { e.stopPropagation(); loadEnquiryHistory(enq.id) }}>🕘 History</button>
+                          {enqEvents[enq.id] && (
+                            <div onClick={e => e.stopPropagation()} style={{ flexBasis: '100%', fontSize: 12, background: 'var(--bg-secondary)', borderRadius: 8, padding: '6px 10px', marginTop: 4 }}>
+                              {enqEvents[enq.id].length ? enqEvents[enq.id].map((ev, i) => (
+                                <div key={i} style={{ display: 'flex', gap: 8, padding: '2px 0' }}>
+                                  <span style={{ width: 92, flexShrink: 0, color: 'var(--text-tertiary)' }}>{new Date(ev.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+                                  <span>{{ whatsapp: '🟢', text: '💬', call: '📞', email: '✉️', template: '📝', outside: '✓', status: '➡️', snooze: '💤', note: '🗒️' }[ev.kind] || '•'} {ev.detail || ev.kind}{ev.by_name ? <span style={{ color: 'var(--text-tertiary)' }}> · {ev.by_name.split(' ')[0]}</span> : null}</span>
+                                </div>
+                              )) : <span style={{ color: 'var(--text-tertiary)' }}>Nothing logged yet -- contacts made from now on show here.</span>}
+                            </div>
+                          )}
                           {enq.status === 'attended' && enq.matched_at && (
                             <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: '#0EA5A422', color: '#0EA5A4' }}
                               title="Moved here automatically: a join form came in with the same phone or email">
@@ -4211,12 +4279,12 @@ export default function CRM() {
                         </div>
                       )}
                       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-                        {contactPopupFor.contact_phone && <a className="btn btn-sm" href={`tel:${contactPopupFor.contact_phone}`}>📞 Call</a>}
+                        {contactPopupFor.contact_phone && <a className="btn btn-sm" href={`tel:${contactPopupFor.contact_phone}`} onClick={() => { contactEnquiry(contactPopupFor, 'call'); setTimeout(() => setContactPopupFor(null), 300) }}>📞 Call</a>}
                         {contactPopupFor.contact_phone && /^(?:\+447|07)/.test(contactPopupFor.contact_phone) && (
-                          <a className="btn btn-sm" onClick={copy} href={`sms:${contactPopupFor.contact_phone}${tpl ? `?&body=${encodeURIComponent(msg)}` : ''}`}>💬 Text</a>
+                          <a className="btn btn-sm" onClick={() => { copy(); contactEnquiry(contactPopupFor, 'text', tpl?.label ? `Text: ${tpl.label}` : null); setTimeout(() => setContactPopupFor(null), 300) }} href={`sms:${contactPopupFor.contact_phone}${tpl ? `?&body=${encodeURIComponent(msg)}` : ''}`}>💬 Text</a>
                         )}
                         {contactPopupFor.contact_phone && (
-                          <a className="btn btn-sm" onClick={copy} style={{ borderColor: '#25D36688', color: '#25D366' }} target="_blank" rel="noreferrer"
+                          <a className="btn btn-sm" onClick={() => { copy(); contactEnquiry(contactPopupFor, 'whatsapp', tpl?.label ? `WhatsApp: ${tpl.label}` : null); setTimeout(() => setContactPopupFor(null), 300) }} style={{ borderColor: '#25D36688', color: '#25D366' }} target="_blank" rel="noreferrer"
                             href={whatsappHref(contactPopupFor.contact_phone, msg)}>🟢 WhatsApp</a>
                         )}
                         {tpl && <button type="button" className="btn btn-sm" onClick={copy}>📋 Copy message</button>}
@@ -4234,7 +4302,7 @@ export default function CRM() {
                 <p style={{ fontSize: 13, marginBottom: 10 }}>Have you contacted them? (in case this happened outside the app, e.g. a personal phone call)</p>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }}
-                    onClick={() => { updateEnquiryStatus(contactPopupFor.id, 'contacted'); setContactPopupFor(null) }}>
+                    onClick={() => { contactEnquiry(contactPopupFor, 'outside'); setContactPopupFor(null) }}>
                     Yes
                   </button>
                   <button className="btn" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setContactPopupFor(null)}>
