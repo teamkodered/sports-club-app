@@ -36,6 +36,9 @@ export default function MoneyIn({ adhocKeywords = [] }) {
   const [rows, setRows] = useState(null)   // [{ at: Date, src, amount }]
   const [venue, setVenue] = useState('all')
   const [pickMonth, setPickMonth] = useState('')   // 'YYYY-MM' -- that month's breakdown
+  const [incl, setIncl] = useState(() => { try { return JSON.parse(localStorage.getItem('kc_moneyin_incl')) || { so: true, adhoc: true, fees: false, kit: true } } catch { return { so: true, adhoc: true, fees: false, kit: true } } })
+  useEffect(() => { try { localStorage.setItem('kc_moneyin_incl', JSON.stringify(incl)) } catch { /* */ } }, [incl])
+  const on = SOURCES.filter(([s]) => incl[s])
   useEffect(() => {
     (async () => {
       const since = new Date(); since.setFullYear(since.getFullYear() - 5)
@@ -45,18 +48,17 @@ export default function MoneyIn({ adhocKeywords = [] }) {
         supabase.from('stock_sales').select('sold_at, total, refunded_at').gte('sold_at', since.toISOString()),
       ])
       const out = []
-      // one statement per venue per month: the latest upload (re-uploads of the same month don't double-count)
-      const seen = new Set()
+      // one statement per venue per month: the FULLEST one uploaded that month (re-uploads and partial
+      // re-uploads don't double-count or undercount)
+      const kws = adhocKeywords.map(w => String(w).toLowerCase()).filter(Boolean)
+      const best = {}
       ;(so.data || []).forEach(u => {
         const d = new Date(u.uploaded_at), k = `${u.venue || 'kr-centre'}|${keyFor(d, 'month')}`
-        if (seen.has(k)) return; seen.add(k)
-        const kws = adhocKeywords.map(w => String(w).toLowerCase()).filter(Boolean)
-        ;(u.payments || []).forEach(p => {
-          const amt = amountOfPayment(p); if (!amt) return
-          const text = `${p.name || ''} ${JSON.stringify(p.raw || {})}`.toLowerCase()
-          out.push({ at: d, src: kws.some(w => text.includes(w)) ? 'adhoc' : 'so', amount: amt, venue: u.venue || 'kr-centre' })
-        })
+        const lines = (u.payments || []).map(p => ({ amt: amountOfPayment(p), text: `${p.name || ''} ${JSON.stringify(p.raw || {})}`.toLowerCase() })).filter(x => x.amt)
+        const total = lines.reduce((n, x) => n + x.amt, 0)
+        if (!best[k] || total > best[k].total) best[k] = { d, venue: u.venue || 'kr-centre', lines, total }
       })
+      Object.values(best).forEach(b => b.lines.forEach(x => out.push({ at: b.d, src: kws.some(w => x.text.includes(w)) ? 'adhoc' : 'so', amount: x.amt, venue: b.venue })))
       ;(fp.data || []).forEach(p => out.push({ at: new Date(p.created_at), src: 'fees', amount: Number(p.amount) || 0 }))
       ;(ks.data || []).forEach(s => { if (!s.refunded_at) out.push({ at: new Date(s.sold_at), src: 'kit', amount: Number(s.total) || 0 }) })
       setRows(out)
@@ -74,8 +76,8 @@ export default function MoneyIn({ adhocKeywords = [] }) {
     }
     const m = Object.fromEntries(keys.map(k => [k, { so: 0, adhoc: 0, fees: 0, kit: 0 }]))
     rows.forEach(r => { if (venue !== 'all' && r.venue && r.venue !== venue) return; if (venue !== 'all' && !r.venue) return; const k = keyFor(r.at, view); if (m[k]) m[k][r.src] += r.amount })
-    return keys.map(k => ({ k, ...m[k], total: SOURCES.reduce((t, [s]) => t + m[k][s], 0) }))
-  }, [rows, view, venue])
+    return keys.map(k => ({ k, ...m[k], total: SOURCES.reduce((t, [s]) => t + (incl[s] ? m[k][s] : 0), 0) }))
+  }, [rows, view, venue, incl])
   const max = Math.max(1, ...buckets.map(b => b.total))
   const monthSums = useMemo(() => {
     if (!rows || !pickMonth) return null
@@ -102,10 +104,10 @@ export default function MoneyIn({ adhocKeywords = [] }) {
         <div style={{ background: 'var(--bg-secondary)', borderRadius: 10, padding: 10, marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
             <b style={{ fontSize: 14 }}>{new Date(pickMonth + '-01T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</b>
-            <span style={{ marginLeft: 'auto', fontSize: 20, fontWeight: 800, color: '#1D9E75' }}>{money(SOURCES.reduce((n, [s]) => n + monthSums[s], 0))}</span>
+            <span style={{ marginLeft: 'auto', fontSize: 20, fontWeight: 800, color: '#1D9E75' }}>{money(on.reduce((n, [s]) => n + monthSums[s], 0))}</span>
           </div>
           {SOURCES.map(([s, l, c]) => (
-            <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '3px 0' }}>
+            <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '3px 0', opacity: incl[s] ? 1 : 0.4 }}>
               <span style={{ width: 10, height: 10, borderRadius: 3, background: c }} /><span style={{ flex: 1 }}>{l}</span><b>{money(monthSums[s])}</b>
             </div>
           ))}
@@ -126,7 +128,7 @@ export default function MoneyIn({ adhocKeywords = [] }) {
               <div key={b.k} title={`${labelFor(b.k, view)}: ${money(b.total)}`} onClick={() => view === 'month' && setPickMonth(b.k)}
                 style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%', cursor: view === 'month' ? 'pointer' : 'default', outline: pickMonth === b.k ? '2px solid #1D9E75' : 'none', outlineOffset: 2 }}>
                 <div style={{ fontSize: 9, textAlign: 'center', color: 'var(--text-tertiary)', marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden' }}>{b.total ? money(b.total) : ''}</div>
-                {SOURCES.slice().reverse().map(([s, , c]) => b[s] > 0 && <div key={s} style={{ height: `${(b[s] / max) * 150}px`, background: c, minHeight: 2 }} />)}
+                {SOURCES.slice().reverse().map(([s, , c]) => incl[s] && b[s] > 0 && <div key={s} style={{ height: `${(b[s] / max) * 150}px`, background: c, minHeight: 2 }} />)}
               </div>
             ))}
           </div>
@@ -135,19 +137,21 @@ export default function MoneyIn({ adhocKeywords = [] }) {
           </div>
           {/* key + totals for the period shown */}
           <div style={{ marginTop: 12 }}>
+            <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 4 }}>Tap to include or leave out of the totals and bars</div>
             {SOURCES.map(([s, l, c]) => {
               const t = buckets.reduce((n, b) => n + b[s], 0)
               return (
-                <div key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '4px 0', borderTop: '1px solid var(--border)' }}>
-                  <span style={{ width: 12, height: 12, borderRadius: 3, background: c, flexShrink: 0 }} /><span style={{ flex: 1 }}>{l}</span><b>{money(t)}</b>
-                </div>
+                <label key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '6px 0', borderTop: '1px solid var(--border)', cursor: 'pointer', opacity: incl[s] ? 1 : 0.45 }}>
+                  <input type="checkbox" checked={!!incl[s]} onChange={e => setIncl(x => ({ ...x, [s]: e.target.checked }))} style={{ accentColor: c, width: 18, height: 18 }} />
+                  <span style={{ width: 12, height: 12, borderRadius: 3, background: c, flexShrink: 0 }} /><span style={{ flex: 1 }}>{l}{s === 'fees' ? <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}> (paid on to PKA)</span> : null}</span><b style={{ textDecoration: incl[s] ? 'none' : 'line-through' }}>{money(t)}</b>
+                </label>
               )
             })}
             <div style={{ display: 'flex', fontSize: 13, padding: '6px 0 0', borderTop: '1px solid var(--border-strong)', fontWeight: 800 }}>
               <span style={{ flex: 1 }}>Total ({labelFor(buckets[0]?.k || '', view)} – {labelFor(cur?.k || '', view)})</span><span>{money(buckets.reduce((n, b) => n + b.total, 0))}</span>
             </div>
           </div>
-          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 8 }}>Standing orders come from the bank statements you upload here (the latest one each month, per venue). Gradings, courses, Level Up and kit come from Sell, after refunds. Single payments over £2,000 are left out as misreads. Monthly: tap a bar (or pick a month) for its breakdown.</p>
+          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 8 }}>Standing orders come from the bank statements you upload here (the fullest one each month, per venue). Gradings, courses, Level Up and kit come from Sell, after refunds. Single payments over £2,000 are left out as misreads. Monthly: tap a bar (or pick a month) for its breakdown.</p>
         </>
       )}
     </div>
