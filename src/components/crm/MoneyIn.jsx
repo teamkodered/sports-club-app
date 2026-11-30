@@ -143,7 +143,7 @@ export default function MoneyIn({ adhocKeywords = [] }) {
               return (
                 <label key={s} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, padding: '6px 0', borderTop: '1px solid var(--border)', cursor: 'pointer', opacity: incl[s] ? 1 : 0.45 }}>
                   <input type="checkbox" checked={!!incl[s]} onChange={e => setIncl(x => ({ ...x, [s]: e.target.checked }))} style={{ accentColor: c, width: 18, height: 18 }} />
-                  <span style={{ width: 12, height: 12, borderRadius: 3, background: c, flexShrink: 0 }} /><span style={{ flex: 1 }}>{l}{s === 'fees' ? <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}> (paid on to PKA)</span> : null}</span><b style={{ textDecoration: incl[s] ? 'none' : 'line-through' }}>{money(t)}</b>
+                  <span style={{ width: 12, height: 12, borderRadius: 3, background: c, flexShrink: 0 }} /><span style={{ flex: 1 }}>{l}{s === 'fees' ? <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}> (not club money)</span> : null}</span><b style={{ textDecoration: incl[s] ? 'none' : 'line-through' }}>{money(t)}</b>
                 </label>
               )
             })}
