@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment, useRef } from 'react'
+import { printCertificates, loadCertLayout, DEFAULT_CERT_LAYOUT } from '../lib/printCertificates.js'
 import MoneyIn from '../components/crm/MoneyIn.jsx'
 import KcIcon from '../components/shared/KcIcon.jsx'
 import WaIcon from '../components/shared/WaIcon.jsx'
@@ -945,7 +946,8 @@ export default function CRM() {
   const [gradingQ, setGradingQ] = useState('')               // type to search (name) -- both views
   const [gradingOkF, setGradingOkF] = useState('all')        // 'all' | 'waiting' (not OK'd) | 'ok' (coach OK'd)
   const [gradingApprF, setGradingApprF] = useState('all')    // 'all' | 'approved' | 'not' (admin approval)
-  const [showSlots, setShowSlots] = useState(false)   // 🕘 grading time slots panel
+  const [showSlots, setShowSlots] = useState(false)
+  const [certLayoutOpen, setCertLayoutOpen] = useState(false), [certLayout, setCertLayout] = useState(null)   // 🏅 certificate positions   // 🕘 grading time slots panel
   const [gradeActionsOpen, setGradeActionsOpen] = useState(false), [gradeFilterOpen, setGradeFilterOpen] = useState(null)   // 📱 folded grading actions / filter pills
   const [gradingPaidF, setGradingPaidF] = useState('all')    // 'all' | 'paid' | 'unpaid' (grading fee)
   const [gradingSheet, setGradingSheet] = useState(null)     // request opened by tapping it
@@ -1273,6 +1275,14 @@ export default function CRM() {
     setTimeout(() => win.print(), 400)
   }
 
+  // 🏅 every certificate in one go (a certificate per belt for double grades), on the PKA certificate layout
+  async function printAllCertificates(rows, test = false) {
+    const certs = rows.flatMap(r => (r.beltsNeeded?.length ? r.beltsNeeded : [r.grading_for]).map(b => ({ name: r.name, belt: b, date: r.grading_date || nextGradingDate || null })))
+    if (!certs.length && !test) return alert('Select the students first.')
+    if (!test && !confirm(`Print ${certs.length} certificate${certs.length === 1 ? '' : 's'} (one per page, A5 landscape)?\n\nLoad the certificate paper face up the right way round first. Tip: do a test print first if you've not checked the positions.`)) return
+    const layout = await loadCertLayout()
+    printCertificates(test ? [certs[0] || { name: 'Leonardo Pang', belt: 'Purple', date: nextGradingDate || null }] : certs, layout, { test })
+  }
   function printCertificateList(rows) {
     // double (or more) grades get a certificate for EVERY belt they pass (e.g. Orange AND Green)
     const esc = v => String(v ?? '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))
@@ -5783,9 +5793,41 @@ export default function CRM() {
                   <button className="btn btn-sm" onClick={() => printExaminersForm(selectedRows)}>🖨️ Print examiners form</button>
                   <button className={`btn btn-sm${showSlots ? ' btn-primary' : ''}`} onClick={() => setShowSlots(v => !v)}>🕘 Time slots</button>
                   <button className="btn btn-sm" onClick={() => printCertificateList(selectedRows)}>🖨️ Print certificate list</button>
+                  <button className="btn btn-sm btn-primary" onClick={() => printAllCertificates(selectedRows)} title="Every selected student's certificate, one per page, ready for the certificate paper">🏅 Print certificates</button>
+                  <button className="btn btn-sm" onClick={() => printAllCertificates(selectedRows, true)} title="One certificate with guide lines and a mm ruler -- print on plain paper and hold it against a certificate to check the positions">📏 Test print</button>
+                  <button className="btn btn-sm" onClick={async () => { setCertLayout(await loadCertLayout()); setCertLayoutOpen(o => !o) }}>⚙️ Certificate layout</button>
                   <button className="btn btn-sm" onClick={() => setShowBeltStock(v => !v)}>📦 Stock list of belts</button>
                 </div>
 
+                {certLayoutOpen && certLayout && (
+                  <div className="card" style={{ padding: 12, marginBottom: 12, fontSize: 13 }}>
+                    <b>🏅 Certificate layout</b> <span style={{ color: 'var(--text-tertiary)', fontSize: 12 }}>-- millimetres from the top-left corner of the certificate (A5 landscape, 210 × 148). Do a 📏 Test print, hold it against a certificate, adjust, save, test again.</span>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 8, marginTop: 10 }}>
+                      {[['name', 'Name (centre)'], ['belt', 'Belt (centre)'], ['day', 'Day e.g. 21st (centre)'], ['monthYear', 'Month + year (left edge)']].map(([k, l]) => (
+                        <label key={k} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{l}
+                          <span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                            across <input type="number" step="0.5" value={certLayout[k].x} onChange={e => setCertLayout(c => ({ ...c, [k]: { ...c[k], x: Number(e.target.value) } }))} style={{ width: 64 }} />
+                            down <input type="number" step="0.5" value={certLayout[k].y} onChange={e => setCertLayout(c => ({ ...c, [k]: { ...c[k], y: Number(e.target.value) } }))} style={{ width: 64 }} />
+                          </span>
+                        </label>
+                      ))}
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Move everything (printer feed)
+                        <span style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
+                          → <input type="number" step="0.5" value={certLayout.nudgeX} onChange={e => setCertLayout(c => ({ ...c, nudgeX: Number(e.target.value) }))} style={{ width: 64 }} />
+                          ↓ <input type="number" step="0.5" value={certLayout.nudgeY} onChange={e => setCertLayout(c => ({ ...c, nudgeY: Number(e.target.value) }))} style={{ width: 64 }} />
+                        </span>
+                      </label>
+                      <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>Writing size (pt)
+                        <input type="number" step="1" value={certLayout.size} onChange={e => setCertLayout(c => ({ ...c, size: Number(e.target.value) }))} style={{ width: 64 }} />
+                      </label>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+                      <button className="btn btn-sm btn-primary" onClick={async () => { const { error } = await supabase.from('settings').upsert({ key: 'cert_layout', value: certLayout }, { onConflict: 'key' }); if (error) alert(error.message); else alert('Certificate layout saved.') }}>Save layout</button>
+                      <button className="btn btn-sm" onClick={() => printCertificates([{ name: 'Leonardo Pang', belt: 'Purple', date: nextGradingDate || null }], certLayout, { test: true })}>📏 Test print with these numbers</button>
+                      <button className="btn btn-sm" onClick={() => setCertLayout(DEFAULT_CERT_LAYOUT)}>Reset to template</button>
+                    </div>
+                  </div>
+                )}
                 {showSlots && <GradingSlots rows={allRows.filter(r => !r.grading_list)} onPrintExaminers={(list, title) => printExaminersForm(list, title)}
                   onSaved={(ids, time) => setGradingRequests(prev => prev.map(x => ids.includes(x.id) ? { ...x, time_slot: time } : x))} />}
                 {/* Belt order form (tally) */}
