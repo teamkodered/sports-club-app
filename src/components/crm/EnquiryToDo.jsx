@@ -21,7 +21,12 @@ const SUGGEST = {
   noshow: [/rebook|missed/i, "Hi {name}, sorry we missed you at the intro session -- would you like to rebook for another day?"],
   join: [/join|review|starter/i, "Hi {name}, great to see {who} at the intro session! Would you like to get {them} signed up?"],
   cold: [/follow/i, "Hi {name}, just checking in one last time -- let us know if you'd still like to try a session at KR Centre."],
+  welcome: [/welcome|new starter/i, "Hi {name}, welcome to KR Centre! We're really pleased {who_is} joining us. Any questions at all, just message us here."],
 }
+// which point of contact this is
+const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th')
+const stepOf = (why, e) => ({ new: '1st contact', follow: `${ord((e.contact_count || 0) + 1)} contact · follow-up`, trial: 'Trial reminder', noshow: 'Rebook the trial',
+  join: 'Ready to join?', cold: `${ord((e.contact_count || 0) + 1)} contact · last try`, welcome: 'Welcome message (joined)' })[why]
 
 export default function EnquiryToDo({ enquiries, templates = [], classes = [], onContact, onPatch, onNotInterested, onOpen }) {
   const [open, setOpen] = useState(false)   // starts folded -- the count shows on the bar
@@ -37,6 +42,7 @@ export default function EnquiryToDo({ enquiries, templates = [], classes = [], o
       ['follow', '🔁 Follow-ups due', enquiries.filter(e => e.status === 'contacted' && (e.contact_count || 0) < 3 && due(e))],
       ['join', '✅ Attended -- not joined yet', enquiries.filter(e => e.status === 'attended' && due(e))],
       ['cold', '🧊 Going cold -- 3 tries, no reply', enquiries.filter(e => e.status === 'contacted' && (e.contact_count || 0) >= 3 && due(e))],
+      ['welcome', '🎉 Joined -- send a welcome message', enquiries.filter(e => e.status === 'joined' && !e.welcome_sent_at && ageDays(e.updated_at) <= 14)],
     ]
     return g.filter(([, , list]) => list.length)
   }, [enquiries])
@@ -46,7 +52,13 @@ export default function EnquiryToDo({ enquiries, templates = [], classes = [], o
     const tpl = templates.find(t => (t.kind || 'enquiry') === 'enquiry' && re.test(t.label || ''))
     return { label: tpl?.label || 'Suggested message', text: personaliseEnquiry(tpl?.body || fallback, e, classes) }
   }
-  const btn = { minHeight: 36, padding: '0 10px', fontSize: 12 }
+  const btn = { minHeight: 40, padding: '0 4px', fontSize: 12, width: '100%', justifyContent: 'center', boxSizing: 'border-box', whiteSpace: 'nowrap' }
+  // a button slot that's always there (greyed if there's no number) so the columns line up
+  const cell = (ok, el, label) => ok ? el : <span className="btn btn-sm" aria-disabled="true" style={{ ...btn, opacity: 0.3, pointerEvents: 'none' }}>{label}</span>
+  // welcome messages don't count as chasing: they just mark the welcome as sent
+  const send = (e, why, kind, label) => why === 'welcome'
+    ? onPatch(e, { welcome_sent_at: new Date().toISOString() }, kind, `Welcome message${label ? ` (${label})` : ''}`)
+    : onContact(e, kind, label ? `${({ whatsapp: 'WhatsApp', text: 'Text' })[kind] || ''}: ${label} · ${stepOf(why, e)}` : stepOf(why, e))
   return (
     <div className="card" style={{ marginBottom: 14, padding: 12, borderLeft: '3px solid #EF9F27' }}>
       <button type="button" onClick={() => setOpen(o => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', padding: 0, color: 'var(--text)', cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>
@@ -60,21 +72,30 @@ export default function EnquiryToDo({ enquiries, templates = [], classes = [], o
           {list.slice(0, 15).map(e => {
             const sb = speedBadge(e), msg = textFor(e, why)
             return (
-              <div key={e.id} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '8px 0', borderTop: '1px solid var(--border)' }}>
-                <button type="button" onClick={() => onOpen?.(e)} style={{ flex: '1 1 160px', minWidth: 0, background: 'none', border: 'none', padding: 0, textAlign: 'left', color: 'var(--text)', cursor: 'pointer', fontFamily: 'inherit' }}>
-                  <div style={{ fontWeight: 700, fontSize: 14 }}>{e.name}{sb && <span style={{ marginLeft: 6, fontSize: 10, color: sb.colour, border: `1px solid ${sb.colour}88`, borderRadius: 8, padding: '0 6px' }}>{sb.label}</span>}</div>
-                  <div style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>
-                    {e.contact_phone || e.contact_email || 'no contact details'}{e.intro_date ? ` · intro ${new Date(String(e.intro_date).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}{e.contact_count ? ` · ${e.contact_count} contact${e.contact_count === 1 ? '' : 's'}` : ''}
+              <div key={e.id} style={{ padding: '10px 0', borderTop: '1px solid var(--border)' }}>
+                <button type="button" onClick={() => onOpen?.(e)} style={{ width: '100%', background: 'none', border: 'none', padding: 0, textAlign: 'left', color: 'var(--text)', cursor: 'pointer', fontFamily: 'inherit', marginBottom: 6 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <span style={{ fontWeight: 700, fontSize: 15 }}>{e.name}</span>
+                    {sb && <span style={{ fontSize: 10, color: sb.colour, border: `1px solid ${sb.colour}88`, borderRadius: 8, padding: '0 6px' }}>{sb.label}</span>}
+                    <span style={{ fontSize: 10, fontWeight: 700, color: '#8FC3F5', border: '1px solid #378ADD66', borderRadius: 8, padding: '0 6px' }}>{stepOf(why, e)}</span>
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
+                    {e.contact_phone || e.contact_email || 'no contact details'}{e.intro_date ? ` · intro ${new Date(String(e.intro_date).slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}{e.contact_count ? ` · ${e.contact_count} contact${e.contact_count === 1 ? '' : 's'} so far` : ''} · <i>{msg.label}</i>
                   </div>
                 </button>
-                {e.contact_phone && <a className="btn btn-sm" style={btn} href={`tel:${e.contact_phone}`} onClick={() => onContact(e, 'call')}>📞</a>}
-                {e.contact_phone && <a className="btn btn-sm" style={{ ...btn, borderColor: '#25D36688', color: '#25D366' }} target="_blank" rel="noreferrer" title={`WhatsApp: ${msg.label}`}
-                  href={whatsappHref(e.contact_phone, msg.text)} onClick={() => onContact(e, 'whatsapp', msg.label)}>🟢 WhatsApp</a>}
-                {e.contact_phone && /^(?:\+447|07)/.test(e.contact_phone) && <a className="btn btn-sm" style={btn} title={`Text: ${msg.label}`}
-                  href={`sms:${e.contact_phone}?&body=${encodeURIComponent(msg.text)}`} onClick={() => onContact(e, 'text', msg.label)}>💬</a>}
-                <button type="button" className="btn btn-sm" style={btn} title="Contacted another way (e.g. your own phone)" onClick={() => onContact(e, 'outside')}>✓ Done</button>
-                <button type="button" className="btn btn-sm" style={btn} title="Hide it for 2 days" onClick={() => onPatch(e, { next_follow_up: addDays(2) }, 'snooze', 'Snoozed 2 days')}>💤 2d</button>
-                {why === 'cold' && <button type="button" className="btn btn-sm" style={{ ...btn, color: '#E24B4A', borderColor: '#E24B4A88' }} onClick={() => onNotInterested(e)}>Not interested</button>}
+                {/* the same 5 buttons in the same place on every row -- greyed out when they don't apply */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 6 }}>
+                  {cell(e.contact_phone, <a className="btn btn-sm" style={btn} href={`tel:${e.contact_phone}`} onClick={() => onContact(e, why === 'welcome' ? 'call' : 'call')}>📞 Call</a>, '📞 Call')}
+                  {cell(e.contact_phone, <a className="btn btn-sm" style={{ ...btn, borderColor: '#25D36688', color: '#25D366' }} target="_blank" rel="noreferrer" title={`WhatsApp: ${msg.label}`}
+                    href={whatsappHref(e.contact_phone, msg.text)} onClick={() => send(e, why, 'whatsapp', msg.label)}>🟢 WhatsApp</a>, '🟢 WhatsApp')}
+                  {cell(e.contact_phone && /^(?:\+447|07)/.test(e.contact_phone), <a className="btn btn-sm" style={btn} title={`Text: ${msg.label}`}
+                    href={`sms:${e.contact_phone}?&body=${encodeURIComponent(msg.text)}`} onClick={() => send(e, why, 'text', msg.label)}>💬 Text</a>, '💬 Text')}
+                  <button type="button" className="btn btn-sm" style={btn} title="Done another way (e.g. your own phone)" onClick={() => send(e, why, 'outside')}>✓ Done</button>
+                  {why === 'cold'
+                    ? <button type="button" className="btn btn-sm" style={{ ...btn, color: '#E24B4A', borderColor: '#E24B4A88' }} onClick={() => onNotInterested(e)}>✗ Not int.</button>
+                    : why === 'welcome' ? <button type="button" className="btn btn-sm" style={btn} title="No welcome needed" onClick={() => onPatch(e, { welcome_sent_at: new Date().toISOString() }, 'note', 'Welcome not needed')}>Skip</button>
+                    : <button type="button" className="btn btn-sm" style={btn} title="Hide it for 2 days" onClick={() => onPatch(e, { next_follow_up: addDays(2) }, 'snooze', 'Snoozed 2 days')}>💤 2d</button>}
+                </div>
               </div>
             )
           })}

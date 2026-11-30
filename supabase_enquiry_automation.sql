@@ -44,3 +44,7 @@ create trigger kc_enquiry_dup_flag after insert on public.enquiries for each row
 
 notify pgrst, 'reload schema';
 select 'ok' as done;
+
+-- 🎉 welcome message sent after joining (To do today → Joined)
+alter table public.enquiries add column if not exists welcome_sent_at timestamptz;
+notify pgrst, 'reload schema';
