@@ -3599,27 +3599,11 @@ export default function CRM() {
           <EnquiryToDo enquiries={isHeadCoach ? enquiries.filter(e => !e.venue || e.venue !== 'kr-centre') : enquiries} templates={enquiryTemplates} classes={enqClasses}
             onContact={contactEnquiry} onPatch={patchEnquiry} onNotInterested={e => updateEnquiryStatus(e.id, 'not_interested')}
             onOpen={e => { setEnquiryStatusFilter('all'); setEnqSearch(e.name) }} />
-          <EnquiryFunnel enquiries={enquiries} />
           {/* toolbar: status · + Log new enquiry · Templates · Facebook import, Export on the right */}
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
             <button className="btn btn-sm btn-primary" onClick={() => { setShowNewEnquiryForm(true); setEnquiryDraft({ name: '', contact_phone: '', contact_email: '', contact_method: 'call', enquiry_date: new Date().toISOString().split('T')[0], notes: '' }) }}>+ Log new enquiry</button>
             <button className="btn btn-sm" onClick={() => setEnqTemplatesOpen(true)} title="View, edit and add enquiry message templates">📝 Templates</button>
-            <label className="btn btn-sm" style={{ cursor: 'pointer', display: 'inline-flex' }}>
-              {importingFacebookLeads ? 'Importing…' : '📥 Import Facebook leads file'}
-              <input type="file" accept=".xls,.xlsx,.csv" style={{ display: 'none' }} disabled={importingFacebookLeads}
-                onChange={e => { if (e.target.files[0]) importFacebookLeadsFile(e.target.files[0]); e.target.value = '' }} />
-            </label>
-            <button className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => exportToExcel(enquiries.map(e => ({
-              Name: e.name, Phone: e.contact_phone || '', Email: e.contact_email || '',
-              Method: e.contact_method, Date: e.enquiry_date, Status: e.status, Notes: e.notes || '',
-              'Linked member': e.members ? `${e.members.first_name} ${e.members.last_name}` : '',
-            })), 'enquiries')}>⬇️ Export</button>
           </div>
-          {facebookImportResult && (
-            <div style={{ fontSize: 12, marginBottom: 10, color: facebookImportResult.error ? '#E24B4A' : 'var(--text-secondary)' }}>
-              {facebookImportResult.error || `Added ${facebookImportResult.added} new, skipped ${facebookImportResult.skipped} already imported`}
-            </div>
-          )}
 
           {/* two pills -- press to step to the next: how they got in touch, and stage (with counts) */}
           {(() => {
@@ -4110,6 +4094,27 @@ export default function CRM() {
               </div>
             </div>
           )}
+          {/* bottom of Enquiries: how they're turning out, Facebook import, export */}
+          <div style={{ marginTop: 24 }}>
+            <EnquiryFunnel enquiries={enquiries} />
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+            <label className="btn btn-sm" style={{ cursor: 'pointer', display: 'inline-flex' }}>
+              {importingFacebookLeads ? 'Importing…' : '📥 Import Facebook leads file'}
+              <input type="file" accept=".xls,.xlsx,.csv" style={{ display: 'none' }} disabled={importingFacebookLeads}
+                onChange={e => { if (e.target.files[0]) importFacebookLeadsFile(e.target.files[0]); e.target.value = '' }} />
+            </label>
+            <button className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => exportToExcel(enquiries.map(e => ({
+              Name: e.name, Phone: e.contact_phone || '', Email: e.contact_email || '',
+              Method: e.contact_method, Date: e.enquiry_date, Status: e.status, Notes: e.notes || '',
+              'Linked member': e.members ? `${e.members.first_name} ${e.members.last_name}` : '',
+            })), 'enquiries')}>⬇️ Export</button>
+            </div>
+          {facebookImportResult && (
+            <div style={{ fontSize: 12, marginBottom: 10, color: facebookImportResult.error ? '#E24B4A' : 'var(--text-secondary)' }}>
+              {facebookImportResult.error || `Added ${facebookImportResult.added} new, skipped ${facebookImportResult.skipped} already imported`}
+            </div>
+          )}
+          </div>
         </div>
       )}
 
