@@ -28,7 +28,21 @@ export function useLiveHeartRate({ studentId, maxHr = 190 }) {
   const meta = useRef({ classId: null, attendanceId: null })
   const lastPush = useRef(0)
   const [dropped, setDropped] = useState(false)     // connection lost -- trying to get it back
-  const [shareError, setShareError] = useState('')   // live sharing to coaches / League board failed (shown on the card)
+  const [shareError, setShareError] = useState('')
+  // Screen wake lock while recording (Safari / Bluefy / Chrome): a locked screen pauses the page, so the live bpm stops
+  // reaching coaches and the League board. Re-taken when the page comes back to the front.
+  const wake = useRef(null)
+  async function keepAwake(on) {
+    try {
+      if (!on) { await wake.current?.release?.(); wake.current = null; return }
+      if ('wakeLock' in navigator && !wake.current) { wake.current = await navigator.wakeLock.request('screen'); wake.current.addEventListener?.('release', () => { wake.current = null }) }
+    } catch { /* not supported -- the athlete keeps the screen on */ }
+  }
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === 'visible' && recRef.current) keepAwake(true) }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [])   // live sharing to coaches / League board failed (shown on the card)
   const manualOff = useRef(false)
 
   function onValue(e) {
@@ -121,11 +135,13 @@ export function useLiveHeartRate({ studentId, maxHr = 190 }) {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   function start({ classId = null, attendanceId = null } = {}) {
+    keepAwake(true)   // iPhones stop sending when the screen locks -- keep it on while recording
     meta.current = { classId, attendanceId }
     samples.current = []; recRef.current = true; setRecording(true); setStartedAt(Date.now())
   }
   // Stop: summary (minutes, avg, max, zones) + hr_sessions row; live row removed
   async function stop() {
+    keepAwake(false)
     recRef.current = false; setRecording(false)
     if (studentId) supabase.from('live_hr').delete().eq('student_id', studentId).then(() => {}, () => {})
     const list = samples.current
