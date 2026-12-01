@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
+import KcIcon from '../components/shared/KcIcon.jsx'
+import NoticesPanel from '../components/shared/NoticesPanel.jsx'
 import EventsStrip, { eventTitle } from '../components/shared/EventsStrip.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { supabase } from '../lib/supabase.js'
@@ -706,6 +708,11 @@ export default function CalendarPage() {
           )}
         </div>
       )}
+      {/* 📌 Notices (courses, gradings, seminars) -- moved here from CRM; they show on this calendar */}
+      <details className="card" style={{ marginTop: 16, padding: '10px 14px' }} open={typeof window !== 'undefined' && window.location.hash === '#notices'}>
+        <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 15, minHeight: 32, display: "flex", alignItems: "center", gap: 6 }}><KcIcon name="calendar" size={18} color="#64748B" /> Notices -- courses, gradings &amp; seminars</summary>
+        <div style={{ marginTop: 12 }}><NoticesPanel /></div>
+      </details>
     </div>
   )
 }
