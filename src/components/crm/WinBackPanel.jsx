@@ -143,13 +143,18 @@ export default function WinBackPanel({ sendRealEmail }) {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-        <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 8, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="refresh" size={20} color="#EF9F27" /> Win back</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', marginBottom: 12 }}>
+        <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 4, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="refresh" size={20} color="#EF9F27" /> Win back</div>
         {(() => {
           const all = [...LISTS.map(l => [l.key, l.label]), ['referrals', `Referrals${refs?.length ? ` (${refs.length})` : ''}`]]
           const i = Math.max(0, all.findIndex(x => x[0] === view))
           return <button type="button" className="btn btn-sm btn-primary" title={`${listInfo?.help || 'Who brought who in'} -- press for the next list`} onClick={() => setView(all[(i + 1) % all.length][0])}>{all[i][1]} ↻</button>
         })()}
+        {/* period for Stopped -- on the same line, its space kept on the other lists so nothing jumps */}
+        <select value={months} onChange={e => setMonths(Number(e.target.value))} aria-label="Period"
+          style={{ fontSize: 14, marginLeft: 'auto', visibility: view === 'stopped' ? 'visible' : 'hidden' }}>
+          {PERIODS.map(([m, l]) => <option key={m} value={m}>Last {l}</option>)}
+        </select>
       </div>
 
       {view === 'referrals' ? (
@@ -184,13 +189,6 @@ export default function WinBackPanel({ sendRealEmail }) {
         </div>
       ) : (
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
-            {view === 'stopped' && (
-              <select value={months} onChange={e => setMonths(Number(e.target.value))} style={{ fontSize: 14 }}>
-                {PERIODS.map(([m, l]) => <option key={m} value={m}>Last {l}</option>)}
-              </select>
-            )}
-          </div>
 
           <div className="card" style={{ padding: 12, marginBottom: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
