@@ -3759,7 +3759,7 @@ export default function CRM() {
           grading_requests: { label: `Grading requests${gradingRequests.filter(r => !r.coach_approved).length > 0 ? ` (${gradingRequests.filter(r => !r.coach_approved).length})` : ''}`, colour: '#8B5CF6', onSelect: () => { setTab('grading_requests'); loadGradingRequests() } },
           birthdays:        { label: `Birthdays${birthdays.length > 0 ? ` (${birthdays.length})` : ''}`, colour: '#EC4899', onSelect: () => { setTab('birthdays'); if (!birthdaysLoaded) loadBirthdays() } },
           enquiries:        { label: 'Enquiries', colour: '#1D9E75', onSelect: () => { setTab('enquiries'); if (!enquiriesLoaded) loadEnquiries() } },
-          trackers:         { label: 'Trackers', colour: '#06B6D4', onSelect: () => { setTab('trackers'); if (!enquiriesLoaded) loadEnquiries(); if (!leadSourcesLoaded) loadLeadSources(); if (!joinsStopsLoaded) loadJoinsVsStops(); if (!trainedPerDayLoaded) loadTrainedPerDay() } },
+          trackers:         { label: '📊 Reports', colour: '#06B6D4', onSelect: () => { setTab('trackers'); if (!enquiriesLoaded) loadEnquiries(); if (!leadSourcesLoaded) loadLeadSources(); if (!joinsStopsLoaded) loadJoinsVsStops(); if (!trainedPerDayLoaded) loadTrainedPerDay() } },
           messages:         { label: 'Messages', colour: '#6366F1', onSelect: () => setTab('messages') },
           email:            { label: 'Email', colour: '#14B8A6', onSelect: () => { setTab('email'); if (!inboxLoaded) loadInbox() } },
           courses:          { label: `Notices${courses.length > 0 ? ` (${courses.length})` : ''}`, colour: '#64748B', onSelect: () => { setTab('courses'); if (!coursesLoaded) loadCourses() } },
@@ -3803,7 +3803,8 @@ export default function CRM() {
               const def = TAB_DEFS[key]
               if (!def) return null
               if (isHeadCoach && !HEAD_COACH_TABS.includes(key)) return null
-              if ((key === 'marketing' || key === 'posts' || key === 'winback' || key === 'mreport') && !isAdmin) return null   // campaigns and spend: admin only
+              if (key === 'mreport') return null   // now the top of 📊 Reports
+              if ((key === 'marketing' || key === 'posts' || key === 'winback') && !isAdmin) return null   // campaigns and spend: admin only
               const active = tab === key
               return (
                 <button key={key} data-tab-key={key}
@@ -3832,7 +3833,7 @@ export default function CRM() {
       {tab === 'marketing' && isAdmin && <CampaignsPanel />}
       {tab === 'posts' && isAdmin && <PostsPanel />}
       {tab === 'winback' && isAdmin && <WinBackPanel sendRealEmail={sendRealEmail} />}
-      {tab === 'mreport' && isAdmin && <MarketingReport />}
+      {tab === 'mreport' && (() => { setTimeout(() => setTab('trackers'), 0); return null })()}
       {tab === 'sell' && <StockPanel key="sell" section="sell" />}
       {tab === 'sales' && <StockPanel key="sales" section="sales" />}
       {tab === 'stock' && <StockPanel key="stock" section="stock" />}
@@ -4407,6 +4408,9 @@ export default function CRM() {
 
       {tab === 'trackers' && (
         <div>
+          {/* 📊 Reports: this month's marketing (admins) on top, then club health (the trackers) */}
+          {isAdmin && <div style={{ marginBottom: 20 }}><MarketingReport /></div>}
+          {isAdmin && <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', margin: '4px 0 12px' }}>🏋️ Club health</div>}
           {trackersStats && (
             <div className="template-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10, marginBottom: 16 }}>
               {[
@@ -4466,7 +4470,7 @@ export default function CRM() {
             selectedGroupKey={TRACKERS_BREAKDOWN_STEPS[trackersBreakdownIndex % TRACKERS_BREAKDOWN_STEPS.length].key}
             selectedGroupLabel={TRACKERS_BREAKDOWN_STEPS[trackersBreakdownIndex % TRACKERS_BREAKDOWN_STEPS.length].label}
           />
-          <div className="card" style={{ padding: 14, marginBottom: 16 }}>
+          {!isAdmin && <div className="card" style={{ padding: 14, marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
               <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>Where members actually said they found us <span style={{ fontWeight: 400, color: 'var(--text-tertiary)' }}>(from joining forms)</span></span>
               {[['3m', 'Last 3 months'], ['12m', 'Last 12 months'], ['all', 'All time']].map(([k, l]) => (
@@ -4478,7 +4482,7 @@ export default function CRM() {
             ) : (
               <LeadSourcesChart sources={leadSources} />
             )}
-          </div>
+          </div>}
           <Trackers onStatsReady={setTrackersStats} />
         </div>
       )}
