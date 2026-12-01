@@ -315,6 +315,9 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
   const photoHoldTimer = useRef(null)
   const [birthdayPopup, setBirthdayPopup] = useState(null) // { name, info } or null
   const [attendance, setAttendance]     = useState({})
+  // sorting by attendance uses the marks as they were when the register loaded (or the column was pressed), so
+  // marking someone doesn't make the rows jump about mid-register
+  const [attSortSnap, setAttSortSnap] = useState({})
   // Entries auto-added by the double-session cascade, shown as an
   // undoable banner so a coach can remove any that shouldn't have been
   // covered (e.g. a student only staying for one of the two sessions).
@@ -702,6 +705,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
     setMoorwaysClasses(moorways)
     setClassFilter('all')
     setAttendance({})
+    setAttSortSnap({})
     setSelectedStudents([])
 
     query = query.order('id')
@@ -839,6 +843,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
         // silently defaulting to 'attended'
       })
       setAttendance(attMap)
+      setAttSortSnap(attMap)
     } catch(e) { console.error('Attendance sync error:', e) }
 
     // Load points awarded on this specific date, grouped by student
@@ -915,7 +920,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
           aVal = g(a); bVal = g(b); break
         }
         case 'attendance': {
-          const rank = id => { const v = attendance[id]; return v === 'full_kit' ? 2 : v === 'attended' ? 1 : 0 }
+          const rank = id => { const v = attSortSnap[id]; return v === 'full_kit' ? 2 : v === 'attended' ? 1 : 0 }
           aVal = rank(a.id); bVal = rank(b.id); return dir === 'asc' ? aVal - bVal : bVal - aVal
         }
         case 'media_restriction': aVal = a.media_restriction || ''; bVal = b.media_restriction || ''; break
@@ -931,6 +936,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
   }
 
   function toggleSort(key) {
+    if (key === 'attendance') setAttSortSnap(attendance)   // pressing the column re-sorts with the current marks
     if (sortKey === key) { setSortDir(d => d === 'asc' ? 'desc' : 'asc'); return }
     // the previous column becomes the tie-breaker (keeps the last 2), so you can sort by several at once
     setSortThen(prev => [{ key: sortKey, dir: sortDir }, ...prev.filter(r => r.key !== key && r.key !== sortKey)].slice(0, 2))
