@@ -147,7 +147,9 @@ export default function MoneyIn({ adhocKeywords = [] }) {
     <div className="card" style={{ marginTop: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
         <h3 style={{ fontSize: 15, fontWeight: 700, flex: 1, margin: 0 }}>Money in</h3>
-        {[['month', 'Monthly'], ['quarter', 'Quarterly'], ['year', 'Annual']].map(([v, l]) => <button key={v} type="button" style={pill(view === v)} onClick={() => setView(v)}>{l}</button>)}
+        {/* one pill: press to step Monthly → Quarterly → Annual */}
+        {(() => { const V = [['month', 'Monthly'], ['quarter', 'Quarterly'], ['year', 'Annual']], i = Math.max(0, V.findIndex(x => x[0] === view))
+          return <button type="button" style={pill(true)} title="Press for the next view" onClick={() => setView(V[(i + 1) % V.length][0])}>{V[i][1]} ↻</button> })()}
         <select value={venue} onChange={e => setVenue(e.target.value)} aria-label="Venue" style={{ fontSize: 13 }}>
           <option value="all">All money</option><option value="kr-centre">KR Centre statements</option><option value="derby-moore">Derby Moore statements</option><option value="moorways">Moorways statements</option>
         </select>
