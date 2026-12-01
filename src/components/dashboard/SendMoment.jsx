@@ -26,6 +26,7 @@ function shrink(file) {
 }
 
 export default function SendMoment() {
+  const [, setHideTick] = useState(0)   // re-render after ✕
   const { session, profile, isAdmin, isCoach, isHeadCoach, isLeader } = useAuth()
   const [open, setOpen] = useState(false)
   const [students, setStudents] = useState(null)
@@ -78,8 +79,14 @@ export default function SendMoment() {
     setBusy(false)
   }
 
+  // ✕ hides the card; it comes back 2 days later
+  const HIDE_KEY = 'kc_send_moment_hidden_at'
+  const hiddenAt = (() => { try { return Number(localStorage.getItem(HIDE_KEY)) || 0 } catch { return 0 } })()
+  if (!open && hiddenAt && Date.now() - hiddenAt < 2 * 864e5) return null
   if (!open) return (
-    <div className="card" style={{ padding: 14, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
+    <div className="card" style={{ padding: 14, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 10, position: 'relative' }}>
+      <button type="button" aria-label="Hide for 2 days" title="Hide for 2 days" onClick={() => { try { localStorage.setItem(HIDE_KEY, String(Date.now())) } catch { /* */ } setHideTick(t => t + 1) }}
+        style={{ position: 'absolute', top: 6, right: 8, width: 26, height: 26, borderRadius: 13, border: '1px solid var(--border-strong)', background: 'transparent', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 12, lineHeight: 1 }}>✕</button>
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 16, fontWeight: 700 }}>📸 Send a moment</div>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>A great photo from a session? Send it for the club's social media.</div>

@@ -61,7 +61,7 @@ export default function MyGradingStudents() {
       const since = new Date(); since.setMonth(since.getMonth() - 3)
       const { data } = await supabase.from('grading_expressions')
         .select('*, students(*, members(first_name, last_name, date_of_birth))').in('student_id', ids).not('sent_to_coach_at', 'is', null)
-        .gte('created_at', since.toISOString()).order('created_at', { ascending: false })
+        .gte('created_at', since.toISOString()).is('completed_at', null).order('created_at', { ascending: false })   // results recorded = done
       if (cancelled) return
       // sessions done in the last 3 months (normal classes -- not the PT / Leader registers)
       const sids = [...new Set((data || []).map(r => r.student_id))]
@@ -118,7 +118,8 @@ export default function MyGradingStudents() {
   )
   if (!rows) return null
   if (!rows.length) {
-    if (!isAdmin) return null
+    // nothing waiting (e.g. the grading's done): hide the card -- it only stays to set up 'My classes' the first time
+    if (!isAdmin || mineSaved?.length) return null
     return (
       <div className="card" style={{ marginBottom: 16, border: '1px dashed #8B5CF666' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
