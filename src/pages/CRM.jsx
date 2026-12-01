@@ -396,6 +396,7 @@ export default function CRM() {
     setTab(t)
     if (t === 'trackers') { loadEnquiries(); loadLeadSources(); loadJoinsVsStops(); loadTrainedPerDay() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [msgList, setMsgList] = useSyncedPreference('crm_messages_list', 'all')   // Messages tab: 'all' | 'birthdays'
   const [soPillOpen, setSoPillOpen] = useState(null)   // standing orders: 'venue' | 'group' pill open
   const [pastListsOpen, setPastListsOpen] = useState(false)
   const [showAdhocHelp, setShowAdhocHelp] = useState(false)   // ad-hoc keywords: explanation behind the ?
@@ -3730,7 +3731,7 @@ export default function CRM() {
         return (
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(tiles.length, 4)}, minmax(0, 1fr))`, gap: 8, marginBottom: 20 }}>
             {tiles.map(t => (
-              <button key={t.k} type="button" title={t.title} onClick={() => setTab(t.tab)}
+              <button key={t.k} type="button" title={t.title} onClick={() => { if (t.tab === 'birthdays') { setMsgList('birthdays'); setTab('messages'); if (!birthdaysLoaded) loadBirthdays() } else setTab(t.tab) }}
                 onContextMenu={t.hold ? e => { e.preventDefault(); if (confirm('Mark the standing order check done for this month?')) t.hold() } : undefined}
                 style={{ background: t.colour + '18', border: `1px solid ${t.colour}55`, borderRadius: 12, padding: '10px 6px', cursor: 'pointer', fontFamily: 'var(--font-sans)', color: 'var(--text)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minWidth: 0 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name={t.icon} size={22} color={t.colour} /><b style={{ fontSize: 22, color: t.colour, lineHeight: 1 }}>{t.n}</b></span>
@@ -3760,7 +3761,7 @@ export default function CRM() {
           birthdays:        { label: `Birthdays${birthdays.length > 0 ? ` (${birthdays.length})` : ''}`, colour: '#EC4899', onSelect: () => { setTab('birthdays'); if (!birthdaysLoaded) loadBirthdays() } },
           enquiries:        { label: 'Enquiries', colour: '#1D9E75', onSelect: () => { setTab('enquiries'); if (!enquiriesLoaded) loadEnquiries() } },
           trackers:         { label: '📊 Reports', colour: '#06B6D4', onSelect: () => { setTab('trackers'); if (!enquiriesLoaded) loadEnquiries(); if (!leadSourcesLoaded) loadLeadSources(); if (!joinsStopsLoaded) loadJoinsVsStops(); if (!trainedPerDayLoaded) loadTrainedPerDay() } },
-          messages:         { label: 'Messages', colour: '#6366F1', onSelect: () => setTab('messages') },
+          messages:         { label: `Messages${birthdays.length > 0 ? ` · ${birthdays.length} birthdays` : ''}`, colour: '#6366F1', onSelect: () => { setTab('messages'); if (!birthdaysLoaded) loadBirthdays() } },
           email:            { label: 'Email', colour: '#14B8A6', onSelect: () => { setTab('email'); if (!inboxLoaded) loadInbox() } },
           courses:          { label: `Notices${courses.length > 0 ? ` (${courses.length})` : ''}`, colour: '#64748B', onSelect: () => { setTab('courses'); if (!coursesLoaded) loadCourses() } },
         }
@@ -3804,6 +3805,7 @@ export default function CRM() {
               if (!def) return null
               if (isHeadCoach && !HEAD_COACH_TABS.includes(key)) return null
               if (key === 'mreport') return null   // now the top of 📊 Reports
+              if (key === 'birthdays') return null   // now a list inside Messages
               if (key === 'stopped_training' && isAdmin) return null   // admins: it's Win back → Stopped now (coaches without Win back keep it)
               if ((key === 'marketing' || key === 'posts' || key === 'winback') && !isAdmin) return null   // campaigns and spend: admin only
               const active = tab === key
@@ -3836,6 +3838,16 @@ export default function CRM() {
       {tab === 'winback' && isAdmin && <WinBackPanel sendRealEmail={sendRealEmail} />}
       {tab === 'mreport' && (() => { setTimeout(() => setTab('trackers'), 0); return null })()}
       {tab === 'stopped_training' && isAdmin && (() => { setTimeout(() => setTab('winback'), 0); return null })()}
+      {tab === 'birthdays' && (() => { setTimeout(() => { setMsgList('birthdays'); setTab('messages'); if (!birthdaysLoaded) loadBirthdays() }, 0); return null })()}
+      {/* 💬 Messages: one tab, two lists -- press the pill to switch (All students / Birthdays) */}
+      {tab === 'messages' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <button type="button" className="btn btn-sm btn-primary" title="Press for the next list" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36 }}
+            onClick={() => { const next = msgList === 'birthdays' ? 'all' : 'birthdays'; setMsgList(next); if (next === 'birthdays' && !birthdaysLoaded) loadBirthdays() }}>
+            {msgList === 'birthdays' ? <><KcIcon name="cake" size={15} /> Birthdays (next 4 weeks){birthdays.length ? ` · ${birthdays.length}` : ''}</> : <><KcIcon name="users" size={15} /> All students</>} ↻
+          </button>
+        </div>
+      )}
       {tab === 'sell' && <StockPanel key="sell" section="sell" />}
       {tab === 'sales' && <StockPanel key="sales" section="sales" />}
       {tab === 'stock' && <StockPanel key="stock" section="stock" />}
@@ -6036,7 +6048,7 @@ export default function CRM() {
         </div>
       )}
 
-      {tab === 'birthdays' && (
+      {tab === 'messages' && msgList === 'birthdays' && (
         <div>
           <div className="card" style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: showBirthdaysHelp ? 6 : 10 }}>
@@ -6242,7 +6254,7 @@ export default function CRM() {
         </div>
       )}
 
-      {tab === 'messages' && (
+      {tab === 'messages' && msgList !== 'birthdays' && (
         <div>
           <div className="card" style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: showMessagesHelp ? 6 : 10 }}>
