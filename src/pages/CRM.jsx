@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment, useRef } from 'react'
+import GradingResults from '../components/crm/GradingResults.jsx'
 import { printCertificates, loadCertLayout, DEFAULT_CERT_LAYOUT } from '../lib/printCertificates.js'
 import MoneyIn from '../components/crm/MoneyIn.jsx'
 import KcIcon from '../components/shared/KcIcon.jsx'
@@ -956,12 +957,13 @@ export default function CRM() {
     && (gradingOkF === 'all' || (gradingOkF === 'ok' ? !!r.coach_ok : !r.coach_ok))
     && (gradingApprF === 'all' || (gradingApprF === 'approved' ? !!r.coach_approved : !r.coach_approved))
     && (gradingPaidF === 'all' || (gradingPaidF === 'paid' ? !!(r.fee && r.fee.paid + 0.001 >= r.fee.price && r.fee.price > 0) : !(r.fee && r.fee.paid + 0.001 >= r.fee.price && r.fee.price > 0)))
+  const [resultsFor, setResultsFor] = useState(null)   // ✓ Grading done: the grading being recorded
   const [openGradingGroups, setOpenGradingGroups] = useState({})   // requests grouped by grading date, closed until pressed
   function gradingDateGroups() {
     const fmt = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB')
     const groups = {}
     // named lists (🥋 Black belt grading) first, then by date
-    gradingRequests.filter(gradingPass).forEach(r => { const k = r.grading_list ? `list:${r.grading_list}` : (r.grading_date || 'none'); (groups[k] ||= []).push(r) })
+    gradingRequests.filter(gradingPass).filter(r => !r.completed_at).forEach(r => { const k = r.grading_list ? `list:${r.grading_list}` : (r.grading_date || 'none'); (groups[k] ||= []).push(r) })
     return Object.entries(groups).sort(([a], [b]) => a.startsWith('list:') ? -1 : b.startsWith('list:') ? 1 : a === 'none' ? 1 : b === 'none' ? -1 : b.localeCompare(a))
       .map(([k, rows]) => {
         const listName = k.startsWith('list:') ? k.slice(5) : null, d = listName ? rows.find(r => r.grading_date)?.grading_date : null
@@ -5507,6 +5509,27 @@ export default function CRM() {
                 name={gradingSheet.students?.members ? `${gradingSheet.students.members.first_name} ${gradingSheet.students.members.last_name}` : (gradingTypedName(gradingSheet) || 'Student')}
                 byName={[profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || 'Admin'}
                 onClose={() => setGradingSheet(null)} onSaved={u => setGradingRequests(prev => prev.map(x => x.id === u.id ? { ...x, ...u } : x))} />}
+              {resultsFor && <GradingResults group={{ ...resultsFor, rows: computeGradingRows().filter(r => resultsFor.rows.some(x => x.id === r.id)).map(r => ({ ...gradingRequests.find(x => x.id === r.id), ...r })) }}
+                nextDate={nextGradingDate} byName={[profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || 'Admin'}
+                onClose={() => setResultsFor(null)} onDone={() => { setResultsFor(null); loadGradingRequests?.() }} />}
+              {/* ✓ completed gradings (results recorded) -- folded */}
+              {(() => {
+                const done = gradingRequests.filter(r => r.completed_at)
+                if (!done.length) return null
+                const byDate = {}
+                done.forEach(r => { const k = r.grading_date || 'none'; (byDate[k] ||= []).push(r) })
+                return (
+                  <details className="card" style={{ padding: '10px 14px', order: 99 }}>
+                    <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 14 }}>✓ Completed gradings ({Object.keys(byDate).length})</summary>
+                    {Object.entries(byDate).sort(([a], [b]) => b.localeCompare(a)).map(([d, rows]) => (
+                      <details key={d} style={{ borderTop: '1px solid var(--border)', padding: '8px 0' }}>
+                        <summary style={{ cursor: 'pointer', fontSize: 13 }}>{d === 'none' ? 'No date' : new Date(d + 'T12:00:00').toLocaleDateString('en-GB')} · {rows.length} passed</summary>
+                        {rows.map(r => <div key={r.id} style={{ fontSize: 12, color: 'var(--text-secondary)', padding: '2px 0 2px 12px' }}>✓ {r.students?.members ? `${r.students.members.first_name} ${r.students.members.last_name}` : (r.student_name || r.name)} → {r.grading_for}</div>)}
+                      </details>
+                    ))}
+                  </details>
+                )
+              })()}
               {gradingDateGroups().map(g => (
                 <div key={g.key} className="card" style={{ padding: 0, overflow: 'hidden' }}>
                   <button type="button" onClick={() => setOpenGradingGroups(o => ({ ...o, [g.key]: !o[g.key] }))}
@@ -5515,7 +5538,10 @@ export default function CRM() {
                     <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{g.rows.length} request{g.rows.length === 1 ? '' : 's'}{g.waiting ? ` · ${g.waiting} waiting` : ''}</span>
                     <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{openGradingGroups[g.key] ? '▲' : '▼'}</span>
                   </button>
-                  {g.listName && <div style={{ padding: '0 14px 10px' }}><button type="button" className="btn btn-sm" onClick={() => setListDate(g.listName)}>📅 Set date</button></div>}
+                  {(g.listName || (isAdmin && g.key !== 'none')) && <div style={{ padding: '0 14px 10px', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {g.listName && <button type="button" className="btn btn-sm" onClick={() => setListDate(g.listName)}>📅 Set date</button>}
+                    {isAdmin && g.key !== 'none' && <button type="button" className="btn btn-sm" style={{ color: '#1D9E75', borderColor: '#1D9E7588' }} onClick={() => setResultsFor(g)}>✓ Grading done -- record results</button>}
+                  </div>}
                   <div className={`kc-slide${openGradingGroups[g.key] ? ' open' : ''}`}><div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: openGradingGroups[g.key] ? '0 10px 10px' : 0 }}>
               {g.rows.map(r => {
                 const m = r.students?.members
