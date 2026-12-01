@@ -5509,7 +5509,7 @@ export default function CRM() {
                 name={gradingSheet.students?.members ? `${gradingSheet.students.members.first_name} ${gradingSheet.students.members.last_name}` : (gradingTypedName(gradingSheet) || 'Student')}
                 byName={[profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || 'Admin'}
                 onClose={() => setGradingSheet(null)} onSaved={u => setGradingRequests(prev => prev.map(x => x.id === u.id ? { ...x, ...u } : x))} />}
-              {resultsFor && <GradingResults group={{ ...resultsFor, rows: computeGradingRows().filter(r => resultsFor.rows.some(x => x.id === r.id)).map(r => ({ ...gradingRequests.find(x => x.id === r.id), ...r })) }}
+              {resultsFor && <GradingResults group={{ ...resultsFor, rows: (() => { const comp = computeGradingRows(); return resultsFor.rows.map(x => ({ ...x, ...(comp.find(r => r.id === x.id) || {}) })) })() }}
                 nextDate={nextGradingDate} byName={[profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || 'Admin'}
                 onClose={() => setResultsFor(null)} onDone={() => { setResultsFor(null); loadGradingRequests?.() }} />}
               {/* ✓ completed gradings (results recorded) -- folded */}
