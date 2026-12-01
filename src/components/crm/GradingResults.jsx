@@ -8,7 +8,8 @@ import { supabase } from '../../lib/supabase.js'
 const RES = [['pass', '✓ Pass', '#1D9E75'], ['refer', 'Refer', '#EF9F27'], ['fail', 'Fail', '#E24B4A']]
 export default function GradingResults({ group, nextDate, byName, onClose, onDone }) {
   const rows = group.rows.filter(r => !r.completed_at)
-  const [res, setRes] = useState(() => Object.fromEntries(rows.map(r => [r.id, 'pass'])))
+  // approved requests start on Pass; ones never approved (didn't grade) start on Refer -> next grading
+  const [res, setRes] = useState(() => Object.fromEntries(rows.map(r => [r.id, r.coach_approved ? 'pass' : 'refer'])))
   const [notes, setNotes] = useState({})
   const [busy, setBusy] = useState(false)
   const nameOf = r => r.students?.members ? `${r.students.members.first_name} ${r.students.members.last_name}` : (r.student_name || r.name || 'Student')
@@ -51,7 +52,7 @@ export default function GradingResults({ group, nextDate, byName, onClose, onDon
           <button className="btn btn-sm" onClick={onClose}>✕</button>
         </div>
         <div style={{ padding: '8px 16px', fontSize: 12, color: 'var(--text-secondary)' }}>
-          Everyone starts on <b>Pass</b> -- change anyone who didn't. <b>{n('pass')}</b> pass · <b>{n('refer')}</b> refer · <b>{n('fail')}</b> fail
+          Approved students start on <b>Pass</b>, anyone not approved on <b>Refer</b> (moves to the next grading) -- change any that are wrong. <b>{n('pass')}</b> pass · <b>{n('refer')}</b> refer · <b>{n('fail')}</b> fail
         </div>
         <div style={{ overflowY: 'auto', padding: '0 16px', flex: 1 }}>
           {rows.map(r => (
