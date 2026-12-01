@@ -72,7 +72,7 @@ export default function SituationCards({ canEdit }) {
   return (
     <div className="card sc-wrap">
       <div className="sc-head">
-        <div><b>🃏 Situation cards</b><div className="sc-sub">Scenarios to set during sparring — {deck.length} cards</div></div>
+        <div><b>🃏 Situation cards</b></div>
         <span className="sc-actions">
           <button className="btn btn-primary" onClick={() => drawCards('one')}>🎲 Random card</button>
           <button className="btn" onClick={() => drawCards('pair')} title="A different secret card for each fighter">🔴🔵 Red / Blue</button>
