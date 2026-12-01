@@ -2992,6 +2992,7 @@ export default function CRM() {
   const venueFilteredStudents = students.filter(s => {
     if (venueFilter === 'all') return true
     if (venueFilter === 'krcentre_pka') return s.discipline === 'PKA' && s.class_schedule !== 'Moorways' && s.class_schedule !== 'Derby Moore'
+    if (venueFilter === 'krcentre') return s.class_schedule !== 'Moorways' && s.class_schedule !== 'Derby Moore'   // KR Centre: PKA + KRBA
     if (venueFilter === 'derbymoore') return s.class_schedule === 'Derby Moore'
     if (venueFilter === 'moorways') return s.class_schedule === 'Moorways'
     if (venueFilter === 'krba') return s.discipline === 'KRBA'
@@ -3526,10 +3527,31 @@ export default function CRM() {
         const curKey = tab === 'messages' ? `messages:${msgList === 'birthdays' ? 'birthdays' : 'all'}` : tab
         const i = Math.max(0, V.findIndex(v => v[0] === curKey)), [, l, ic, c] = V[i]
         return (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
             <button type="button" ref={viewPillRef} title="Press for the next view" onClick={() => { keepPillInPlace(); goView(V[(i + 1) % V.length][0]) }}
               style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 42, width: 280, maxWidth: '100%', padding: '0 16px', borderRadius: 21, border: `1px solid ${c}`, background: c + '22', color: c, fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               <KcIcon name={ic} size={16} color={c} /> {l} ↻</button>
+            {/* Missed training's own filters sit up here too */}
+            {tab === 'missed_training' && (<>
+              {/* two pills -- press to step to the next group / class (remembered) */}
+              {(() => {
+                const groups = MT_GROUPS.filter(([k]) => k === 'all' || missedTraining.some(r => mtInGroup(r.student, k) && !r.onHoliday))
+                const gi = Math.max(0, groups.findIndex(g => g[0] === mtGroup)), [gk, gl] = groups[gi] || MT_GROUPS[0]
+                const gn = missedTraining.filter(r => mtInGroup(r.student, gk) && !r.onHoliday).length
+                const classes = [{ id: 'all', label: 'All classes', n: missedInGroup.filter(r => !r.onHoliday).length }, ...mtClassList.map(({ c, n }) => ({ id: c.id, label: `${c.day_of_week?.slice(0, 3)} ${c.start_time?.slice(0, 5)} ${c.name}`, n }))]
+                const ci = Math.max(0, classes.findIndex(c => c.id === mtClass)), cur = classes[ci]
+                const pill = (on, colour) => ({ padding: '6px 14px', borderRadius: 18, fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-sans)', minHeight: 36, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%',
+                  border: `1px solid ${on ? colour : 'var(--border-strong)'}`, background: on ? colour + '22' : 'transparent', color: 'var(--text)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 })
+                return (
+                  <div style={{ display: 'contents' }}>
+                    <button type="button" title="Press for the next group" style={pill(gk !== 'all', '#EF9F27')} onClick={() => { setMtGroup(groups[(gi + 1) % groups.length][0]); setMtClass('all') }}>
+                      <KcIcon name="users" size={15} /> {gl} <b>{gn}</b> ↻</button>
+                    {classes.length > 1 && <button type="button" title="Press for the next class" style={pill(cur.id !== 'all', '#378ADD')} onClick={() => setMtClass(classes[(ci + 1) % classes.length].id)}>
+                      <KcIcon name="calendar" size={15} /> {cur.label} <b>{cur.n}</b> ↻</button>}
+                  </div>
+                )
+              })()}
+            </>)}
           </div>
         )
       })()}
@@ -4216,33 +4238,20 @@ export default function CRM() {
 
       {tab === 'standing_orders' && (
         <div>
-          {/* two pills: which venue's statements, and which students -- press one to open its choices, pick one and it closes */}
+          {/* one pill: the venue -- its bank statements AND its students (press for the next venue) */}
           {(() => {
-            const VENUES = [['kr-centre', 'KR Centre'], ['derby-moore', 'Derby Moore'], ['moorways', 'Moorways']]
-            const GROUPS = [['all', 'All'], ['krcentre_pka', 'KR Centre'], ['derbymoore', 'Derby Moore'], ['moorways', 'Moorways'], ['krba', 'KRBA']]   // short, so both pills fit on one line
-            const pill = on => ({ padding: '6px 14px', borderRadius: 20, fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-sans)', minHeight: 36,
-              border: `1px solid ${on ? '#378ADD' : 'var(--border)'}`, background: on ? '#378ADD18' : 'transparent', color: on ? '#378ADD' : 'var(--text)', fontWeight: 600 })
+            const VENUES = [['kr-centre', 'KR Centre', 'krcentre'], ['derby-moore', 'Derby Moore', 'derbymoore'], ['moorways', 'Moorways', 'moorways']]
+            const pill = { minHeight: 42, width: 280, maxWidth: '100%', padding: '0 16px', borderRadius: 21, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)', fontWeight: 700,
+              border: '1px solid #378ADD', background: '#378ADD22', color: '#378ADD', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }
+            if (isHeadCoach) return null   // their venue is fixed
+            const i = Math.max(0, VENUES.findIndex(v => v[0] === soVenue))
+            // keep the students in step with the venue (older saved choices too)
+            if (venueFilter !== VENUES[i][2]) setTimeout(() => setVenueFilter(VENUES[i][2]), 0)
             return (
               <div style={{ marginBottom: 14 }}>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'nowrap', alignItems: 'center' }}>
-                  {!isHeadCoach && <button type="button" style={{ ...pill(soPillOpen === 'venue'), whiteSpace: 'nowrap' }} title="Which venue's bank statements" onClick={() => setSoPillOpen(o => o === 'venue' ? null : 'venue')}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="building" size={16} /> {(VENUES.find(v => v[0] === soVenue) || VENUES[0])[1]} {soPillOpen === 'venue' ? '▲' : '▼'}</span></button>}
-                  {/* press to step to the next group: All → KR Centre PKA → Derby Moore → Moorways → KRBA → All */}
-                  <button type="button" style={{ ...pill(venueFilter !== 'all'), whiteSpace: 'nowrap' }} title="Students shown -- press for the next group"
-                    onClick={() => { const i = GROUPS.findIndex(g => g[0] === venueFilter); setVenueFilter(GROUPS[(i + 1) % GROUPS.length][0]); setSoPillOpen(null) }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="users" size={16} /> {(GROUPS.find(g => g[0] === venueFilter) || GROUPS[0])[1]} ↻</span></button>
-                </div>
-                {soPillOpen === 'venue' && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                    {VENUES.map(([k, l]) => <button key={k} type="button" style={pill(soVenue === k)} onClick={() => { setSoVenue(k); setSoPillOpen(null) }}>{l}</button>)}
-                    <span style={{ fontSize: 11, color: 'var(--text-tertiary)', alignSelf: 'center' }}>Each venue has its own separate list.</span>
-                  </div>
-                )}
-                {soPillOpen === 'group' && (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                    {GROUPS.map(([k, l]) => <button key={k} type="button" style={pill(venueFilter === k)} onClick={() => { setVenueFilter(k); setSoPillOpen(null) }}>{l}</button>)}
-                  </div>
-                )}
+                <button type="button" style={pill} title="Venue -- its statements and its students. Press for the next venue"
+                  onClick={() => { const n = VENUES[(i + 1) % VENUES.length]; setSoVenue(n[0]); setVenueFilter(n[2]) }}>
+                  <KcIcon name="building" size={16} /> {VENUES[i][1]} ↻</button>
               </div>
             )
           })()}
@@ -4699,7 +4708,6 @@ export default function CRM() {
           )}
           <div className="card" style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: showMissedTrainingHelp ? 6 : 10 }}>
-              <h2 style={{ fontSize: 15, fontWeight: 600 }}>Missed training</h2>
               <button className="btn btn-sm" title="What does this do?" onClick={() => setShowMissedTrainingHelp(v => !v)}
                 style={{ width: 20, height: 20, padding: 0, borderRadius: '50%', fontSize: 11, lineHeight: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 ?
@@ -4822,24 +4830,6 @@ export default function CRM() {
           {/* Filters: group and individual class, with counts; remembered for next time */}
           {!missedTrainingLoading && missedTraining.length > 0 && (
             <div className="card" style={{ marginBottom: 12, padding: 12 }}>
-              {/* two pills -- press to step to the next group / class (remembered) */}
-              {(() => {
-                const groups = MT_GROUPS.filter(([k]) => k === 'all' || missedTraining.some(r => mtInGroup(r.student, k) && !r.onHoliday))
-                const gi = Math.max(0, groups.findIndex(g => g[0] === mtGroup)), [gk, gl] = groups[gi] || MT_GROUPS[0]
-                const gn = missedTraining.filter(r => mtInGroup(r.student, gk) && !r.onHoliday).length
-                const classes = [{ id: 'all', label: 'All classes', n: missedInGroup.filter(r => !r.onHoliday).length }, ...mtClassList.map(({ c, n }) => ({ id: c.id, label: `${c.day_of_week?.slice(0, 3)} ${c.start_time?.slice(0, 5)} ${c.name}`, n }))]
-                const ci = Math.max(0, classes.findIndex(c => c.id === mtClass)), cur = classes[ci]
-                const pill = (on, colour) => ({ padding: '6px 14px', borderRadius: 18, fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-sans)', minHeight: 36, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%',
-                  border: `1px solid ${on ? colour : 'var(--border-strong)'}`, background: on ? colour + '22' : 'transparent', color: 'var(--text)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 })
-                return (
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <button type="button" title="Press for the next group" style={pill(gk !== 'all', '#EF9F27')} onClick={() => { setMtGroup(groups[(gi + 1) % groups.length][0]); setMtClass('all') }}>
-                      <KcIcon name="users" size={15} /> {gl} <b>{gn}</b> ↻</button>
-                    {classes.length > 1 && <button type="button" title="Press for the next class" style={pill(cur.id !== 'all', '#378ADD')} onClick={() => setMtClass(classes[(ci + 1) % classes.length].id)}>
-                      <KcIcon name="calendar" size={15} /> {cur.label} <b>{cur.n}</b> ↻</button>}
-                  </div>
-                )
-              })()}
               <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8 }}>
                 Showing <b style={{ color: 'var(--text)' }}>{mtActiveRows.length}</b> of {missedActiveCount} missing training{mtHolidayRows.length ? ` · ${mtHolidayRows.length} on holiday` : ''}
               </div>

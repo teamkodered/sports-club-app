@@ -147,7 +147,6 @@ export default function WinBackPanel({ sendRealEmail }) {
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'nowrap', marginBottom: 12 }}>
-        <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 4, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="refresh" size={20} color="#EF9F27" /> Win back</div>
         {(() => {
           const all = [...LISTS.map(l => [l.key, l.label]), ['referrals', `Referrals${refs?.length ? ` (${refs.length})` : ''}`]]
           const i = Math.max(0, all.findIndex(x => x[0] === view))
