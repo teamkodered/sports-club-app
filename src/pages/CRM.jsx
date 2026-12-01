@@ -3368,7 +3368,6 @@ export default function CRM() {
       <div className="page-header" style={{ display: 'flex', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
         <div style={{ flex: 1 }}>
           <h1>CRM</h1>
-          <p>Standing orders, and more to come</p>
         </div>
         <AdminPushToggle />
       </div>
@@ -3404,7 +3403,7 @@ export default function CRM() {
                 onContextMenu={t.hold ? e => { e.preventDefault(); if (confirm('Mark the standing order check done for this month?')) t.hold() } : undefined}
                 style={{ background: t.colour + '18', border: `1px solid ${t.colour}55`, borderRadius: 12, padding: '10px 6px', cursor: 'pointer', fontFamily: 'var(--font-sans)', color: 'var(--text)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minWidth: 0 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name={t.icon} size={22} color={t.colour} /><b style={{ fontSize: 22, color: t.colour, lineHeight: 1 }}>{t.n}</b></span>
-                <span style={{ fontSize: 11, color: 'var(--text-secondary)', textAlign: 'center', lineHeight: 1.2 }}>{t.label}</span>
+                <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.25 }}>{t.label}</span>
               </button>
             ))}
           </div>
@@ -3428,7 +3427,7 @@ export default function CRM() {
           stopped_training: { label: `Stopped training${stoppedStudents.length > 0 ? ` (${stoppedStudents.length})` : ''}`, colour: '#E24B4A', onSelect: () => { setTab('stopped_training'); if (!stoppedLoaded) loadStoppedStudents() } },
           grading_requests: { label: `🥋 Gradings, Awards & Level Up${gradingRequests.filter(r => !r.coach_approved).length > 0 ? ` (${gradingRequests.filter(r => !r.coach_approved).length})` : ''}`, colour: '#8B5CF6', onSelect: () => { goView(groupViews?.grading_requests || 'grading_requests'); loadGradingRequests() } },
           birthdays:        { label: `Birthdays${birthdays.length > 0 ? ` (${birthdays.length})` : ''}`, colour: '#EC4899', onSelect: () => { setTab('birthdays'); if (!birthdaysLoaded) loadBirthdays() } },
-          enquiries:        { label: `📞 Contact${missedActiveCount > 0 ? ` (${missedActiveCount} missed)` : ''}`, colour: '#1D9E75', onSelect: () => goView(groupViews?.enquiries || 'enquiries') },
+          enquiries:        { label: (() => { const n = (mtGroup !== 'all' || mtClass !== 'all') ? mtActiveRows.length : missedActiveCount; return `📞 Contact${n > 0 ? ` (${n} missed)` : ''}` })(), colour: '#1D9E75', onSelect: () => goView(groupViews?.enquiries || 'enquiries') },
           trackers:         { label: '📊 Reports', colour: '#06B6D4', onSelect: () => { setTab('trackers'); if (!enquiriesLoaded) loadEnquiries(); if (!leadSourcesLoaded) loadLeadSources(); if (!joinsStopsLoaded) loadJoinsVsStops(); if (!trainedPerDayLoaded) loadTrainedPerDay() } },
           messages:         { label: `Messages${parentReqCount > 0 ? ` · ${parentReqCount} requests` : ''}${birthdays.length > 0 ? ` · ${birthdays.length} birthdays` : ''}`, colour: '#6366F1', onSelect: () => { goView(groupViews?.messages || 'messages'); if (!birthdaysLoaded) loadBirthdays() } },
           email:            { label: 'Email', colour: '#14B8A6', onSelect: () => { setTab('email'); if (!inboxLoaded) loadInbox() } },
@@ -3487,13 +3486,14 @@ export default function CRM() {
                   onPointerUp={() => handleTabPointerUp(key)}
                   onPointerLeave={() => clearTimeout(tabHoldTimerRef.current)}
                   style={{
-                    padding: '8px 16px', fontSize: 13, cursor: 'pointer', flexShrink: 0,
+                    padding: active ? '10px 18px' : '8px 16px', fontSize: active ? 15 : 13, cursor: 'pointer', flexShrink: 0,
                     borderRadius: 'var(--radius)',
-                    border: `1px solid ${active ? def.colour : 'transparent'}`,
-                    background: draggingTab === key ? 'var(--bg-secondary)' : active ? `${def.colour}18` : 'none',
-                    opacity: draggingTab === key ? 0.6 : 1,
+                    border: `${active ? 2 : 1}px solid ${active ? def.colour : 'transparent'}`,
+                    background: draggingTab === key ? 'var(--bg-secondary)' : active ? `${def.colour}33` : 'none',
+                    boxShadow: active ? `0 0 0 3px ${def.colour}22, 0 2px 10px ${def.colour}44` : 'none',
+                    opacity: draggingTab === key ? 0.6 : active ? 1 : 0.8,
                     color: def.colour,
-                    fontWeight: active ? 600 : 400,
+                    fontWeight: active ? 800 : 500,
                     userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none',
                   }}>{def.label}</button>
               )
@@ -3613,7 +3613,7 @@ export default function CRM() {
             const countOf = val => enquiries.filter(e => (val === 'all' || e.status === val) && (enquiryMethodFilter === 'all' || e.contact_method === enquiryMethodFilter)).length
             const mi = Math.max(0, METHODS.findIndex(m => m[0] === enquiryMethodFilter)), si = Math.max(0, STAGES.findIndex(st => st[0] === enquiryStatusFilter))
             const [sv, sl, sc] = STAGES[si]
-            const pill = (on, colour) => ({ padding: '5px 14px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap',
+            const pill = (on, colour) => ({ minHeight: 38, padding: '0 16px', borderRadius: 20, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6,
               border: `1px solid ${on ? colour : 'var(--border)'}`, background: on ? colour + '18' : 'transparent', color: on ? colour : 'var(--text-secondary)', fontWeight: 600 })
             return (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
@@ -3632,7 +3632,7 @@ export default function CRM() {
               const n = k === 'all' ? enquiries.length : enquiries.filter(e => (e.venue || 'kr-centre') === k).length
               return (
                 <button type="button" title="Press for the next venue" onClick={() => setEnqVenue(V[(i + 1) % V.length][0])}
-                  style={{ padding: '5px 14px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)', fontWeight: 600,
+                  style={{ minHeight: 38, padding: '0 16px', borderRadius: 20, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)', fontWeight: 600,
                     border: `1px solid ${k !== 'all' ? '#378ADD' : 'var(--border)'}`, background: k !== 'all' ? '#378ADD18' : 'transparent', color: k !== 'all' ? '#378ADD' : 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <KcIcon name="building" size={14} /> {l} {n} ↻
                 </button>
