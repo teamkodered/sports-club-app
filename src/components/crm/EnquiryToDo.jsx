@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { personaliseEnquiry, whatsappHref } from './EnquiryTemplates.jsx'
 import WaIcon from '../shared/WaIcon.jsx'
 
@@ -29,7 +29,9 @@ const ord = n => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 's
 const stepOf = (why, e) => ({ new: '1st contact', follow: `${ord((e.contact_count || 0) + 1)} contact · follow-up`, trial: 'Trial reminder', noshow: 'Rebook the trial',
   join: 'Ready to join?', cold: `${ord((e.contact_count || 0) + 1)} contact · last try`, welcome: 'Welcome message (joined)' })[why]
 
-export default function EnquiryToDo({ enquiries, templates = [], classes = [], onContact, onPatch, onNotInterested, onOpen }) {
+export default function EnquiryToDo({ enquiries, templates = [], classes = [], onContact, onPatch, onNotInterested, onWaitingList, onOpen }) {
+  const [menuFor, setMenuFor] = useState(null)   // 💤 held: the small menu for this enquiry
+  const holdRef = useRef(null)
   const [open, setOpen] = useState(false)   // starts folded -- the count shows on the bar
   const groups = useMemo(() => {
     const t = today(), tm = addDays(1)
@@ -95,8 +97,25 @@ export default function EnquiryToDo({ enquiries, templates = [], classes = [], o
                   {why === 'cold'
                     ? <button type="button" className="btn btn-sm" style={{ ...btn, color: '#E24B4A', borderColor: '#E24B4A88' }} aria-label="Not interested" title="Not interested" onClick={() => onNotInterested(e)}>🚫</button>
                     : why === 'welcome' ? <button type="button" className="btn btn-sm" style={btn} aria-label="Skip" title="No welcome needed" onClick={() => onPatch(e, { welcome_sent_at: new Date().toISOString() }, 'note', 'Welcome not needed')}>⏭️</button>
-                    : <button type="button" className="btn btn-sm" style={btn} aria-label="Snooze 2 days" title="Hide it for 2 days" onClick={() => onPatch(e, { next_follow_up: addDays(2) }, 'snooze', 'Snoozed 2 days')}>💤</button>}
+                    : <button type="button" className="btn btn-sm" style={btn} aria-label="Snooze 2 days (hold for more)" title="Tap: hide it for 2 days · Hold: more options"
+                        onClick={() => { if (holdRef.current === 'held') { holdRef.current = null; return } onPatch(e, { next_follow_up: addDays(2) }, 'snooze', 'Snoozed 2 days') }}
+                        onPointerDown={() => { holdRef.current = setTimeout(() => { holdRef.current = 'held'; setMenuFor(m => m === e.id ? null : e.id) }, 450) }}
+                        onPointerUp={() => { if (holdRef.current && holdRef.current !== 'held') { clearTimeout(holdRef.current); holdRef.current = null } }}
+                        onPointerLeave={() => { if (holdRef.current && holdRef.current !== 'held') { clearTimeout(holdRef.current); holdRef.current = null } }}
+                        onContextMenu={ev => ev.preventDefault()}>💤</button>}
                 </div>
+                {/* 💤 held: a small menu */}
+                {menuFor === e.id && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6, marginTop: 6, padding: 8, borderRadius: 10, border: '1px solid var(--border-strong)', background: 'var(--bg-secondary)' }}>
+                    {[['💤 Snooze 2 days', () => onPatch(e, { next_follow_up: addDays(2) }, 'snooze', 'Snoozed 2 days')],
+                      ['💤 Snooze 1 week', () => onPatch(e, { next_follow_up: addDays(7) }, 'snooze', 'Snoozed 1 week')],
+                      ['⏳ Waiting list', () => onWaitingList?.(e)],
+                      ['🚫 Not interested', () => onNotInterested(e)]].map(([l, fn]) => (
+                      <button key={l} type="button" className="btn btn-sm" style={{ minHeight: 40, justifyContent: 'center', fontSize: 13 }} onClick={() => { setMenuFor(null); fn() }}>{l}</button>
+                    ))}
+                    <button type="button" className="btn btn-sm" style={{ gridColumn: '1 / -1', minHeight: 32, justifyContent: 'center', fontSize: 12 }} onClick={() => setMenuFor(null)}>Close</button>
+                  </div>
+                )}
               </div>
             )
           })}

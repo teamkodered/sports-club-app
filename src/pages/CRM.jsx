@@ -3601,7 +3601,7 @@ export default function CRM() {
         <div>
           {/* 📋 who to chase today + 📊 how enquiries are turning out */}
           <EnquiryToDo enquiries={isHeadCoach ? enquiries.filter(e => !e.venue || e.venue !== 'kr-centre') : enquiries} templates={enquiryTemplates} classes={enqClasses}
-            onContact={contactEnquiry} onPatch={patchEnquiry} onNotInterested={e => updateEnquiryStatus(e.id, 'not_interested')}
+            onContact={contactEnquiry} onPatch={patchEnquiry} onNotInterested={e => updateEnquiryStatus(e.id, 'not_interested')} onWaitingList={e => updateEnquiryStatus(e.id, 'waiting_list')}
             onOpen={e => { setEnquiryStatusFilter('all'); setEnqSearch(e.name) }} />
           {/* filters on the left (one column), + Log new enquiry and Templates on the right (one above the other) */}
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 10, alignItems: 'start', marginBottom: 12 }}>
