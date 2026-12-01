@@ -270,7 +270,8 @@ export default function CRM() {
     setTab(t)
     if (t === 'trackers') { loadEnquiries(); loadLeadSources(); loadJoinsVsStops(); loadTrainedPerDay() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const [msgList, setMsgList] = useSyncedPreference('crm_messages_list', 'all')   // Messages tab: 'all' | 'birthdays'
+  const [msgList, setMsgList] = useSyncedPreference('crm_messages_list', 'all')
+  const [shopView, setShopView] = useSyncedPreference('crm_shop_view', 'sell')   // Shop tab: 'sell' | 'sales' | 'stock'   // Messages tab: 'all' | 'birthdays'
   const [soPillOpen, setSoPillOpen] = useState(null)   // standing orders: 'venue' | 'group' pill open
   const [pastListsOpen, setPastListsOpen] = useState(false)
   const [showAdhocHelp, setShowAdhocHelp] = useState(false)   // ad-hoc keywords: explanation behind the ?
@@ -3405,7 +3406,7 @@ export default function CRM() {
           posts: { label: '📸 Posts', colour: '#A855F7', onSelect: () => setTab('posts') },
           winback: { label: '🔁 Win back', colour: '#F97316', onSelect: () => setTab('winback') },
           mreport: { label: '📊 Marketing report', colour: '#06B6D4', onSelect: () => setTab('mreport') },
-          sell: { label: 'Sell', colour: '#1D9E75', onSelect: () => setTab('sell') },
+          sell: { label: 'Shop', colour: '#1D9E75', onSelect: () => setTab('sell') },
           sales: { label: 'Sales', colour: '#8B5CF6', onSelect: () => setTab('sales') },
           stock: { label: 'Stock', colour: '#06B6D4', onSelect: () => setTab('stock') },
           parent_requests: { label: `Parent requests${parentReqCount > 0 ? ` (${parentReqCount})` : ''}`, colour: '#E24B4A', onSelect: () => setTab('parent_requests') },
@@ -3462,6 +3463,7 @@ export default function CRM() {
               if (key === 'mreport') return null   // now the top of 📊 Reports
               if (key === 'birthdays') return null   // now a list inside Messages
               if (key === 'courses') return null   // Notices moved to the Calendar page
+              if (key === 'sales' || key === 'stock') return null   // inside Shop now
               if (key === 'stopped_training' && isAdmin) return null   // admins: it's Win back → Stopped now (coaches without Win back keep it)
               if ((key === 'marketing' || key === 'posts' || key === 'winback') && !isAdmin) return null   // campaigns and spend: admin only
               const active = tab === key
@@ -3504,9 +3506,21 @@ export default function CRM() {
           </button>
         </div>
       )}
-      {tab === 'sell' && <StockPanel key="sell" section="sell" />}
-      {tab === 'sales' && <StockPanel key="sales" section="sales" />}
-      {tab === 'stock' && <StockPanel key="stock" section="stock" />}
+      {/* 🛒 Shop: Sell / Sales / Stock under one tab -- one pill steps through (remembered) */}
+      {(tab === 'sell' || tab === 'sales' || tab === 'stock') && (() => {
+        const V = [['sell', 'Sell', 'cash', '#1D9E75'], ['sales', 'Sales', 'card', '#8B5CF6'], ['stock', 'Stock', 'folder', '#06B6D4']]
+        if (tab !== 'sell') setTimeout(() => { setShopView(tab); setTab('sell') }, 0)   // old Sales / Stock links: Shop on that view
+        const cur = tab !== 'sell' ? tab : shopView
+        const i = Math.max(0, V.findIndex(v => v[0] === cur)), [k, l, ic, c] = V[i]
+        return <>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <button type="button" title="Press for the next: Sell, Sales, Stock" onClick={() => { const n = V[(i + 1) % V.length][0]; setShopView(n); if (tab !== 'sell') setTab('sell') }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 38, padding: '0 16px', borderRadius: 20, border: `1px solid ${c}`, background: c + '22', color: c, fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>
+              <KcIcon name={ic} size={16} color={c} /> {l} ↻</button>
+          </div>
+          <StockPanel key={k} section={k} />
+        </>
+      })()}
       {msgPrompt && <MessagePrompt kind={msgPrompt.kind} recipients={msgPrompt.recipients} onClose={() => setMsgPrompt(null)}
         onSent={msgPrompt.kind === 'starter' ? async r => { await supabase.from('enquiries').update({ contact_count: (r.contact_count || 0) + 1, last_contacted_at: new Date().toISOString() }).eq('id', r.id) } : undefined} />}
       {introPick && (() => {
