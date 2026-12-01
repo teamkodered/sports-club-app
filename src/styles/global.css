@@ -2357,3 +2357,5 @@ body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
   .kc-dash-league h2 { font-size: 13px !important; }
   .kc-dash-league td, .kc-dash-league a, .kc-dash-league span { font-size: 12px; }
 }
+/* student record header: invite / login buttons fill their grid cell */
+.kc-sp-actions > * , .kc-sp-actions > * > .btn { width: 100%; justify-content: center; min-height: 40px; box-sizing: border-box; }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useBackableTab } from '../../hooks/useBackableTab.js'
 import { uploadMemberDoc, openMemberDoc } from '../../lib/memberDocs.js'
 import AppInviteButton from '../parent/AppInviteButton.jsx'
@@ -19,6 +19,7 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
   const { isStaff: kcStaff, isAdmin: kcAdmin } = useAuth()
   // Does this person already have a login? (decides "Create login" vs "Reset password")
   const [hasLogin, setHasLogin] = useState(null)
+  const location = useLocation()
   const navigate = useNavigate()
   const [tab, setTab] = useBackableTab('profile')
   const visibleTabs = ['profile', 'contact', 'points', 'grading'].filter(t => !omitTabs.includes(t))
@@ -357,15 +358,11 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
         onClick={embedded ? undefined : e => e.stopPropagation()}>
 
         {/* Header */}
-        <div style={{ padding: embedded ? '14px 12px' : '16px 20px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', minWidth: 0 }}>
-          {kcStaff && <div style={{ order: 99, marginLeft: 'auto', display: 'flex', gap: 6 }}>
-            <AppInviteButton student={localStudent} />
-            {kcAdmin && localStudent?.member_id && (
-              <CreateLogin memberId={localStudent.member_id} hasLogin={!!hasLogin} onDone={() => setHasLogin(true)}
-                label={hasLogin ? '🔑 Reset password' : '🔑 Create login'}
-                defaults={{ email: localStudent.members?.email, phone: localStudent.guardian_phone || localStudent.members?.phone }} />
-            )}
-          </div>}
+        <div style={{ padding: embedded ? '14px 12px' : '16px 20px', paddingRight: embedded ? 12 : 48, borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', minWidth: 0, position: 'relative' }}>
+          {/* ✕ top-right corner */}
+          {!embedded && (
+            <button onClick={onClose} aria-label="Close" style={{ position: 'absolute', top: 10, right: 10, width: 34, height: 34, borderRadius: 17, border: '1px solid var(--border-strong)', background: 'var(--bg-secondary)', fontSize: 15, cursor: 'pointer', color: 'var(--text-secondary)', lineHeight: 1, zIndex: 2 }}>✕</button>
+          )}
           {/* hideIdentity: shown inside a register card that already has the photo and name */}
           {hideIdentity ? null : localStudent.photo_url ? (
             <div style={{ position: 'relative', width: 44, height: 44, flexShrink: 0 }}>
@@ -409,7 +406,7 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
               {localStudent.media_restriction === 'No' && <span style={{ marginLeft: 6, color: '#a32d2d', fontWeight: 600 }}>⚠ No media</span>}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <div style={{ flexBasis: '100%', display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, alignItems: 'center' }}>
             {classPoints ? (
               <button type="button" onClick={() => setShowClassPts(v => !v)} title="What was awarded in this class"
                 style={{ textAlign: 'center', background: 'none', border: 'none', padding: 0, color: 'inherit', cursor: 'pointer' }}>
@@ -446,25 +443,29 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
                 ))}
             </div>
           )}
-          {!embedded && (
-            <button className="btn btn-sm" onClick={() => {
-              const params = new URLSearchParams({ student_id: localStudent.id })
-              if (assignedClasses[0]?.class_id) params.set('class_id', assignedClasses[0].class_id)
-              navigate(`/registers?${params.toString()}`)
-            }} style={{ marginLeft: 8, flexShrink: 0 }}>
-              📋 Register
-            </button>
-          )}
-          <button className="btn btn-sm" onClick={openMembershipForm} style={embedded ? { flexBasis: '100%', justifyContent: 'center' } : { marginLeft: 8, flexShrink: 0 }}>
-            📄 View Membership
-          </button>
-          {/* to them in the Students list (flashes their row), with a way back */}
-          <button className="btn btn-sm" onClick={() => navigate(`/students?flash=${localStudent.id}&back=register`)} style={embedded ? { flexBasis: '100%', justifyContent: 'center' } : { marginLeft: 8, flexShrink: 0 }}>
-            🎽 Students list
-          </button>
-          {!embedded && (
-            <button onClick={onClose} style={{ background: 'none', border: 'none', fontSize: 20, cursor: 'pointer', color: 'var(--text-secondary)', marginLeft: 8, padding: 8, lineHeight: 1 }}>✕</button>
-          )}
+          <div className="kc-sp-actions" style={{ flexBasis: '100%', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+            {!embedded && (
+              <button className="btn btn-sm" style={{ justifyContent: 'center', minHeight: 40 }} onClick={() => {
+                const params = new URLSearchParams({ student_id: localStudent.id })
+                if (assignedClasses[0]?.class_id) params.set('class_id', assignedClasses[0].class_id)
+                // pressing back on the register brings you straight back to this record
+                const here = new URLSearchParams(location.search); here.set('id', localStudent.id)
+                navigate(`${location.pathname}?${here.toString()}`, { replace: true })
+                navigate(`/registers?${params.toString()}`)
+              }}>📋 Register</button>
+            )}
+            <button className="btn btn-sm" style={{ justifyContent: 'center', minHeight: 40 }} onClick={openMembershipForm}>📄 Membership</button>
+            {kcStaff && <AppInviteButton student={localStudent} />}
+            {kcStaff && kcAdmin && localStudent?.member_id && (
+              <CreateLogin memberId={localStudent.member_id} hasLogin={!!hasLogin} onDone={() => setHasLogin(true)}
+                label={hasLogin ? '🔑 Reset password' : '🔑 Create login'}
+                defaults={{ email: localStudent.members?.email, phone: localStudent.guardian_phone || localStudent.members?.phone }} />
+            )}
+            {/* to them in the Students list (flashes their row) -- only when you're not already there */}
+            {!location.pathname.startsWith('/students') && (
+              <button className="btn btn-sm" style={{ justifyContent: 'center', minHeight: 40 }} onClick={() => navigate(`/students?flash=${localStudent.id}&back=register`)}>🎽 Students list</button>
+            )}
+          </div>
         </div>
 
         {/* Tabs (swipeTabs: no buttons -- swipe left / right, the tab title is the header) */}
