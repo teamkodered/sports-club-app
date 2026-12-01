@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import FocusAndFormat from '../components/dashboard/FocusAndFormat.jsx'
 import { keepMedia } from '../lib/filePick.js'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../hooks/useAuth.jsx'
@@ -113,6 +114,13 @@ export default function CoachingTools() {
 
       <SituationCards canEdit={isAdmin} />
       {err && <div className="card" style={{ color: '#E24B4A', marginBottom: 12 }}>{err}</div>}
+
+      {/* Current focus + Format (moved from the Dashboard): PKA + KR coaches the original, KRBA coaches KRBA's own, admins both */}
+      {(() => {
+        const krbaCoach = /krba/i.test(String(profile?.access?.group || ''))
+        if (isAdmin) return <><FocusAndFormat team="pka" label="PKA / KR" /><FocusAndFormat team="krba" label="KRBA" /></>
+        return krbaCoach ? <FocusAndFormat team="krba" /> : <FocusAndFormat team="pka" />
+      })()}
 
       <div className="ct-filters">
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Search…" aria-label="Search coaching tools" />

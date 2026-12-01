@@ -4,7 +4,6 @@ import InstallAppButton from '../components/shared/InstallAppButton.jsx'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useSyncedPreference } from '../hooks/useSyncedPreference.js'
-import FocusAndFormat from '../components/dashboard/FocusAndFormat.jsx'
 import WebsiteProfiles from '../components/dashboard/WebsiteProfiles.jsx'
 import MyGradingStudents from '../components/dashboard/MyGradingStudents.jsx'
 import AwardsNominate from '../components/dashboard/AwardsNominate.jsx'
@@ -371,14 +370,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Current focus + Format (side by side; stacked on a phone) */}
-      {/* PKA + KR coaches: the original focus / format. KRBA coaches: KRBA's own. Admins: both. */}
-      {(() => {
-        const grp = String(profile?.access?.group || '')
-        const krbaCoach = /krba/i.test(grp)
-        if (isAdmin) return <><FocusAndFormat team="pka" label="PKA / KR" /><FocusAndFormat team="krba" label="KRBA" /></>
-        return krbaCoach ? <FocusAndFormat team="krba" /> : <FocusAndFormat team="pka" />
-      })()}
+      {/* Current focus + Format moved to Coaching tools */}
 
       {showQuickEnquiry && <QuickEnquiry onClose={() => setShowQuickEnquiry(false)} />}
       {/* Quick tiles -- editable: ✏️ Edit tiles to move them (◀ ▶) and hide / show them; saved for this person */}
