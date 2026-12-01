@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import KcIcon from '../shared/KcIcon.jsx'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useBackableTab } from '../../hooks/useBackableTab.js'
 import { uploadMemberDoc, openMemberDoc } from '../../lib/memberDocs.js'
@@ -445,16 +446,16 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
           )}
           <div className="kc-sp-actions" style={{ flexBasis: '100%', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
             {!embedded && (
-              <button className="btn btn-sm" style={{ justifyContent: 'center', minHeight: 40 }} onClick={() => {
+              <button className="btn btn-sm" style={{ justifyContent: 'center', minHeight: 40, gap: 6, borderColor: '#E24B4A', background: '#E24B4A22' }} onClick={() => {
                 const params = new URLSearchParams({ student_id: localStudent.id })
                 if (assignedClasses[0]?.class_id) params.set('class_id', assignedClasses[0].class_id)
                 // pressing back on the register brings you straight back to this record
                 const here = new URLSearchParams(location.search); here.set('id', localStudent.id)
                 navigate(`${location.pathname}?${here.toString()}`, { replace: true })
                 navigate(`/registers?${params.toString()}`)
-              }}>📋 Register</button>
+              }}><KcIcon name="clipboard" size={16} /> Register</button>
             )}
-            <button className="btn btn-sm" style={{ justifyContent: 'center', minHeight: 40 }} onClick={openMembershipForm}>📄 Membership</button>
+            <button className="btn btn-sm" style={{ justifyContent: 'center', minHeight: 40 }} onClick={openMembershipForm}><KcIcon name="note" size={16} /> Membership</button>
             {kcStaff && <AppInviteButton student={localStudent} />}
             {kcStaff && kcAdmin && localStudent?.member_id && (
               <CreateLogin memberId={localStudent.member_id} hasLogin={!!hasLogin} onDone={() => setHasLogin(true)}
@@ -463,7 +464,7 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
             )}
             {/* to them in the Students list (flashes their row) -- only when you're not already there */}
             {!location.pathname.startsWith('/students') && (
-              <button className="btn btn-sm" style={{ justifyContent: 'center', minHeight: 40 }} onClick={() => navigate(`/students?flash=${localStudent.id}&back=register`)}>🎽 Students list</button>
+              <button className="btn btn-sm" style={{ justifyContent: 'center', minHeight: 40 }} onClick={() => navigate(`/students?flash=${localStudent.id}&back=register`)}><KcIcon name="users" size={16} /> Students list</button>
             )}
           </div>
         </div>

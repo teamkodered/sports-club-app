@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import KcIcon from '../shared/KcIcon.jsx'
 import { supabase } from '../../lib/supabase.js'
 
 // Coach: "📲 App invite" on a student's profile -> one-time link (14 days, single use)
@@ -42,7 +43,7 @@ export default function AppInviteButton({ student }) {
 
   return (
     <>
-      <button type="button" className="btn btn-sm" onClick={() => { setOpen(true); setLink(null) }} title="Send a one-time app invite link">📲 App invite</button>
+      <button type="button" className="btn btn-sm" onClick={() => { setOpen(true); setLink(null) }} title="Send a one-time app invite link" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="app" size={16} /> App invite</button>
       {open && (
         <div onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div className="card" onClick={e => e.stopPropagation()} role="dialog" aria-label="App invite" style={{ width: '100%', maxWidth: 420 }}>
