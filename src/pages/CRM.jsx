@@ -273,7 +273,7 @@ export default function CRM() {
   const [msgList, setMsgList] = useSyncedPreference('crm_messages_list', 'all')
   const [shopView, setShopView] = useSyncedPreference('crm_shop_view', 'sell')
   // combined tabs: the tab in the bar -> the views inside it; each remembers its last view
-  const CRM_GROUPS = { grading_requests: ['grading_requests', 'awards'], marketing: ['marketing', 'posts'], messages: ['messages', 'email', 'parent_requests'] }
+  const CRM_GROUPS = { grading_requests: ['grading_requests', 'awards', 'level_up'], marketing: ['marketing', 'posts'], messages: ['messages', 'email', 'parent_requests'] }
   const [groupViews, setGroupViews] = useSyncedPreference('crm_group_views', {})
   function goView(v) {
     const [t, sub] = String(v).split(':')
@@ -3424,7 +3424,7 @@ export default function CRM() {
           standing_orders:  { label: 'Standing orders', colour: '#378ADD', onSelect: () => setTab('standing_orders') },
           missed_training:  { label: (() => { const n = (mtGroup !== 'all' || mtClass !== 'all') ? mtActiveRows.length : missedActiveCount; return `Missed training${n > 0 ? ` (${n})` : ''}` })(), colour: '#EF9F27', onSelect: () => { setTab('missed_training'); if (!missedTrainingLoaded) loadMissedTraining() } },
           stopped_training: { label: `Stopped training${stoppedStudents.length > 0 ? ` (${stoppedStudents.length})` : ''}`, colour: '#E24B4A', onSelect: () => { setTab('stopped_training'); if (!stoppedLoaded) loadStoppedStudents() } },
-          grading_requests: { label: `🥋 Gradings & Awards${gradingRequests.filter(r => !r.coach_approved).length > 0 ? ` (${gradingRequests.filter(r => !r.coach_approved).length})` : ''}`, colour: '#8B5CF6', onSelect: () => { goView(groupViews?.grading_requests || 'grading_requests'); loadGradingRequests() } },
+          grading_requests: { label: `🥋 Gradings, Awards & Level Up${gradingRequests.filter(r => !r.coach_approved).length > 0 ? ` (${gradingRequests.filter(r => !r.coach_approved).length})` : ''}`, colour: '#8B5CF6', onSelect: () => { goView(groupViews?.grading_requests || 'grading_requests'); loadGradingRequests() } },
           birthdays:        { label: `Birthdays${birthdays.length > 0 ? ` (${birthdays.length})` : ''}`, colour: '#EC4899', onSelect: () => { setTab('birthdays'); if (!birthdaysLoaded) loadBirthdays() } },
           enquiries:        { label: 'Enquiries', colour: '#1D9E75', onSelect: () => { setTab('enquiries'); if (!enquiriesLoaded) loadEnquiries() } },
           trackers:         { label: '📊 Reports', colour: '#06B6D4', onSelect: () => { setTab('trackers'); if (!enquiriesLoaded) loadEnquiries(); if (!leadSourcesLoaded) loadLeadSources(); if (!joinsStopsLoaded) loadJoinsVsStops(); if (!trainedPerDayLoaded) loadTrainedPerDay() } },
@@ -3475,7 +3475,7 @@ export default function CRM() {
               if (key === 'birthdays') return null   // now a list inside Messages
               if (key === 'courses') return null   // Notices moved to the Calendar page
               if (key === 'sales' || key === 'stock') return null   // inside Shop now
-              if (['awards', 'posts', 'email', 'parent_requests'].includes(key)) return null   // inside Gradings & Awards / Marketing / Messages
+              if (['awards', 'level_up', 'posts', 'email', 'parent_requests'].includes(key)) return null   // inside Gradings & Awards / Marketing / Messages
               if (key === 'stopped_training' && isAdmin) return null   // admins: it's Win back → Stopped now (coaches without Win back keep it)
               if ((key === 'marketing' || key === 'posts' || key === 'winback') && !isAdmin) return null   // campaigns and spend: admin only
               const active = tab === key || (CRM_GROUPS[key] || []).includes(tab)
@@ -3501,20 +3501,12 @@ export default function CRM() {
       })()}
 
 
-      {tab === 'level_up' && <LevelUpPanel />}
-      {tab === 'awards' && isAdmin && <AwardsPanel />}
-      {tab === 'marketing' && isAdmin && <CampaignsPanel />}
-      {tab === 'posts' && isAdmin && <PostsPanel />}
-      {tab === 'winback' && isAdmin && <WinBackPanel sendRealEmail={sendRealEmail} />}
-      {tab === 'mreport' && (() => { setTimeout(() => setTab('trackers'), 0); return null })()}
-      {tab === 'stopped_training' && isAdmin && (() => { setTimeout(() => setTab('winback'), 0); return null })()}
-      {tab === 'birthdays' && (() => { setTimeout(() => { setMsgList('birthdays'); setTab('messages'); if (!birthdaysLoaded) loadBirthdays() }, 0); return null })()}
       {/* one pill per combined tab -- press to step through its views (each tab remembers its last view) */}
       {(() => {
         const g = Object.keys(CRM_GROUPS).find(k => CRM_GROUPS[k].includes(tab))
         if (!g) return null
         const V = {
-          grading_requests: [['grading_requests', 'Gradings', 'medal', '#8B5CF6'], ['awards', 'Awards', 'medal', '#EF9F27']],
+          grading_requests: [['grading_requests', 'Gradings', 'medal', '#8B5CF6'], ['awards', 'Awards', 'medal', '#EF9F27'], ['level_up', 'Level Up', 'refresh', '#E24B4A']],
           marketing: [['marketing', 'Campaigns', 'chat', '#EC4899'], ['posts', 'Posts', 'share', '#A855F7']],
           messages: [['messages:all', 'All students', 'users', '#6366F1'], ['messages:birthdays', `Birthdays (next 4 weeks)${birthdays.length ? ` · ${birthdays.length}` : ''}`, 'cake', '#378ADD'],
             ['email', 'Email', 'mail', '#14B8A6'], ['parent_requests', `Parent requests${parentReqCount ? ` · ${parentReqCount}` : ''}`, 'inbox', '#E24B4A']],
@@ -3529,6 +3521,14 @@ export default function CRM() {
           </div>
         )
       })()}
+      {tab === 'level_up' && <LevelUpPanel />}
+      {tab === 'awards' && isAdmin && <AwardsPanel />}
+      {tab === 'marketing' && isAdmin && <CampaignsPanel />}
+      {tab === 'posts' && isAdmin && <PostsPanel />}
+      {tab === 'winback' && isAdmin && <WinBackPanel sendRealEmail={sendRealEmail} />}
+      {tab === 'mreport' && (() => { setTimeout(() => setTab('trackers'), 0); return null })()}
+      {tab === 'stopped_training' && isAdmin && (() => { setTimeout(() => setTab('winback'), 0); return null })()}
+      {tab === 'birthdays' && (() => { setTimeout(() => { setMsgList('birthdays'); setTab('messages'); if (!birthdaysLoaded) loadBirthdays() }, 0); return null })()}
       {/* 🛒 Shop: Sell / Sales / Stock under one tab -- one pill steps through (remembered) */}
       {(tab === 'sell' || tab === 'sales' || tab === 'stock') && (() => {
         const V = [['sell', 'Sell', 'cash', '#1D9E75'], ['sales', 'Sales', 'card', '#8B5CF6'], ['stock', 'Stock', 'folder', '#06B6D4']]
