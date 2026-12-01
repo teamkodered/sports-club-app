@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import KcIcon from '../shared/KcIcon.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { fetchAll } from '../../lib/fetchAll.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
@@ -88,7 +89,7 @@ export default function SendMoment() {
       <button type="button" aria-label="Hide for 2 days" title="Hide for 2 days" onClick={() => { try { localStorage.setItem(HIDE_KEY, String(Date.now())) } catch { /* */ } setHideTick(t => t + 1) }}
         style={{ position: 'absolute', top: 6, right: 8, width: 26, height: 26, borderRadius: 13, border: '1px solid var(--border-strong)', background: 'transparent', color: 'var(--text-secondary)', cursor: 'pointer', fontSize: 12, lineHeight: 1 }}>✕</button>
       <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 16, fontWeight: 700 }}>📸 Send a moment</div>
+        <div style={{ fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="camera" size={18} color="#EC4899" /> Send a moment</div>
         <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>A great photo from a session? Send it for the club's social media.</div>
       </div>
       <button className="btn btn-primary" onClick={start}>Send a photo</button>
@@ -98,7 +99,7 @@ export default function SendMoment() {
   return (
     <div className="card" style={{ padding: 14, marginBottom: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
-        <div style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>📸 Send a moment</div>
+        <div style={{ fontSize: 16, fontWeight: 700, flex: 1, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="camera" size={18} color="#EC4899" /> Send a moment</div>
         <button className="btn btn-sm" onClick={() => setOpen(false)}>Close</button>
       </div>
       {done && <div style={{ background: '#1D9E7522', color: '#1D9E75', padding: 10, borderRadius: 8, fontSize: 15, marginBottom: 10 }}>✓ Sent — thank you! Send another below.</div>}

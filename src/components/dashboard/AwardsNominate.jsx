@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import KcIcon from '../shared/KcIcon.jsx'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabase.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
@@ -68,7 +69,7 @@ export default function AwardsNominate() {
   return (
     <div ref={cardRef} className="card" style={{ marginBottom: 16, border: '1px solid #EF9F2766', scrollMarginTop: 70 }}>
       <button type="button" onClick={() => setOpen(o => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--text)', textAlign: 'left', fontFamily: 'var(--font-sans)' }}>
-        <b style={{ fontSize: 15, flex: 1 }}>🏆 Awards {cur.year} nominations</b>
+        <b style={{ fontSize: 15, flex: 1, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="medal" size={18} color="#EF9F27" /> Awards {cur.year} nominations</b>
         <span style={{ fontSize: 11, fontWeight: 700, color: '#EF9F27' }}>{done} of {cats.length} done{cur.close ? ` · close ${fmt(cur.close)}` : ''}</span>
         <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{open ? '▲' : '▼'}</span>
       </button>

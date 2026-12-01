@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import KcIcon from '../components/shared/KcIcon.jsx'
 import QuickEnquiry from '../components/dashboard/QuickEnquiry.jsx'
 import InstallAppButton from '../components/shared/InstallAppButton.jsx'
 import { Link } from 'react-router-dom'
@@ -20,7 +21,8 @@ const HOUSE_COLOURS = {
 const MEDALS = ['🥇','🥈','🥉','🎖️']
 
 export default function Dashboard() {
-  const [showQuickEnquiry, setShowQuickEnquiry] = useState(false)   // 📞 Quick enquiry tile
+  const [showQuickEnquiry, setShowQuickEnquiry] = useState(false)
+  const [recentOpen, setRecentOpen] = useState(false)   // Recent points starts folded   // 📞 Quick enquiry tile
   const [tilePrefs, setTilePrefs] = useSyncedPreference('dash_tiles', { order: [], hidden: [] })   // ✏️ tile order / hidden, per person
   const [editTiles, setEditTiles] = useState(false)
   const { profile, isAdmin, isHeadCoach, pageAccess } = useAuth()
@@ -262,13 +264,13 @@ export default function Dashboard() {
       {showWebsite && websiteWaiting > 0 && (
         <button onClick={() => document.getElementById('website-profiles-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
           style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', marginBottom: 14, background: '#378ADD15', border: '1px solid #378ADD40', borderRadius: 'var(--border-radius-lg)', color: '#378ADD', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font-sans)', textAlign: 'left' }}>
-          🌐 {websiteWaiting} website profile change{websiteWaiting === 1 ? '' : 's'} waiting for approval <span style={{ marginLeft: 'auto' }}>↓</span>
+          <KcIcon name="globe" size={16} color="#378ADD" /> {websiteWaiting} website profile change{websiteWaiting === 1 ? '' : 's'} waiting for approval <span style={{ marginLeft: 'auto' }}>↓</span>
         </button>
       )}
 
 
       {/* Stats row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 18 }}>
+      <div className="kc-stat-row" style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 10, marginBottom: 18 }}>
         {(() => {
           const MEMBER_BREAKDOWN_STEPS = [
             { key: 'all', label: isHeadCoach ? 'Your active members' : 'Active members' },
@@ -291,10 +293,10 @@ export default function Dashboard() {
           const athleteBreakdownValue = stats.athleteBreakdown ? stats.athleteBreakdown[athleteStep.key] : stats.athleteCount
 
           return [
-            { label: step.label, value: breakdownValue, icon: '👥', colour: '#378ADD', to: '/students', isMemberCard: true },
-            { label: 'Register',       value: stats.todayCount, icon: '📋', colour: '#1D9E75', to: '/registers' },
-            { label: athleteStep.label, value: athleteBreakdownValue, icon: '🏅', colour: '#EF9F27', to: '/athletes', isAthleteCard: true },
-            { label: 'Houses',         value: standings.length,   icon: '🛡️', colour: '#E24B4A', to: '/league' },
+            { label: step.label, value: breakdownValue, icon: 'users', colour: '#378ADD', to: '/students', isMemberCard: true },
+            { label: 'Register',       value: stats.todayCount, icon: 'clipboard', colour: '#1D9E75', to: '/registers' },
+            { label: athleteStep.label, value: athleteBreakdownValue, icon: 'medal', colour: '#EF9F27', to: '/athletes', isAthleteCard: true },
+            { label: 'Houses',         value: standings.length,   icon: 'shield', colour: '#E24B4A', to: '/league' },
           ].map(s => (
             <Link key={s.label === step.label ? 'members' : (s.isAthleteCard ? 'athletes' : s.label)} to={s.to} className="card"
               onContextMenu={e => { if (s.isMemberCard || s.isAthleteCard) e.preventDefault() }}
@@ -304,19 +306,19 @@ export default function Dashboard() {
               onClick={s.isMemberCard ? handleMemberIconClick : s.isAthleteCard ? handleAthleteIconClick : undefined}
               title={s.isMemberCard ? 'Hold to cycle: All / PKA / KR Centre PKA / Derby Moore / Moorways / KR / KRBA' : s.isAthleteCard ? 'Hold to cycle: Total Athletes / KR Athletes / KRBA Athletes' : undefined}
               style={{ textAlign: 'center', borderTop: `3px solid ${s.colour}`, textDecoration: 'none', color: 'inherit', display: 'block', WebkitTouchCallout: 'none', userSelect: (s.isMemberCard || s.isAthleteCard) ? 'none' : undefined, WebkitUserSelect: (s.isMemberCard || s.isAthleteCard) ? 'none' : undefined }}>
-              <div style={{ fontSize: 26, marginBottom: 4 }}>{s.icon}</div>
-              <div style={{ fontSize: 26, fontWeight: 700, color: (s.isMemberCard && trendColours.members) || (s.isAthleteCard && trendColours.athletes) || s.colour }}>{s.value}</div>
-              <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 2 }}>{s.label}</div>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 2 }}><KcIcon name={s.icon} size={22} color={s.colour} /></div>
+              <div className="kc-stat-num" style={{ fontSize: 26, fontWeight: 700, color: (s.isMemberCard && trendColours.members) || (s.isAthleteCard && trendColours.athletes) || s.colour }}>{s.value}</div>
+              <div style={{ fontSize: 11, color: 'var(--text)', fontWeight: 600, marginTop: 2, lineHeight: 1.2 }}>{s.label}</div>
             </Link>
           ))
         })()}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
+      <div className="kc-dash-league" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
         {/* House standings */}
         <div className="card" style={{ padding: 0 }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2 style={{ fontSize: 14, fontWeight: 600 }}>🛡️ House standings</h2>
+            <h2 style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="shield" size={16} color="#E24B4A" /> House standings</h2>
             <Link to="/league" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Full league →</Link>
           </div>
           {standings.map((h, i) => {
@@ -345,7 +347,7 @@ export default function Dashboard() {
         {/* Top students */}
         <div className="card" style={{ padding: 0 }}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2 style={{ fontSize: 14, fontWeight: 600 }}>⭐ Top students</h2>
+            <h2 style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="star" size={16} color="#F5C542" /> Top students</h2>
             <Link to="/league" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Individual →</Link>
           </div>
           <table>
@@ -376,18 +378,18 @@ export default function Dashboard() {
       {/* Quick tiles -- editable: ✏️ Edit tiles to move them (◀ ▶) and hide / show them; saved for this person */}
       {(() => {
         const ALL = [
-          { key: 'classes', label: 'Classes', icon: '🗓️', to: '/classes', colour: '#378ADD', page: 'classes' },
-          { key: 'checkin', label: 'Check in', icon: '✅', to: '/checkin', colour: '#1D9E75', page: 'registers' },
-          { key: 'forms', label: 'Forms', icon: '📝', to: '/forms', colour: '#EF9F27', page: 'forms' },
-          { key: 'quickEnquiry', label: 'Quick enquiry', icon: '📞', action: 'quickEnquiry', colour: '#06B6D4', page: 'crm' },
-          { key: 'myapp', label: 'My App', icon: '🎽', to: '/athlete-app', colour: '#8B5CF6' },
-          { key: 'addPoints', label: 'Add Points', icon: '⭐', action: 'addPoints', colour: '#EC4899', page: 'registers', edit: true },
-          { key: 'trackers', label: 'Trackers', icon: '📈', to: '/crm?tab=trackers', colour: '#E24B4A', page: 'crm' },
-          { key: 'coaching', label: 'Coaching tools', icon: '🧰', to: '/coaching-tools', colour: '#64748B' },
-          { key: 'calendar', label: 'Calendar', icon: '📆', to: '/calendar', colour: '#378ADD', page: 'calendar' },
-          { key: 'crm', label: 'CRM', icon: '💳', to: '/crm', colour: '#1D9E75', page: 'crm' },
-          { key: 'media', label: 'Media', icon: '🎬', to: '/media', colour: '#E24B4A', page: 'media' },
-          ...(isAdmin ? [{ key: 'settings', label: 'Settings', icon: '⚙️', to: '/settings', colour: '#64748B' }] : []),
+          { key: 'classes', label: 'Classes', icon: 'calendar', to: '/classes', colour: '#378ADD', page: 'classes' },
+          { key: 'checkin', label: 'Check in', icon: 'check', to: '/checkin', colour: '#1D9E75', page: 'registers' },
+          { key: 'forms', label: 'Forms', icon: 'note', to: '/forms', colour: '#EF9F27', page: 'forms' },
+          { key: 'quickEnquiry', label: 'Quick enquiry', icon: 'phone', action: 'quickEnquiry', colour: '#06B6D4', page: 'crm' },
+          { key: 'myapp', label: 'My App', icon: 'app', to: '/athlete-app', colour: '#8B5CF6' },
+          { key: 'addPoints', label: 'Add Points', icon: 'star', action: 'addPoints', colour: '#EC4899', page: 'registers', edit: true },
+          { key: 'trackers', label: 'Trackers', icon: 'chart', to: '/crm?tab=trackers', colour: '#E24B4A', page: 'crm' },
+          { key: 'coaching', label: 'Coaching tools', icon: 'tool', to: '/coaching-tools', colour: '#64748B' },
+          { key: 'calendar', label: 'Calendar', icon: 'calendar', to: '/calendar', colour: '#378ADD', page: 'calendar' },
+          { key: 'crm', label: 'CRM', icon: 'card', to: '/crm', colour: '#1D9E75', page: 'crm' },
+          { key: 'media', label: 'Media', icon: 'film', to: '/media', colour: '#E24B4A', page: 'media' },
+          ...(isAdmin ? [{ key: 'settings', label: 'Settings', icon: 'gear', to: '/settings', colour: '#64748B' }] : []),
         ].filter(l => !l.page || (l.edit ? pageAccess(l.page) === 'edit' : pageAccess(l.page) !== 'none'))
         const order = [...(tilePrefs.order || []).filter(k => ALL.some(t => t.key === k)), ...ALL.map(t => t.key).filter(k => !(tilePrefs.order || []).includes(k))]
         const hidden = new Set(tilePrefs.hidden || [])
@@ -397,7 +399,7 @@ export default function Dashboard() {
         const tileStyle = (l, off) => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '14px 8px', background: l.colour + '12',
           border: `1px ${editTiles ? 'dashed' : 'solid'} ${l.colour}${editTiles ? '88' : '30'}`, borderRadius: 'var(--border-radius-lg)', cursor: 'pointer',
           fontFamily: 'var(--font-sans)', textDecoration: 'none', opacity: off ? 0.35 : 1, position: 'relative', minHeight: 76, boxSizing: 'border-box' })
-        const inner = l => <><span style={{ fontSize: 24 }}>{l.icon}</span><span style={{ fontSize: 12, fontWeight: 500, color: l.colour, textAlign: 'center' }}>{l.label}</span></>
+        const inner = l => <><KcIcon name={l.icon} size={24} color={l.colour} /><span style={{ fontSize: 12, fontWeight: 500, color: l.colour, textAlign: 'center' }}>{l.label}</span></>
         return (
           <div style={{ marginBottom: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginBottom: 6 }}>
@@ -430,10 +432,11 @@ export default function Dashboard() {
       {/* Recent points */}
       {recentPts.length > 0 && (
         <div className="card" style={{ padding: 0 }}>
-          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)' }}>
-            <h2 style={{ fontSize: 14, fontWeight: 600 }}>Recent points</h2>
-          </div>
-          <div style={{ maxHeight: 320, overflowY: 'auto' }}>
+          <button type="button" onClick={() => setRecentOpen(o => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', background: 'none', border: 'none', borderBottom: recentOpen ? '1px solid var(--border)' : 'none', color: 'var(--text)', cursor: 'pointer', fontFamily: 'inherit', minHeight: 48 }}>
+            <KcIcon name="chart" size={18} color="#1D9E75" /><b style={{ fontSize: 14, flex: 1, textAlign: 'left' }}>Recent points</b>
+            <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>last {recentPts.length} {recentOpen ? '▲' : '▼'}</span>
+          </button>
+          {recentOpen && <div style={{ maxHeight: 320, overflowY: 'auto' }}>
           <table>
             <thead><tr><th>Student</th><th>Reason</th><th style={{ textAlign: 'right' }}>Pts</th><th>When</th></tr></thead>
             <tbody>
@@ -464,7 +467,7 @@ export default function Dashboard() {
               })}
             </tbody>
           </table>
-          </div>
+          </div>}
         </div>
       )}
 

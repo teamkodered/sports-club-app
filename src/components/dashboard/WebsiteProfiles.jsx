@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from 'react'
+import KcIcon from '../shared/KcIcon.jsx'
 import { Link } from 'react-router-dom'
 import { supabase } from '../../lib/supabase.js'
 import { fetchAll } from '../../lib/fetchAll.js'
@@ -137,7 +138,7 @@ export default function WebsiteProfiles({ profile, onCount }) {
   return (
     <div id="website-profiles-card" className="card" style={{ marginTop: 14, padding: 0, border: `1px solid ${BLUE}40` }}>
       <button onClick={() => setOpen(!isOpen)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '12px 16px', background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'var(--font-sans)', color: 'var(--text)', textAlign: 'left' }}>
-        <h2 style={{ fontSize: 14, fontWeight: 600, flex: 1 }}>🌐 Website profiles</h2>
+        <h2 style={{ fontSize: 14, fontWeight: 600, flex: 1, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="globe" size={18} color="#378ADD" /> Website profiles</h2>
         {waiting.length > 0 && <span style={{ background: BLUE, color: '#fff', borderRadius: 999, fontSize: 11, fontWeight: 700, padding: '2px 8px' }}>{waiting.length} waiting</span>}
         <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{isOpen ? '▲' : '▼'}</span>
       </button>

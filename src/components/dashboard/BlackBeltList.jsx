@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import KcIcon from '../shared/KcIcon.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { beltStyle } from '../../lib/beltColours.js'
@@ -31,7 +32,7 @@ export default function BlackBeltList() {
   return (
     <div className="card" style={{ marginBottom: 16, border: '1px solid #44444488' }}>
       <button type="button" onClick={() => setOpen(o => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--text)', textAlign: 'left', fontFamily: 'var(--font-sans)' }}>
-        <b style={{ fontSize: 15, flex: 1 }}>🥋 Black belt grading</b>
+        <b style={{ fontSize: 15, flex: 1, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="belt" size={18} color="#C0C7CE" /> Black belt grading</b>
         <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{rows.length} · {date ? fmt(date) : 'date TBC'}</span>
         <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{open ? '▲' : '▼'}</span>
       </button>
