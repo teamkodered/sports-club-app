@@ -3713,13 +3713,19 @@ export default function CRM() {
         if (!hasAnyReminder) return null
         // small tiles side by side: emoji + number + a word -- tap one to go to it (hold / hover for the detail)
         const tiles = [
-          enqToContact.count > 0 && { k: 'enq', icon: '📥', n: enqToContact.count, label: enqToContact.today > 0 ? `to contact · ${enqToContact.today} new` : 'to contact', colour: '#1D9E75', tab: 'enquiries',
+          enqToContact.count > 0 && { k: 'enq', icon: 'inbox', n: enqToContact.count, label: enqToContact.today > 0 ? `to contact · ${enqToContact.today} new` : 'to contact', colour: '#1D9E75', tab: 'enquiries',
             title: `${enqToContact.today ? `${enqToContact.today} new today. ` : ''}${enqToContact.count} enquiries to contact` },
-          (standingOrderDue || standingOrderNeverChecked) && { k: 'so', icon: '📋', n: '!', label: 'S/O check', colour: '#EF9F27', tab: 'standing_orders',
+          (standingOrderDue || standingOrderNeverChecked) && { k: 'so', icon: 'clipboard', n: '!', label: 'S/O check', colour: '#EF9F27', tab: 'standing_orders',
             title: `Standing order check ${standingOrderNeverChecked ? 'never marked done' : `not done for ${new Date().toLocaleDateString('en-GB', { month: 'long' })}`} -- press and hold to mark done`, hold: markStandingOrderCheckDone },
-          missedActiveCount > 0 && { k: 'missed', icon: '⚠️', n: missedActiveCount, label: 'missed training', colour: '#E24B4A', tab: 'missed_training', title: `${missedActiveCount} students have missed training` },
-          birthdaysToday.length > 0 && { k: 'bday', icon: '🎂', n: birthdaysToday.length, label: 'birthday today', colour: '#378ADD', tab: 'birthdays', title: birthdaysToday.map(b => b.student.members?.first_name).join(', ') },
-          birthdaysThisWeek.length > 0 && { k: 'bweek', icon: '🎈', n: birthdaysThisWeek.length, label: 'birthdays this week', colour: '#378ADD', tab: 'birthdays', title: birthdaysThisWeek.map(b => b.student.members?.first_name).join(', ') },
+          missedActiveCount > 0 && (() => {
+            // follows the Missed training filter (group / class) so the number matches the list
+            const filtered = mtGroup !== 'all' || mtClass !== 'all'
+            const grp = (MT_GROUPS.find(g => g[0] === mtGroup) || [])[1]
+            return { k: 'missed', icon: 'alert', n: filtered ? mtActiveRows.length : missedActiveCount, label: filtered ? `missed · ${grp || 'filtered'}` : 'missed training', colour: '#E24B4A', tab: 'missed_training',
+              title: `${filtered ? mtActiveRows.length + ' in this filter, ' : ''}${missedActiveCount} students have missed training` }
+          })(),
+          birthdaysToday.length > 0 && { k: 'bday', icon: 'cake', n: birthdaysToday.length, label: 'birthday today', colour: '#378ADD', tab: 'birthdays', title: birthdaysToday.map(b => b.student.members?.first_name).join(', ') },
+          birthdaysThisWeek.length > 0 && { k: 'bweek', icon: 'calendar', n: birthdaysThisWeek.length, label: 'birthdays this week', colour: '#378ADD', tab: 'birthdays', title: birthdaysThisWeek.map(b => b.student.members?.first_name).join(', ') },
         ].filter(Boolean)
         return (
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(tiles.length, 4)}, minmax(0, 1fr))`, gap: 8, marginBottom: 20 }}>
@@ -3727,7 +3733,7 @@ export default function CRM() {
               <button key={t.k} type="button" title={t.title} onClick={() => setTab(t.tab)}
                 onContextMenu={t.hold ? e => { e.preventDefault(); if (confirm('Mark the standing order check done for this month?')) t.hold() } : undefined}
                 style={{ background: t.colour + '18', border: `1px solid ${t.colour}55`, borderRadius: 12, padding: '10px 6px', cursor: 'pointer', fontFamily: 'var(--font-sans)', color: 'var(--text)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minWidth: 0 }}>
-                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ fontSize: 20 }}>{t.icon}</span><b style={{ fontSize: 22, color: t.colour, lineHeight: 1 }}>{t.n}</b></span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name={t.icon} size={22} color={t.colour} /><b style={{ fontSize: 22, color: t.colour, lineHeight: 1 }}>{t.n}</b></span>
                 <span style={{ fontSize: 11, color: 'var(--text-secondary)', textAlign: 'center', lineHeight: 1.2 }}>{t.label}</span>
               </button>
             ))}
@@ -5085,28 +5091,24 @@ export default function CRM() {
           {/* Filters: group and individual class, with counts; remembered for next time */}
           {!missedTrainingLoading && missedTraining.length > 0 && (
             <div className="card" style={{ marginBottom: 12, padding: 12 }}>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: mtClassList.length ? 8 : 0 }}>
-                {MT_GROUPS.map(([k, l]) => {
-                  const n = missedTraining.filter(r => mtInGroup(r.student, k) && !r.onHoliday).length
-                  if (k !== 'all' && n === 0) return null
-                  const on = mtGroup === k
-                  return <button key={k} type="button" onClick={() => { setMtGroup(k); setMtClass('all') }}
-                    style={{ padding: '5px 12px', borderRadius: 16, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)', border: `1px solid ${on ? '#EF9F27' : 'var(--border-strong)'}`, background: on ? '#EF9F2722' : 'transparent', color: on ? 'var(--text)' : 'var(--text-secondary)', fontWeight: on ? 700 : 400 }}>
-                    {l} <b>{n}</b></button>
-                })}
-              </div>
-              {mtClassList.length > 0 && (
-                <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-                  <button type="button" onClick={() => setMtClass('all')}
-                    style={{ flexShrink: 0, padding: '5px 12px', borderRadius: 16, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)', border: `1px solid ${mtClass === 'all' ? '#378ADD' : 'var(--border-strong)'}`, background: mtClass === 'all' ? '#378ADD22' : 'transparent', color: 'var(--text)', fontWeight: mtClass === 'all' ? 700 : 400 }}>
-                    All classes <b>{missedInGroup.filter(r => !r.onHoliday).length}</b></button>
-                  {mtClassList.map(({ c, n }) => (
-                    <button key={c.id} type="button" onClick={() => setMtClass(c.id)}
-                      style={{ flexShrink: 0, padding: '5px 12px', borderRadius: 16, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap', border: `1px solid ${mtClass === c.id ? '#378ADD' : 'var(--border-strong)'}`, background: mtClass === c.id ? '#378ADD22' : 'transparent', color: 'var(--text)', fontWeight: mtClass === c.id ? 700 : 400 }}>
-                      {c.day_of_week?.slice(0, 3)} {c.start_time?.slice(0, 5)} {c.name} <b>{n}</b></button>
-                  ))}
-                </div>
-              )}
+              {/* two pills -- press to step to the next group / class (remembered) */}
+              {(() => {
+                const groups = MT_GROUPS.filter(([k]) => k === 'all' || missedTraining.some(r => mtInGroup(r.student, k) && !r.onHoliday))
+                const gi = Math.max(0, groups.findIndex(g => g[0] === mtGroup)), [gk, gl] = groups[gi] || MT_GROUPS[0]
+                const gn = missedTraining.filter(r => mtInGroup(r.student, gk) && !r.onHoliday).length
+                const classes = [{ id: 'all', label: 'All classes', n: missedInGroup.filter(r => !r.onHoliday).length }, ...mtClassList.map(({ c, n }) => ({ id: c.id, label: `${c.day_of_week?.slice(0, 3)} ${c.start_time?.slice(0, 5)} ${c.name}`, n }))]
+                const ci = Math.max(0, classes.findIndex(c => c.id === mtClass)), cur = classes[ci]
+                const pill = (on, colour) => ({ padding: '6px 14px', borderRadius: 18, fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-sans)', minHeight: 36, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%',
+                  border: `1px solid ${on ? colour : 'var(--border-strong)'}`, background: on ? colour + '22' : 'transparent', color: 'var(--text)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 })
+                return (
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <button type="button" title="Press for the next group" style={pill(gk !== 'all', '#EF9F27')} onClick={() => { setMtGroup(groups[(gi + 1) % groups.length][0]); setMtClass('all') }}>
+                      <KcIcon name="users" size={15} /> {gl} <b>{gn}</b> ↻</button>
+                    {classes.length > 1 && <button type="button" title="Press for the next class" style={pill(cur.id !== 'all', '#378ADD')} onClick={() => setMtClass(classes[(ci + 1) % classes.length].id)}>
+                      <KcIcon name="calendar" size={15} /> {cur.label} <b>{cur.n}</b> ↻</button>}
+                  </div>
+                )
+              })()}
               <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8 }}>
                 Showing <b style={{ color: 'var(--text)' }}>{mtActiveRows.length}</b> of {missedActiveCount} missing training{mtHolidayRows.length ? ` · ${mtHolidayRows.length} on holiday` : ''}
               </div>

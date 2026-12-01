@@ -2331,3 +2331,10 @@ body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
 .kc-bh-streak, .kc-bh-best { font-size: 11px; font-weight: 800; letter-spacing: 0.5px; padding: 1px 8px; border-radius: 10px; margin-left: 6px; }
 .kc-bh-streak { color: #FFB347; border: 1px solid #FF8C2A88; }
 .kc-bh-best { color: #F5C542; border: 1px solid #F5C54288; }
+
+/* message template cards on a phone: a fixed, compact size with the text wrapping (they ran off the screen) */
+@media (max-width: 768px) {
+  .template-grid > * { flex: 0 0 180px !important; width: 180px; min-width: 0 !important; box-sizing: border-box; white-space: normal; }
+  .template-grid > .card { flex: 0 0 88vw !important; width: 88vw; }   /* the one being edited: room to type */
+  .template-grid p { white-space: normal; overflow-wrap: anywhere; }
+}
