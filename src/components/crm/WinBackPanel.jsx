@@ -205,7 +205,8 @@ export default function WinBackPanel({ sendRealEmail }) {
                   <textarea rows={4} defaultValue={T.child} onBlur={e => saveTpl({ ...tpl, [view]: { ...T, child: e.target.value } })} style={{ fontSize: 15, padding: '8px 10px' }} />
                 </>}
               </div>
-            ) : <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 6, whiteSpace: 'pre-wrap' }}>{T.adult}</div>}
+            ) : <div title={T.adult} style={{ fontSize: 14, lineHeight: 1.45, color: 'var(--text-secondary)', marginTop: 6, whiteSpace: 'pre-wrap',
+                height: '5.8em', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical' }}>{T.adult}</div>}   {/* the same height on every list -- no page jump (Edit shows it all) */}
           </div>
 
           <div className="kc-wb-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }}>
