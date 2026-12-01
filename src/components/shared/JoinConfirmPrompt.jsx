@@ -17,6 +17,35 @@ export default function JoinConfirmPrompt() {
   const [ask, setAsk] = useState(null)        // { member_id, name } being asked now
   const [waiting, setWaiting] = useState([])  // minimised reminders (this session)
   const [busy, setBusy] = useState(false)
+  // what joining will set -- shown and changeable on the pop-up (grade, house, class)
+  const [setup, setSetup] = useState(null)   // { student, grade, grades, houseId, houses, classId, classes, hasClass }
+  useEffect(() => {
+    if (!ask?.member_id) { setSetup(null); return }
+    let off = false
+    ;(async () => {
+      const [{ data: st }, { data: mem }, { data: hs }, { data: act }, { data: cls }, { data: enq }, { data: sets }] = await Promise.all([
+        supabase.from('students').select('id, discipline, pka_belt, krba_level').eq('member_id', ask.member_id).maybeSingle(),
+        supabase.from('members').select('house_id').eq('id', ask.member_id).maybeSingle(),
+        supabase.from('houses').select('id, name').order('name'),
+        supabase.from('members').select('house_id').eq('status', 'active'),
+        supabase.from('classes').select('id, name, day_of_week, start_time').eq('active', true).order('start_time'),
+        supabase.from('enquiries').select('intro_class_id').eq('linked_member_id', ask.member_id).not('intro_class_id', 'is', null).limit(1),
+        supabase.from('settings').select('key, value').in('key', ['pka_junior_belts', 'krba_levels']),
+      ])
+      if (off) return
+      const krba = st?.discipline === 'KRBA'
+      const list = k => { const v = (sets || []).find(x => x.key === k)?.value; return Array.isArray(v) ? v : [] }
+      const grades = krba ? (list('krba_levels').length ? list('krba_levels') : ['Beginner']) : (list('pka_junior_belts').length ? list('pka_junior_belts') : ['Ungraded'])
+      const counts = {}; (act || []).forEach(m => { if (m.house_id) counts[m.house_id] = (counts[m.house_id] || 0) + 1 })
+      const houses = (hs || []).map(h => ({ ...h, n: counts[h.id] || 0 }))
+      const fewest = [...houses].sort((a, b) => a.n - b.n || a.name.localeCompare(b.name))[0]
+      let hasClass = false
+      if (st?.id) { const { data: a } = await supabase.from('student_class_assignments').select('class_id').eq('student_id', st.id).is('end_date', null).limit(1); hasClass = !!a?.length }
+      setSetup({ student: st, krba, grades, grade: (krba ? st?.krba_level : st?.pka_belt) || grades[0] || (krba ? 'Beginner' : 'Ungraded'),
+        houses, houseId: mem?.house_id || fewest?.id || '', classes: cls || [], classId: hasClass ? '' : (enq?.[0]?.intro_class_id || ''), hasClass })
+    })()
+    return () => { off = true }
+  }, [ask?.member_id])
 
   // on opening the app: reminders left from last time ask ONCE more
   useEffect(() => {
@@ -56,7 +85,14 @@ export default function JoinConfirmPrompt() {
     }
     setBusy(true)
     let error
-    if (kind === 'yes') ({ error } = await supabase.from('members').update({ status: 'active' }).eq('id', a.member_id))   // -> enquiry Joined
+    if (kind === 'yes') {
+      if (setup?.student?.id) {
+        await supabase.from('students').update(setup.krba ? { krba_level: setup.grade } : { pka_belt: setup.grade }).eq('id', setup.student.id)
+        if (setup.classId && !setup.hasClass) await supabase.from('student_class_assignments').insert({ student_id: setup.student.id, class_id: setup.classId, start_date: new Date().toISOString().slice(0, 10) })
+      }
+      if (setup?.houseId) await supabase.from('members').update({ house_id: setup.houseId }).eq('id', a.member_id)
+      ;({ error } = await supabase.from('members').update({ status: 'active' }).eq('id', a.member_id))   // -> enquiry Joined (+ anything still blank filled in)
+    }
     else {
       ({ error } = await supabase.from('members').update({ status: 'not_started' }).eq('id', a.member_id))
       if (!error) await supabase.from('enquiries').update({ status: 'not_interested', updated_at: new Date().toISOString() }).eq('linked_member_id', a.member_id).neq('status', 'joined')
@@ -74,7 +110,26 @@ export default function JoinConfirmPrompt() {
             <button type="button" onClick={() => answer('wait')} style={{ position: 'absolute', top: 10, right: 12, background: 'none', border: 'none', fontSize: 18, cursor: 'pointer', color: 'var(--text-secondary)' }} title="Ask me later">✕</button>
             <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 4 }}>🖨️ Membership form printed{ask.askedAgain ? ' · reminder' : ''}</div>
             <h3 style={{ fontSize: 17, fontWeight: 700, margin: '0 0 6px' }}>Has {ask.name} joined?</h3>
-            <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '0 0 14px' }}>Yes approves them (their enquiry moves to Joined). No moves them to Not started. Wait asks you once more next time.</p>
+            {setup && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: '8px 10px', alignItems: 'center', fontSize: 13, margin: '4px 0 12px', padding: 10, borderRadius: 10, background: 'var(--bg-secondary)' }}>
+                <span style={{ color: 'var(--text-secondary)' }}>{setup.krba ? 'Level' : 'Grade'}</span>
+                <select value={setup.grade} onChange={e => setSetup(x => ({ ...x, grade: e.target.value }))} style={{ fontSize: 15, minHeight: 36 }}>
+                  {[...new Set([setup.grade, ...setup.grades])].map(g => <option key={g} value={g}>{g}</option>)}
+                </select>
+                <span style={{ color: 'var(--text-secondary)' }}>House</span>
+                <select value={setup.houseId} onChange={e => setSetup(x => ({ ...x, houseId: e.target.value }))} style={{ fontSize: 15, minHeight: 36 }}>
+                  {setup.houses.map(h => <option key={h.id} value={h.id}>{h.name} ({h.n})</option>)}
+                </select>
+                <span style={{ color: 'var(--text-secondary)' }}>Class</span>
+                {setup.hasClass ? <span>already in a class</span> : (
+                  <select value={setup.classId} onChange={e => setSetup(x => ({ ...x, classId: e.target.value }))} style={{ fontSize: 15, minHeight: 36 }}>
+                    <option value="">-- not yet --</option>
+                    {setup.classes.map(c => <option key={c.id} value={c.id}>{String(c.day_of_week || '').slice(0, 3)} {String(c.start_time || '').slice(0, 5)} {c.name}</option>)}
+                  </select>
+                )}
+              </div>
+            )}
+            <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '0 0 14px' }}>Yes approves them with the grade, house and class above (their enquiry moves to Joined). No moves them to Not started. Wait asks you once more next time.</p>
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn btn-primary" disabled={busy} style={{ flex: 1, justifyContent: 'center' }} onClick={() => answer('yes')}>✓ Yes</button>
               <button className="btn" disabled={busy} style={{ flex: 1, justifyContent: 'center', color: '#E24B4A', borderColor: '#E24B4A88' }} onClick={() => answer('no')}>✗ No</button>
