@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import KcIcon from '../shared/KcIcon.jsx'
+import WaIcon from '../shared/WaIcon.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { fetchAll } from '../../lib/fetchAll.js'
 
@@ -143,8 +145,11 @@ export default function WinBackPanel({ sendRealEmail }) {
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 8 }}>🔁 Win back</div>
-        {LISTS.map(l => <button key={l.key} className={`btn btn-sm${view === l.key ? ' btn-primary' : ''}`} onClick={() => setView(l.key)}>{l.icon} {l.label}</button>)}
-        <button className={`btn btn-sm${view === 'referrals' ? ' btn-primary' : ''}`} onClick={() => setView('referrals')}>🤝 Referrals{refs?.length ? ` (${refs.length})` : ''}</button>
+        {(() => {
+          const all = [...LISTS.map(l => [l.key, l.label]), ['referrals', `Referrals${refs?.length ? ` (${refs.length})` : ''}`]]
+          const i = Math.max(0, all.findIndex(x => x[0] === view))
+          return <button type="button" className="btn btn-sm btn-primary" title={`${listInfo?.help || 'Who brought who in'} -- press for the next list`} onClick={() => setView(all[(i + 1) % all.length][0])}>{all[i][1]} ↻</button>
+        })()}
       </div>
 
       {view === 'referrals' ? (
@@ -179,7 +184,6 @@ export default function WinBackPanel({ sendRealEmail }) {
       ) : (
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
-            <span>{listInfo.help}</span>
             {view === 'stopped' && (
               <select value={months} onChange={e => setMonths(Number(e.target.value))} style={{ fontSize: 14 }}>
                 {PERIODS.map(([m, l]) => <option key={m} value={m}>Last {l}</option>)}
@@ -226,10 +230,14 @@ export default function WinBackPanel({ sendRealEmail }) {
                   {!p.phone && !p.email ? ' · no phone or email' : ''}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                {p.phone && <a className="btn btn-sm" href={`https://wa.me/${waNumber(p.phone)}?text=${encodeURIComponent(messageFor(p))}`} target="_blank" rel="noreferrer" onClick={() => logSent(p, 'whatsapp')}>💬 WhatsApp</a>}
-                {p.email && <button className="btn btn-sm" onClick={async () => { if (await sendRealEmail(p.email, T.subject || 'KR Centre', messageFor(p))) { logSent(p, 'email'); alert('✓ Email sent') } }}>✉️</button>}
-                <button className="btn btn-sm" title="Never include them in these lists again" onClick={() => setOptOut(p, true)}>🚫 Don’t message</button>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, maxWidth: 360 }}>
+                {p.phone
+                  ? <a className="btn btn-sm" style={{ justifyContent: 'center', gap: 6, minHeight: 40, borderColor: '#25D36688' }} href={`https://wa.me/${waNumber(p.phone)}?text=${encodeURIComponent(messageFor(p))}`} target="_blank" rel="noreferrer" onClick={() => logSent(p, 'whatsapp')}><WaIcon size={18} /> WhatsApp</a>
+                  : <span className="btn btn-sm" aria-disabled="true" title="No phone number" style={{ justifyContent: 'center', gap: 6, minHeight: 40, opacity: 0.3, pointerEvents: 'none' }}><WaIcon size={18} /> WhatsApp</span>}
+                {p.email
+                  ? <button className="btn btn-sm" style={{ justifyContent: 'center', gap: 6, minHeight: 40 }} title={`Email ${p.email}`} onClick={async () => { if (await sendRealEmail(p.email, T.subject || 'KR Centre', messageFor(p))) { logSent(p, 'email'); alert('✓ Email sent') } }}><KcIcon name="mail" size={16} /> Email</button>
+                  : <span className="btn btn-sm" aria-disabled="true" title="No email" style={{ justifyContent: 'center', gap: 6, minHeight: 40, opacity: 0.3, pointerEvents: 'none' }}><KcIcon name="mail" size={16} /> Email</span>}
+                <button className="btn btn-sm" style={{ justifyContent: 'center', gap: 6, minHeight: 40, color: '#E24B4A' }} title="Never include them in these lists again" onClick={() => setOptOut(p, true)}><KcIcon name="cross" size={16} /> Don’t message</button>
               </div>
             </div>
           ))}
