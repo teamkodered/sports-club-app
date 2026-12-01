@@ -41,7 +41,8 @@ export default function SituationCards({ canEdit }) {
   const [draw, setDraw] = useState(null)        // { mode: 'one'|'pair', cards: [...] }
   const [used, setUsed] = useState([])          // drawn this session (no repeats until the deck runs out)
   const [manage, setManage] = useState(false)
-  const [pickOpen, setPickOpen] = useState(false)   // the Situations tick list
+  const [pickOpen, setPickOpen] = useState(false)
+  const [open, setOpen] = useState(false)   // the whole card starts folded   // the Situations tick list
 
   useEffect(() => {
     supabase.from('settings').select('value').eq('key', KEY).maybeSingle()
@@ -71,8 +72,13 @@ export default function SituationCards({ canEdit }) {
 
   return (
     <div className="card sc-wrap">
-      <div className="sc-head">
-        <div><b>🃏 Situation cards</b></div>
+      {/* starts folded -- press the heading to open */}
+      <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+        style={{ width: '100%', display: 'flex', alignItems: 'center', background: 'none', border: 'none', padding: 0, color: 'var(--text)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 15, minHeight: 32 }}>
+        <b style={{ flex: 1, textAlign: 'left' }}>🃏 Situation cards</b><span style={{ color: 'var(--text-tertiary)', fontSize: 12 }}>{open ? '▲' : '▼'}</span>
+      </button>
+      {open && <>
+      <div className="sc-head" style={{ marginTop: 10 }}>
         <span className="sc-actions">
           <button className="btn btn-primary" onClick={() => drawCards('one')}>🎲 Random card</button>
           <button className="btn" onClick={() => drawCards('pair')} title="A different secret card for each fighter">🔴🔵 Red / Blue</button>
@@ -138,6 +144,7 @@ export default function SituationCards({ canEdit }) {
       </details>
         </div>
       )}
+      </>}
 
       {draw && (
         <div className="sc-stage" onClick={() => setDraw(null)}>
