@@ -3804,6 +3804,7 @@ export default function CRM() {
               if (!def) return null
               if (isHeadCoach && !HEAD_COACH_TABS.includes(key)) return null
               if (key === 'mreport') return null   // now the top of 📊 Reports
+              if (key === 'stopped_training' && isAdmin) return null   // admins: it's Win back → Stopped now (coaches without Win back keep it)
               if ((key === 'marketing' || key === 'posts' || key === 'winback') && !isAdmin) return null   // campaigns and spend: admin only
               const active = tab === key
               return (
@@ -3834,6 +3835,7 @@ export default function CRM() {
       {tab === 'posts' && isAdmin && <PostsPanel />}
       {tab === 'winback' && isAdmin && <WinBackPanel sendRealEmail={sendRealEmail} />}
       {tab === 'mreport' && (() => { setTimeout(() => setTab('trackers'), 0); return null })()}
+      {tab === 'stopped_training' && isAdmin && (() => { setTimeout(() => setTab('winback'), 0); return null })()}
       {tab === 'sell' && <StockPanel key="sell" section="sell" />}
       {tab === 'sales' && <StockPanel key="sales" section="sales" />}
       {tab === 'stock' && <StockPanel key="stock" section="stock" />}

@@ -21,7 +21,7 @@ const STARTERS = {
   trial: { subject: 'How was your trial?', adult: "Hi {name}, thanks for coming to try a session at KR Centre! 👊 How did you find it? If you'd like to join, just reply and we'll send everything over.", child: '' },
   cold: { subject: 'Still interested in KR Centre?', adult: "Hi {name}, it's KR Centre 👋 You got in touch with us a little while ago — are you still interested in classes? Reply and we'll book you a session.", child: '' },
 }
-const PERIODS = [[3, '3 months'], [6, '6 months'], [12, '12 months'], [36, '3 years']]
+const PERIODS = [[3, 'Last 3 months'], [6, 'Last 6 months'], [12, 'Last 12 months'], [36, 'Last 3 years'], [0, 'All time']]
 const daysAgo = d => (d ? Math.floor((Date.now() - new Date(d).getTime()) / 864e5) : null)
 const ago = d => { const n = daysAgo(d); return n == null ? '' : n < 1 ? 'today' : n < 14 ? `${n}d ago` : n < 60 ? `${Math.round(n / 7)}w ago` : `${Math.round(n / 30)}mo ago` }
 const waNumber = p => { const d = String(p || '').replace(/[^0-9]/g, ''); return d.startsWith('0') ? '44' + d.slice(1) : d }
@@ -65,7 +65,7 @@ export default function WinBackPanel({ sendRealEmail }) {
   // everyone on the current list, as one shape: { key, kind, id, name, to, phone, email, since, optedOut }
   const people = useMemo(() => {
     if (!students) return []
-    const cutoff = Date.now() - months * 30 * 864e5
+    const cutoff = months ? Date.now() - months * 30 * 864e5 : -Infinity   // 0 = all time
     if (view === 'stopped' || view === 'not_started') {
       return students.filter(s => s.members.status === view && (view !== 'stopped' || !s.members.status_changed_at || new Date(s.members.status_changed_at).getTime() >= cutoff))
         .map(s => ({
@@ -85,7 +85,10 @@ export default function WinBackPanel({ sendRealEmail }) {
   }, [view, students, enqs, months])
   useEffect(() => { setPicked(new Set()) }, [view, months])
 
-  const active = people.filter(p => !p.optedOut).sort((a, b) => String(b.since || '').localeCompare(String(a.since || '')))
+  const [q, setQ] = useState('')   // search (name, phone, email)
+  const active = people.filter(p => !p.optedOut)
+    .filter(p => !q.trim() || `${p.full} ${p.to} ${p.phone || ''} ${p.email || ''}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => String(b.since || '').localeCompare(String(a.since || '')))
   const optedOut = people.filter(p => p.optedOut)
   const T = tpl[view] || STARTERS[view]
   const messageFor = p => ((p.child && T.child) ? T.child : T.adult).replace(/\{name\}/gi, p.name).replace(/\{to\}/gi, p.to || p.name)
@@ -153,7 +156,7 @@ export default function WinBackPanel({ sendRealEmail }) {
         {/* period for Stopped -- on the same line, its space kept on the other lists so nothing jumps */}
         <select value={months} onChange={e => setMonths(Number(e.target.value))} aria-label="Period"
           style={{ fontSize: 14, marginLeft: 'auto', visibility: view === 'stopped' ? 'visible' : 'hidden' }}>
-          {PERIODS.map(([m, l]) => <option key={m} value={m}>Last {l}</option>)}
+          {PERIODS.map(([m, l]) => <option key={m} value={m}>{l}</option>)}
         </select>
       </div>
 
@@ -209,6 +212,15 @@ export default function WinBackPanel({ sendRealEmail }) {
                 height: '5.8em', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical' }}>{T.adult}</div>}   {/* the same height on every list -- no page jump (Edit shows it all) */}
           </div>
 
+          <div style={{ display: 'flex', gap: 6, marginBottom: 10, alignItems: 'center' }}>
+            <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, phone, email…" style={{ flex: 1, minWidth: 0, fontSize: 15, padding: '8px 10px' }} />
+            <button className="btn btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 38 }} title="Export this list to Excel" onClick={() => {
+              if (!active.length) return alert('Nothing to export.')
+              const rows = active.map(p => ({ Name: p.full, 'Message to': p.child ? `${p.to} (parent)` : p.full, Phone: p.phone || '', Email: p.email || '',
+                [view === 'stopped' ? 'Stopped' : 'Since']: p.since ? new Date(p.since).toLocaleDateString('en-GB') : '', 'Last messaged': log[p.key] ? new Date(log[p.key]).toLocaleDateString('en-GB') : '' }))
+              import('xlsx').then(XLSX => { const ws = XLSX.utils.json_to_sheet(rows), wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Win back'); XLSX.writeFile(wb, `win_back_${view}_${new Date().toISOString().slice(0, 10)}.xlsx`) })
+            }}><KcIcon name="download" size={15} /> Export</button>
+          </div>
           <div className="kc-wb-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }}>
             <button className="btn btn-sm" onClick={() => setPicked(new Set(active.filter(p => daysAgo(log[p.key]) == null || daysAgo(log[p.key]) > 30).map(p => p.key)))}>Tick all not messaged in 30 days</button>
             {picked.size > 0 && <button className="btn btn-sm" onClick={() => setPicked(new Set())}>Untick all</button>}
