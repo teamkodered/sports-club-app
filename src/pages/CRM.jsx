@@ -3603,12 +3603,9 @@ export default function CRM() {
           <EnquiryToDo enquiries={isHeadCoach ? enquiries.filter(e => !e.venue || e.venue !== 'kr-centre') : enquiries} templates={enquiryTemplates} classes={enqClasses}
             onContact={contactEnquiry} onPatch={patchEnquiry} onNotInterested={e => updateEnquiryStatus(e.id, 'not_interested')}
             onOpen={e => { setEnquiryStatusFilter('all'); setEnqSearch(e.name) }} />
-          {/* toolbar: status · + Log new enquiry · Templates · Facebook import, Export on the right */}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-            <button className="btn btn-sm btn-primary" onClick={() => { setShowNewEnquiryForm(true); setEnquiryDraft({ name: '', contact_phone: '', contact_email: '', contact_method: 'call', enquiry_date: new Date().toISOString().split('T')[0], notes: '' }) }}>+ Log new enquiry</button>
-            <button className="btn btn-sm" onClick={() => setEnqTemplatesOpen(true)} title="View, edit and add enquiry message templates">📝 Templates</button>
-          </div>
-
+          {/* filters on the left (one column), + Log new enquiry and Templates on the right (one above the other) */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', gap: 10, alignItems: 'start', marginBottom: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6, minWidth: 0 }}>
           {/* two pills -- press to step to the next: how they got in touch, and stage (with counts) */}
           {(() => {
             const METHODS = [['all', 'All methods'], ['call', 'Call'], ['text', 'Text'], ['email', 'Email'], ['facebook_ad', 'Social media']]
@@ -3619,7 +3616,7 @@ export default function CRM() {
             const pill = (on, colour) => ({ padding: '5px 14px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap',
               border: `1px solid ${on ? colour : 'var(--border)'}`, background: on ? colour + '18' : 'transparent', color: on ? colour : 'var(--text-secondary)', fontWeight: 600 })
             return (
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
                 <button type="button" title="Press for the next way they got in touch" style={pill(enquiryMethodFilter !== 'all', '#378ADD')}
                   onClick={() => setEnquiryMethodFilter(METHODS[(mi + 1) % METHODS.length][0])}>📞 {METHODS[mi][1]} ↻</button>
                 <button type="button" title="Press for the next stage" style={pill(sv !== 'all', sc)}
@@ -3635,13 +3632,19 @@ export default function CRM() {
               const n = k === 'all' ? enquiries.length : enquiries.filter(e => (e.venue || 'kr-centre') === k).length
               return (
                 <button type="button" title="Press for the next venue" onClick={() => setEnqVenue(V[(i + 1) % V.length][0])}
-                  style={{ padding: '5px 14px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)', marginBottom: 10, fontWeight: 600,
+                  style={{ padding: '5px 14px', borderRadius: 20, fontSize: 12, cursor: 'pointer', fontFamily: 'var(--font-sans)', fontWeight: 600,
                     border: `1px solid ${k !== 'all' ? '#378ADD' : 'var(--border)'}`, background: k !== 'all' ? '#378ADD18' : 'transparent', color: k !== 'all' ? '#378ADD' : 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                   <KcIcon name="building" size={14} /> {l} {n} ↻
                 </button>
               )
             })()
           )}
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <button className="btn btn-sm btn-primary" style={{ justifyContent: 'center' }} onClick={() => { setShowNewEnquiryForm(true); setEnquiryDraft({ name: '', contact_phone: '', contact_email: '', contact_method: 'call', enquiry_date: new Date().toISOString().split('T')[0], notes: '' }) }}>+ Log new enquiry</button>
+            <button className="btn btn-sm" style={{ justifyContent: 'center' }} onClick={() => setEnqTemplatesOpen(true)} title="View, edit and add enquiry message templates">📝 Templates</button>
+            </div>
+          </div>
           {showNewEnquiryForm && !editingEnquiryId && enquiryForm()}
           <div style={{ position: 'relative', margin: '4px 0 10px' }}>
             <input type="search" value={enqSearch} onChange={e => setEnqSearch(e.target.value)} placeholder="🔍 Search enquiries — name, phone, email, child's name, notes"
