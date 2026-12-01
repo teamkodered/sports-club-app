@@ -275,6 +275,14 @@ export default function CRM() {
   // combined tabs: the tab in the bar -> the views inside it; each remembers its last view
   const CRM_GROUPS = { enquiries: ['enquiries', 'missed_training', 'winback'], grading_requests: ['grading_requests', 'awards', 'level_up'], marketing: ['marketing', 'posts'], messages: ['messages', 'email', 'parent_requests'] }
   const [groupViews, setGroupViews] = useSyncedPreference('crm_group_views', {})
+  // switching views: keep the pill where it was on the screen (no jumping up or down)
+  const viewPillRef = useRef(null)
+  function keepPillInPlace() {
+    const el = viewPillRef.current; if (!el) return
+    const before = el.getBoundingClientRect().top
+    const fix = () => { const now = viewPillRef.current?.getBoundingClientRect().top; if (now != null && Math.abs(now - before) > 1) window.scrollBy(0, now - before) }
+    requestAnimationFrame(() => { fix(); setTimeout(fix, 60); setTimeout(fix, 250) })
+  }
   function goView(v) {
     const [t, sub] = String(v).split(':')
     const g = Object.keys(CRM_GROUPS).find(k => CRM_GROUPS[k].includes(t))
@@ -3519,8 +3527,8 @@ export default function CRM() {
         const i = Math.max(0, V.findIndex(v => v[0] === curKey)), [, l, ic, c] = V[i]
         return (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-            <button type="button" title="Press for the next view" onClick={() => goView(V[(i + 1) % V.length][0])}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 38, padding: '0 16px', borderRadius: 20, border: `1px solid ${c}`, background: c + '22', color: c, fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)' }}>
+            <button type="button" ref={viewPillRef} title="Press for the next view" onClick={() => { keepPillInPlace(); goView(V[(i + 1) % V.length][0]) }}
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 42, width: 280, maxWidth: '100%', padding: '0 16px', borderRadius: 21, border: `1px solid ${c}`, background: c + '22', color: c, fontWeight: 700, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               <KcIcon name={ic} size={16} color={c} /> {l} ↻</button>
           </div>
         )
