@@ -41,6 +41,8 @@ export default function GradingResults({ group, nextDate, byName, onClose, onDon
         await supabase.from('grading_expressions').update({ result, result_note: note, grading_date: moveTo, grading_list: null, time_slot: null }).eq('id', r.id)
       }
     }
+    // the date just done was also the 'next grading' date: clear it, so new requests go to 'Next grading' until a new date is set
+    if (!moveTo && nextDate && gDate && nextDate <= gDate) await supabase.from('settings').upsert({ key: 'grading_next_date', value: '' }, { onConflict: 'key' })
     setBusy(false)
     if (errors.length) alert('Some didn\'t save:\n' + errors.join('\n') + (errors.some(e => /grading_history|result/.test(e)) ? '\n\n(Run supabase_grading_results.sql)' : ''))
     onDone()
