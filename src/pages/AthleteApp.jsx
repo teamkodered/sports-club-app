@@ -4212,7 +4212,8 @@ export default function AthleteApp() {
     setApData(a => ({ ...(a || {}), pdp_done: updated }))
     const { error } = await supabase.from('athlete_profiles').upsert({ student_id: student.id, pdp_done: updated }, { onConflict: 'student_id' })
     if (error) { setApData(a => ({ ...(a || {}), pdp_done: cur })); alert('Could not save: ' + error.message); return }
-    if (on) revokeHousePoints('pdp_day'); else awardHousePoints('pdp_day')
+    // points once a day: the first tick earns them; unticking doesn't take them back, and re-ticking can't earn them again
+    if (!on) awardHousePoints('pdp_day')
   }
   function openLinkedQuestion(pillar, link) {
     setPillarView(v => ({ ...v, [pillar]: 'questions' }))
@@ -5630,7 +5631,13 @@ export default function AthleteApp() {
       setAttendanceData(prev => prev.map(a => a.id === activeCheckIn.id ? { ...a, ...updates } : a))
       // points: weigh in / weigh out (only when a weight was entered), check out
       const cl = classLabelFor(activeCheckIn.class_id)
-      if (updates[field] != null) await awardHousePoints(showWeightCheckPrompt === 'in' ? 'weigh_in' : 'weigh_out', cl)
+      if (updates[field] != null) {
+        // weigh in / weigh out points count ONCE a day -- a second session the same day (e.g. Khaos then KRBA) doesn't score again
+        const kind = showWeightCheckPrompt === 'in' ? 'Weigh in' : 'Weigh out'
+        const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0)
+        const { data: already } = await supabase.from('points_log').select('id').eq('student_id', student.id).like('point_type', `${kind}%`).gte('awarded_at', dayStart.toISOString()).limit(1)
+        if (!already?.length) await awardHousePoints(showWeightCheckPrompt === 'in' ? 'weigh_in' : 'weigh_out', cl)
+      }
       if (showWeightCheckPrompt === 'out') {
         await awardHousePoints('checkout', cl)
         // ✓ full check-in bonus: checked in, weighed in, weighed out and checked out for this class
