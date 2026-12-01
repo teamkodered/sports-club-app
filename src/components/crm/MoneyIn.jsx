@@ -177,7 +177,8 @@ export default function MoneyIn({ adhocKeywords = [] }) {
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
               <span style={{ fontSize: 26, fontWeight: 800, color: '#1D9E75' }}>{money(cur.total)}</span>
               <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{labelFor(cur.k, view)}{view === 'month' ? ' so far' : ''}</span>
-              {prev && prev.total > 0 && <span style={{ fontSize: 12, fontWeight: 700, color: cur.total >= prev.total ? '#1D9E75' : '#E24B4A' }}>{cur.total >= prev.total ? '▲' : '▼'} {Math.abs(Math.round((cur.total - prev.total) / prev.total * 100))}% vs {labelFor(prev.k, view)}</span>}
+              {cur.total === 0 && <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>nothing in yet{view === 'month' ? ' -- upload this month\'s statement' : ''}</span>}
+              {prev && prev.total > 0 && cur.total > 0 && <span style={{ fontSize: 12, fontWeight: 700, color: cur.total >= prev.total ? '#1D9E75' : '#E24B4A' }}>{cur.total >= prev.total ? '▲' : '▼'} {Math.abs(Math.round((cur.total - prev.total) / prev.total * 100))}% vs {labelFor(prev.k, view)}</span>}
             </div>
           )}
           {/* stacked bars */}
