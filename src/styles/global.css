@@ -2338,3 +2338,11 @@ body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
   .template-grid > .card { flex: 0 0 88vw !important; width: 88vw; }   /* the one being edited: room to type */
   .template-grid p { white-space: normal; overflow-wrap: anywhere; }
 }
+
+/* 📱 Win back on a phone: name on its own line, the three buttons full width underneath; action buttons share a row */
+@media (max-width: 640px) {
+  .kc-wb-row .kc-wb-btns { flex: 1 1 100%; max-width: none !important; }
+  .kc-wb-row .kc-wb-btns .btn { min-height: 44px !important; font-size: 13px; }
+  .kc-wb-actions { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kc-wb-actions .btn { min-height: 44px; justify-content: center; text-align: center; white-space: normal; line-height: 1.2; }
+}

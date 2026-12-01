@@ -144,7 +144,7 @@ export default function WinBackPanel({ sendRealEmail }) {
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-        <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 8 }}>🔁 Win back</div>
+        <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 8, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="refresh" size={20} color="#EF9F27" /> Win back</div>
         {(() => {
           const all = [...LISTS.map(l => [l.key, l.label]), ['referrals', `Referrals${refs?.length ? ` (${refs.length})` : ''}`]]
           const i = Math.max(0, all.findIndex(x => x[0] === view))
@@ -155,7 +155,7 @@ export default function WinBackPanel({ sendRealEmail }) {
       {view === 'referrals' ? (
         <div>
           <div className="card" style={{ padding: 14, marginBottom: 10, fontSize: 14, color: 'var(--text-secondary)' }}>
-            Every member has their own code in the athlete app (🤝 Bring a friend). When a friend uses it — typed as a promo code or from the member’s share link — the referral is credited here as soon as you approve the friend.
+            Every member has their own code in the athlete app (Bring a friend). When a friend uses it — typed as a promo code or from the member’s share link — the referral is credited here as soon as you approve the friend.
           </div>
           {(() => {
             const board = {}
@@ -164,19 +164,20 @@ export default function WinBackPanel({ sendRealEmail }) {
             return top.length > 0 && (
               <div className="card" style={{ padding: 14, marginBottom: 10 }}>
                 <div style={{ fontWeight: 700, marginBottom: 6 }}>Top referrers</div>
-                {top.map(([n, c], i) => <div key={n} style={{ fontSize: 15, padding: '3px 0' }}>{['🥇', '🥈', '🥉'][i] || '•'} {n} — {c}</div>)}
+                {top.map(([n, c], i) => <div key={n} style={{ fontSize: 15, padding: '4px 0', display: 'flex', alignItems: 'center', gap: 8 }}><KcIcon name="medal" size={16} color={['#F5C542', '#C0C7CE', '#CD7F32'][i] || '#6E7781'} /> <span style={{ flex: 1 }}>{n}</span><b>{c}</b></div>)}
               </div>
             )
           })()}
           {refs?.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>No referrals yet.</div>}
           {(refs || []).map(r => (
             <div key={r.id} className="card" style={{ padding: 12, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <div style={{ flex: 1, minWidth: 200, fontSize: 15 }}>
+              <KcIcon name="handshake" size={20} color="#1D9E75" />
+              <div style={{ flex: 1, minWidth: 0, fontSize: 15 }}>
                 <b>{`${r.referrer?.first_name || ''} ${r.referrer?.last_name || ''}`.trim()}</b> brought in <b>{`${r.friend?.first_name || ''} ${r.friend?.last_name || ''}`.trim()}</b>
                 <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{new Date(r.created_at).toLocaleDateString('en-GB')} · code {r.code}</div>
               </div>
-              <label style={{ fontSize: 14, display: 'flex', gap: 6, alignItems: 'center' }}>
-                <input type="checkbox" checked={r.reward_given} onChange={() => toggleReward(r)} /> Thank-you given
+              <label style={{ fontSize: 14, display: 'flex', gap: 8, alignItems: 'center', minHeight: 40 }}>
+                <input type="checkbox" checked={r.reward_given} onChange={() => toggleReward(r)} style={{ width: 20, height: 20 }} /> Thank-you given
               </label>
             </div>
           ))}
@@ -194,7 +195,7 @@ export default function WinBackPanel({ sendRealEmail }) {
           <div className="card" style={{ padding: 12, marginBottom: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <div style={{ fontWeight: 700, flex: 1 }}>Message for this list</div>
-              <button className="btn btn-sm" onClick={() => setEditTpl(v => !v)}>{editTpl ? 'Done' : '✏️ Edit'}</button>
+              <button className="btn btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 36 }} onClick={() => setEditTpl(v => !v)}>{editTpl ? 'Done' : <><KcIcon name="pencil" size={15} /> Edit</>}</button>
             </div>
             {editTpl ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
@@ -209,20 +210,20 @@ export default function WinBackPanel({ sendRealEmail }) {
             ) : <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginTop: 6, whiteSpace: 'pre-wrap' }}>{T.adult}</div>}
           </div>
 
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }}>
+          <div className="kc-wb-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10, alignItems: 'center' }}>
             <button className="btn btn-sm" onClick={() => setPicked(new Set(active.filter(p => daysAgo(log[p.key]) == null || daysAgo(log[p.key]) > 30).map(p => p.key)))}>Tick all not messaged in 30 days</button>
             {picked.size > 0 && <button className="btn btn-sm" onClick={() => setPicked(new Set())}>Untick all</button>}
             <button className="btn btn-sm btn-primary" disabled={!picked.size || !!sending} onClick={emailPicked}>
-              {sending ? `Sending ${sending.done}/${sending.total}…` : `✉️ Email ticked (${picked.size})`}
+              {sending ? `Sending ${sending.done}/${sending.total}…` : <><KcIcon name="mail" size={15} /> Email ticked ({picked.size})</>}
             </button>
           </div>
 
           {active.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>No one on this list right now.</div>}
           {active.map(p => (
-            <div key={p.key} className="card" style={{ padding: 12, marginBottom: 8, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-              <input type="checkbox" checked={picked.has(p.key)} style={{ width: 20, height: 20 }}
+            <div key={p.key} className="card kc-wb-row" style={{ padding: 12, marginBottom: 8, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input type="checkbox" checked={picked.has(p.key)} style={{ width: 22, height: 22, flexShrink: 0 }}
                 onChange={() => setPicked(s => { const n = new Set(s); n.has(p.key) ? n.delete(p.key) : n.add(p.key); return n })} />
-              <div style={{ flex: 1, minWidth: 170 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 16, fontWeight: 600 }}>{p.full}{p.child && <span style={{ fontSize: 12, color: 'var(--text-tertiary)', fontWeight: 400 }}> · parent {p.to}</span>}</div>
                 <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
                   {p.since ? ago(p.since) : 'date not known'}
@@ -230,7 +231,7 @@ export default function WinBackPanel({ sendRealEmail }) {
                   {!p.phone && !p.email ? ' · no phone or email' : ''}
                 </div>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, maxWidth: 360 }}>
+              <div className="kc-wb-btns" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, maxWidth: 360 }}>
                 {p.phone
                   ? <a className="btn btn-sm" style={{ justifyContent: 'center', gap: 6, minHeight: 40, borderColor: '#25D36688' }} href={`https://wa.me/${waNumber(p.phone)}?text=${encodeURIComponent(messageFor(p))}`} target="_blank" rel="noreferrer" onClick={() => logSent(p, 'whatsapp')}><WaIcon size={18} /> WhatsApp</a>
                   : <span className="btn btn-sm" aria-disabled="true" title="No phone number" style={{ justifyContent: 'center', gap: 6, minHeight: 40, opacity: 0.3, pointerEvents: 'none' }}><WaIcon size={18} /> WhatsApp</span>}
