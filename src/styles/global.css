@@ -2323,3 +2323,11 @@ body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
   .ct-cats button { min-height: 40px; font-size: 14px; padding: 0 14px; }
   .ct-grid { grid-template-columns: 1fr; }
 }
+
+/* 🔥 section streaks (athlete home) */
+.kc-bh-sq { position: relative; }
+.kc-bh-flame { position: absolute; top: -8px; left: -8px; font-style: normal; font-size: 11px; font-weight: 800; line-height: 1;
+  padding: 2px 5px; border-radius: 10px; background: #1A1F24; color: #FFB347; border: 1px solid #FF8C2A; box-shadow: 0 0 8px #FF8C2A66; pointer-events: none; }
+.kc-bh-streak, .kc-bh-best { font-size: 11px; font-weight: 800; letter-spacing: 0.5px; padding: 1px 8px; border-radius: 10px; margin-left: 6px; }
+.kc-bh-streak { color: #FFB347; border: 1px solid #FF8C2A88; }
+.kc-bh-best { color: #F5C542; border: 1px solid #F5C54288; }

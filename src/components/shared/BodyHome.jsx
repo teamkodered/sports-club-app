@@ -142,6 +142,31 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
   }, [sessions])
   const overall = Math.round(SECS.reduce((a, s) => a + prog[s.key], 0) / SECS.length * 100)
 
+  // 🔥 streaks + best month per section. A month's % = days with something logged in that section, out of
+  // 5 a week (the same target as the week bars). Hit STREAK_PCT in a month and the streak goes up; miss a
+  // month and it resets. Best month = the highest month so far. The normal monthly reset is unchanged.
+  const STREAK_PCT = 60
+  const monthly = useMemo(() => {
+    const out = {}
+    const now = new Date(), curKey = now.toISOString().slice(0, 7)
+    for (const s of SECS) {
+      const byMonth = {}
+      ;(sessions || []).forEach(w => { if (s.fields.some(f => has(w[f]))) (byMonth[String(w.session_date).slice(0, 7)] ||= new Set()).add(w.session_date) })
+      const pctOf = mk => { const [y, m] = mk.split('-').map(Number), dim = new Date(y, m, 0).getDate(); return Math.min(100, Math.round(((byMonth[mk]?.size || 0) / (dim / 7 * 5)) * 100)) }
+      // streak: completed months back from last month, plus this month once it's reached the mark
+      let streak = 0
+      const d = new Date(now.getFullYear(), now.getMonth() - 1, 15)
+      for (let i = 0; i < 36; i++) { const mk = d.toISOString().slice(0, 7); if (pctOf(mk) >= STREAK_PCT) { streak++; d.setMonth(d.getMonth() - 1) } else break }
+      const thisPct = pctOf(curKey)
+      if (thisPct >= STREAK_PCT) streak++
+      let best = null
+      Object.keys(byMonth).forEach(mk => { const p = pctOf(mk); if (p > 0 && (!best || p > best.pct)) best = { pct: p, month: mk } })
+      out[s.key] = { streak, best, thisPct }
+    }
+    return out
+  }, [sessions])
+  const monLabel = mk => new Date(mk + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'short' })
+
   // like the mockup: the section comes out of its square (slides out, then down); closing plays it
   // backwards (slides up, then in) before the section's own tile is pressed to shut it
   // the page must not move when a square is pressed: the old section code scrolls to the section it
@@ -235,6 +260,8 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
           <div className="kc-bh-hrow2">
             {slots.viewEl && <button type="button" className="kc-bh-chip" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); slots.viewEl.click() }}>📈 VIEW</button>}
             <span>THIS WEEK · {(prog.__days?.[cur.key] || []).filter(Boolean).length} done</span>
+            {monthly[cur.key]?.streak > 0 && <span className="kc-bh-streak">🔥 {monthly[cur.key].streak} month{monthly[cur.key].streak === 1 ? '' : 's'}</span>}
+            {monthly[cur.key]?.best && <span className="kc-bh-best">🏆 Best {monthly[cur.key].best.pct}% ({monLabel(monthly[cur.key].best.month)})</span>}
           </div>
           {/* charges left to right: one bar lit for each day logged this week (not tied to which weekday) */}
           <div className="kc-bh-week">{(() => { const days = prog.__days?.[cur.key] || []; const n = days.filter(Boolean).length; return days.map((_, i) => <i key={i} className={i < n ? 'd' : ''} />) })()}</div>
@@ -250,10 +277,11 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
       {portals}
       <div className="kc-bh-rail" role="navigation" aria-label="Sections" onMouseDown={e => e.stopPropagation()}>
         {SECS.map(s => (
-          <button key={s.key} type="button" className={`kc-bh-sq${openKey === s.key ? ' on' : ''}`} onPointerDown={press} onClick={() => open(s)} title={s.label} aria-label={s.label}
+          <button key={s.key} type="button" className={`kc-bh-sq${openKey === s.key ? ' on' : ''}`} onPointerDown={press} onClick={() => open(s)} title={`${s.label}${monthly[s.key]?.streak ? ` · 🔥 ${monthly[s.key].streak}-month streak` : ''}${monthly[s.key]?.best ? ` · best ${monthly[s.key].best.pct}% (${monLabel(monthly[s.key].best.month)})` : ''} · this month ${monthly[s.key]?.thisPct ?? 0}% (${STREAK_PCT}% keeps the streak)`} aria-label={s.label}
             style={{ '--c': s.colour, '--p': prog[s.key] }}>
             <img src={s.icon} alt="" />
             <small>{Math.round(prog[s.key] * 100)}</small>
+            {monthly[s.key]?.streak > 0 && <em className="kc-bh-flame" title={`${monthly[s.key].streak}-month streak`}>🔥{monthly[s.key].streak}</em>}
           </button>
         ))}
       </div>
