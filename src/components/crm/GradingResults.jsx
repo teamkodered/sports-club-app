@@ -17,9 +17,11 @@ export default function GradingResults({ group, nextDate, byName, onClose, onDon
   const n = k => rows.filter(r => res[r.id] === k).length
 
   async function save() {
-    if (!confirm(`Save results: ${n('pass')} pass, ${n('refer')} refer, ${n('fail')} fail?\n\nPassed students' belts will be updated. Refer / fail move on to the next grading${nextDate ? ` (${new Date(nextDate + 'T12:00:00').toLocaleDateString('en-GB')})` : ''}.`)) return
+    if (!confirm(`Save results: ${n('pass')} pass, ${n('refer')} refer, ${n('fail')} fail?\n\nPassed students' belts will be updated. Refer / fail move on to the next grading.`)) return
     setBusy(true)
     const now = new Date().toISOString(), gDate = rows.find(r => r.grading_date)?.grading_date || null
+    // the next grading: only a date AFTER this one -- otherwise 'Next grading' (no date yet)
+    const moveTo = nextDate && (!gDate || nextDate > gDate) ? nextDate : null
     const errors = []
     for (const r of rows) {
       const result = res[r.id], note = (notes[r.id] || '').trim() || null
@@ -36,7 +38,7 @@ export default function GradingResults({ group, nextDate, byName, onClose, onDon
         await supabase.from('grading_expressions').update({ result, result_note: note, completed_at: now, completed_by: byName }).eq('id', r.id)
       } else {
         // stays open, onto the next grading
-        await supabase.from('grading_expressions').update({ result, result_note: note, grading_date: nextDate || null, grading_list: null, time_slot: null }).eq('id', r.id)
+        await supabase.from('grading_expressions').update({ result, result_note: note, grading_date: moveTo, grading_list: null, time_slot: null }).eq('id', r.id)
       }
     }
     setBusy(false)

@@ -968,7 +968,7 @@ export default function CRM() {
       .map(([k, rows]) => {
         const listName = k.startsWith('list:') ? k.slice(5) : null, d = listName ? rows.find(r => r.grading_date)?.grading_date : null
         return { key: k, rows, listName, waiting: rows.filter(r => !r.coach_approved).length,
-          label: listName ? `🥋 ${listName} · ${d ? fmt(d) : 'date TBC'}` : k === 'none' ? 'No grading date' : `${fmt(k)} Grading` }
+          label: listName ? `🥋 ${listName} · ${d ? fmt(d) : 'date TBC'}` : k === 'none' ? 'Next grading · date TBC' : `${fmt(k)} Grading` }
       })
   }
   // move ticked requests to the Black belt list / back to the next normal grading
@@ -5538,9 +5538,21 @@ export default function CRM() {
                     <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{g.rows.length} request{g.rows.length === 1 ? '' : 's'}{g.waiting ? ` · ${g.waiting} waiting` : ''}</span>
                     <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{openGradingGroups[g.key] ? '▲' : '▼'}</span>
                   </button>
-                  {(g.listName || (isAdmin && g.key !== 'none')) && <div style={{ padding: '0 14px 10px', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {(g.listName || isAdmin) && <div style={{ padding: '0 14px 10px', display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                     {g.listName && <button type="button" className="btn btn-sm" onClick={() => setListDate(g.listName)}>📅 Set date</button>}
-                    {isAdmin && g.key !== 'none' && <button type="button" className="btn btn-sm" style={{ color: '#1D9E75', borderColor: '#1D9E7588' }} onClick={() => setResultsFor(g)}>✓ Grading done -- record results</button>}
+                    {/* Next grading (no date yet): set its date -- everyone on it moves there, and it becomes the date new requests go to */}
+                    {isAdmin && g.key === 'none' && <label className="btn btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>📅 Set date
+                      <input type="date" style={{ fontSize: 13 }} onChange={async e => {
+                        const v = e.target.value; if (!v) return
+                        if (!confirm(`Set the next grading for ${new Date(v + 'T12:00:00').toLocaleDateString('en-GB')}? The ${g.rows.length} on it move there, and new requests will be filed under it.`)) return
+                        const ids = g.rows.map(r => r.id)
+                        const { error } = await supabase.from('grading_expressions').update({ grading_date: v }).in('id', ids)
+                        if (error) return alert(error.message)
+                        await supabase.from('settings').upsert({ key: 'grading_next_date', value: v }, { onConflict: 'key' })
+                        setNextGradingDate(v)
+                        setGradingRequests(prev => prev.map(x => ids.includes(x.id) ? { ...x, grading_date: v } : x))
+                      }} /></label>}
+                    {isAdmin && g.key !== 'none' && (!g.listName || g.rows.some(r => r.grading_date)) && <button type="button" className="btn btn-sm" style={{ color: '#1D9E75', borderColor: '#1D9E7588' }} onClick={() => setResultsFor(g)}>✓ Grading done -- record results</button>}
                   </div>}
                   <div className={`kc-slide${openGradingGroups[g.key] ? ' open' : ''}`}><div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: openGradingGroups[g.key] ? '0 10px 10px' : 0 }}>
               {g.rows.map(r => {
