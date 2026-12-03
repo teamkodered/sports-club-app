@@ -7,7 +7,9 @@ re-uploading ~1 GB per clip, this:
   1. downloads only the first few MB of the clip,
   2. swaps 'hev1' -> 'hvc1' inside the moov box (same length, nothing else moves),
   3. rebuilds the clip in R2 from that patched start + a server-side copy of the
-     rest of the file (R2 multipart upload + UploadPartCopy) -- seconds per clip.
+     rest of the file (R2 multipart upload + UploadPartCopy) -- no full download.
+     R2 needs every part except the last to be the SAME size, so the rest is
+     copied in pieces the size of the patched start (8 MB), 8 at a time.
 Video and audio data are untouched.
 
 Run in the CCTV Synch folder (uses cctv_secrets.py, like the sync script):
@@ -19,6 +21,7 @@ and skipped, and a clip that already says 'hvc1' is left alone.
 import os
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import boto3
@@ -95,16 +98,25 @@ def fix_clip(key):
     if n >= total:
         s3.put_object(Bucket=R2_BUCKET, Key=key, Body=new_head, ContentType=ctype)
     else:
+        # R2: every part except the last must be exactly the same size -- so the rest of the
+        # file is copied server-side in pieces the size of the patched start (n bytes).
+        part_size = n
+        ranges = [(start, min(start + part_size, total) - 1) for start in range(n, total, part_size)]
         up = s3.create_multipart_upload(Bucket=R2_BUCKET, Key=key, ContentType=ctype)
         uid = up['UploadId']
         try:
             p1 = s3.upload_part(Bucket=R2_BUCKET, Key=key, PartNumber=1, UploadId=uid, Body=new_head)
-            p2 = s3.upload_part_copy(Bucket=R2_BUCKET, Key=key, PartNumber=2, UploadId=uid,
-                                     CopySource={'Bucket': R2_BUCKET, 'Key': key}, CopySourceRange=f'bytes={n}-{total - 1}')
-            s3.complete_multipart_upload(Bucket=R2_BUCKET, Key=key, UploadId=uid, MultipartUpload={'Parts': [
-                {'ETag': p1['ETag'], 'PartNumber': 1},
-                {'ETag': p2['CopyPartResult']['ETag'], 'PartNumber': 2},
-            ]})
+
+            def copy_part(idx_rng):
+                idx, (a, b) = idx_rng
+                r = s3.upload_part_copy(Bucket=R2_BUCKET, Key=key, PartNumber=idx, UploadId=uid,
+                                        CopySource={'Bucket': R2_BUCKET, 'Key': key}, CopySourceRange=f'bytes={a}-{b}')
+                return {'ETag': r['CopyPartResult']['ETag'], 'PartNumber': idx}
+
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                copied = list(pool.map(copy_part, enumerate(ranges, start=2)))
+            parts = [{'ETag': p1['ETag'], 'PartNumber': 1}] + sorted(copied, key=lambda x: x['PartNumber'])
+            s3.complete_multipart_upload(Bucket=R2_BUCKET, Key=key, UploadId=uid, MultipartUpload={'Parts': parts})
         except Exception:
             try:
                 s3.abort_multipart_upload(Bucket=R2_BUCKET, Key=key, UploadId=uid)
