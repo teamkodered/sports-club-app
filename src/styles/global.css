@@ -2359,3 +2359,14 @@ body.kc-bh.kc-bh-open .neon-home { padding-bottom: 45vh; }
 }
 /* student record header: invite / login buttons fill their grid cell */
 .kc-sp-actions > * , .kc-sp-actions > * > .btn { width: 100%; justify-content: center; min-height: 40px; box-sizing: border-box; }
+
+/* athlete section panel: once a question is open (e.g. Watt bike) the week bars, quote, "this week" row and the
+   focus prompt slide away, so the question sits just under the section header -- easier to read */
+body.kc-bh .kc-bh-float .kc-bh-hrow2,
+body.kc-bh .kc-bh-float .kc-bh-week,
+body.kc-bh .kc-bh-float .kc-bh-quote,
+body.kc-bh .kc-bh-float .kc-focus { max-height: 140px; overflow: hidden; transition: max-height .28s ease, opacity .2s ease, margin .28s ease, padding .28s ease; }
+body.kc-bh .kc-bh-float:has(.neon-q.is-active) .kc-bh-hrow2,
+body.kc-bh .kc-bh-float:has(.neon-q.is-active) .kc-bh-week,
+body.kc-bh .kc-bh-float:has(.neon-q.is-active) .kc-bh-quote,
+body.kc-bh .kc-bh-float:has(.neon-q.is-active) .kc-focus { max-height: 0; opacity: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; }

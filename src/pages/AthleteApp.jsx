@@ -3082,7 +3082,6 @@ export default function AthleteApp() {
     if (undoWeight(updatedField) < undoWeight(current)) { const prev = current; offerUndo(WELLBEING_QUESTIONS.find(q => q.key === field)?.label || field, () => saveWellbeingField(field, () => prev)) }
     const newWellbeing = { ...todaysWellbeing, [field]: updatedField }
     const q = WELLBEING_QUESTIONS.find(q => q.key === field)
-    if (q) checkF2fQuestionPoints({ wellbeing: { [field]: current } }, { wellbeing: { [field]: updatedField } }, [{ sectionKey: 'wellbeing', questionLabel: q.label }])
     setTodaysWellbeing(newWellbeing) // optimistic local update
 
     const existing = sessions.find(s => s.session_date === todaysDate)
@@ -3098,7 +3097,11 @@ export default function AthleteApp() {
       if (!error && data) setSessions(prev => [data, ...prev])
     }
     if (error) alert('Error saving: ' + error.message)
-    else flashSaved(confirmMsg || describeWellbeingChange(field, current, updatedField))
+    else {
+      // points only once the entry is safely saved
+      if (q) checkF2fQuestionPoints({ wellbeing: { [field]: current } }, { wellbeing: { [field]: updatedField } }, [{ sectionKey: 'wellbeing', questionLabel: q.label }])
+      flashSaved(confirmMsg || describeWellbeingChange(field, current, updatedField))
+    }
     setSavingWellbeing(false)
   }
 
@@ -3160,8 +3163,6 @@ export default function AthleteApp() {
     if (undoWeight(updatedField) < undoWeight(current)) { const prev = current; offerUndo(field === 'videoAnalysis' ? 'Video Analysis' : (MENTALITY_QUESTIONS.find(q => q.key === field)?.label || field), () => saveMentalityField(field, () => prev)) }
     const newLog = { ...todaysMentalityLog, [field]: updatedField }
     const q = MENTALITY_QUESTIONS.find(q => q.key === field)
-    if (q) checkF2fQuestionPoints({ mentality_log: { [field]: current } }, { mentality_log: { [field]: updatedField } }, [{ sectionKey: 'mentality', questionLabel: q.label }])
-    else if (field === 'videoAnalysis') checkF2fQuestionPoints({ mentality_log: { [field]: current } }, { mentality_log: { [field]: updatedField } }, [{ sectionKey: 'tactical', questionLabel: 'Video analysis' }])   // Tactical question
     setTodaysMentalityLog(newLog)
 
     const existing = sessions.find(s => s.session_date === todaysDate)
@@ -3177,7 +3178,12 @@ export default function AthleteApp() {
       if (!error && data) setSessions(prev => [data, ...prev])
     }
     if (error) alert('Error saving: ' + error.message)
-    else flashSaved()
+    else {
+      // points only once the entry is safely saved
+      if (q) checkF2fQuestionPoints({ mentality_log: { [field]: current } }, { mentality_log: { [field]: updatedField } }, [{ sectionKey: 'mentality', questionLabel: q.label }])
+      else if (field === 'videoAnalysis') checkF2fQuestionPoints({ mentality_log: { [field]: current } }, { mentality_log: { [field]: updatedField } }, [{ sectionKey: 'tactical', questionLabel: 'Video analysis' }])   // Tactical question
+      flashSaved()
+    }
     setSavingMentalityLog(false)
   }
 
@@ -3398,7 +3404,6 @@ export default function AthleteApp() {
     const todaysDateForCheck = new Date().toISOString().split('T')[0]
     const existingForCheck = sessions.find(s => s.session_date === todaysDateForCheck)
     const oldValue = existingForCheck?.[dbField]
-    checkF2fQuestionPoints({ [dbField]: oldValue }, { [dbField]: newValue }, questionsAffectedByPhysicalSave(dbField, newValue))
     localSetter(newValue) // optimistic local update, applies immediately regardless of queue position
     setSavingPhysical(true)
     const runSave = async () => {
@@ -3418,8 +3423,10 @@ export default function AthleteApp() {
         error = insertErr
         if (!error && data) { todaysSessionIdRef.current = data.id; setSessions(prev => [data, ...prev]) }
       }
-      if (error) alert('Error saving: ' + error.message)
-      else flashSaved(confirmMsg)
+      if (error) { alert('Error saving: ' + error.message); return }
+      // points only once the entry is safely saved
+      checkF2fQuestionPoints({ [dbField]: oldValue }, { [dbField]: newValue }, questionsAffectedByPhysicalSave(dbField, newValue))
+      flashSaved(confirmMsg)
     }
     physicalSaveQueueRef.current = physicalSaveQueueRef.current.then(runSave, runSave)
     await physicalSaveQueueRef.current
@@ -3443,6 +3450,9 @@ export default function AthleteApp() {
         { const prevQ = todaysTechniques; await savePhysicalField('techniques', [...todaysTechniques, { style: questionLabel, category: 'Quick log', technique: 'Quick log', note: '', quickLogged: true }], setTodaysTechniques); offerUndo('Quick log', () => savePhysicalField('techniques', prevQ, setTodaysTechniques)) }
       } else if (sectionKey === 'tactical') {
         { const prevQ = todaysTactical; await savePhysicalField('tactical', [...todaysTactical, { category: questionLabel, item: 'Quick log', note: '', quickLogged: true, at: new Date().toISOString() }], setTodaysTactical); offerUndo('Quick log', () => savePhysicalField('tactical', prevQ, setTodaysTactical)) }
+      } else if (sectionKey === 'physical' && !/stretch/i.test(questionLabel)) {
+        flashSaved(`Open ${questionLabel} and enter your result to log it`)
+        return
       } else if (sectionKey === 'physical') {
         if (RUN_CATEGORY_TARGET_LABELS[questionLabel]) {
           { const prevQ = todaysRunning; await savePhysicalField('running', [...todaysRunning, { category: RUN_CATEGORY_TARGET_LABELS[questionLabel], sets: [], quickLogged: true }], setTodaysRunning); offerUndo('Quick log', () => savePhysicalField('running', prevQ, setTodaysRunning)) }
@@ -3610,6 +3620,15 @@ export default function AthleteApp() {
     'Running': 'running', 'Watt Bike': 'watt_bike', 'Bodyweight': 'bodyweight',
     'Stretch flows': 'stretch_flows', 'SnC': 'snc', 'Other session': 'other_session',
   }
+  // a physical entry counts once it holds a real result: a set with a value, an interval / routine, or a wearable
+  // import -- an empty "quick log" (no data) doesn't count and scores nothing
+  function physHasData(e) {
+    if (e == null || e === '') return false
+    if (typeof e === 'string') return e !== 'Quick logged'
+    if (!e.quickLogged) return true
+    const setHas = (e.sets || []).some(x => x && Object.values(x).some(v => v !== '' && v != null && v !== false))
+    return setHas || !!e.interval_mode || !!e.source || !!e.wearable_id || !!(e.routine && e.description)
+  }
   function questionLogged(sectionKey, questionLabel, s) {
     if (s?.custom_q && s.custom_q[`${sectionKey}::${questionLabel}`]) return true   // added questions
     if (/^video analysis$/i.test(questionLabel || '')) return !!(s?.mentality_log?.videoAnalysis?.entries?.length > 0)
@@ -3632,12 +3651,12 @@ export default function AthleteApp() {
       return cat ? cat.tests.some(t => s.test?.[t.name] != null && s.test[t.name] !== '') : false
     }
     if (sectionKey === 'physical' && RUN_CATEGORY_TARGET_LABELS[questionLabel]) {
-      return toEntries(s.running).some(e => e.category === RUN_CATEGORY_TARGET_LABELS[questionLabel])
+      return toEntries(s.running).some(e => e.category === RUN_CATEGORY_TARGET_LABELS[questionLabel] && physHasData(e))
     }
     if (sectionKey === 'physical' && PHYSICAL_FIELD_TARGET_LABELS[questionLabel]) {
       const field = PHYSICAL_FIELD_TARGET_LABELS[questionLabel]
       const v = s[field]
-      return Array.isArray(v) ? v.length > 0 : (v && typeof v === 'object' ? Object.keys(v).length > 0 : !!v)
+      return Array.isArray(v) ? v.some(physHasData) : (v && typeof v === 'object' ? Object.keys(v).length > 0 : !!v)
     }
     return SECTION_FIELD_CHECK[sectionKey] ? SECTION_FIELD_CHECK[sectionKey](s) : false
   }
@@ -3650,7 +3669,7 @@ export default function AthleteApp() {
     if (/^video analysis$/i.test(questionLabel || '')) return (s?.mentality_log?.videoAnalysis?.entries || []).length
     if (sectionKey === 'tactical') return (s.tactical || []).filter(t => t.category === questionLabel).length
     if (sectionKey === 'physical' && RUN_CATEGORY_TARGET_LABELS[questionLabel]) {
-      return toEntries(s.running).filter(e => e.category === RUN_CATEGORY_TARGET_LABELS[questionLabel]).length
+      return toEntries(s.running).filter(e => e.category === RUN_CATEGORY_TARGET_LABELS[questionLabel] && physHasData(e)).length
     }
     return questionLogged(sectionKey, questionLabel, s) ? 1 : 0
   }
@@ -4711,7 +4730,7 @@ export default function AthleteApp() {
         {focusTip === `${sectionKey}::${questionLabel}` && (
           <span className="neon-q-focus-tip" onClick={e => { e.stopPropagation(); setFocusTip(null) }}>🎯 This is one of your monthly focus points -- it scores every day you log it.</span>
         )}
-        {!SHOW_DWM && fq(focusSec || sectionKey, questionLabel).includes('is-focus') && (
+        {!SHOW_DWM && fq(focusSec || sectionKey, questionLabel).includes('is-focus') && !(sectionKey === 'physical' && !/stretch/i.test(questionLabel)) && (
           <span role="button" tabIndex={0} className="neon-q-done" style={{ '--qa': accent }}
             onClick={async e => { e.stopPropagation(); await quickDoneQuestion(sectionKey, questionLabel, doneStyle); if (['technique', 'tactical', 'mentality'].includes(sectionKey)) setDoneNote({ sec: sectionKey, label: questionLabel, stage: 'ask', text: '' }) }}>
             ✓ DONE{byPeriod.day.done > 0 ? ` · ${byPeriod.day.done}` : ''}
@@ -6523,11 +6542,10 @@ export default function AthleteApp() {
                 const togglePhysicalLog = key => {
                   setActivePhysicalCategory(cur => cur === key ? null : key)
                 }
+                // hold-to-quick-log removed for Running / Watt bike / Bodyweight: they need a result entered to count
                 const handleQuickLog = key => {
-                  if (key === 'running') quickLogArrayField('running', todaysRunning, setTodaysRunning)
-                  else if (key === 'watt_bike') quickLogArrayField('watt_bike', todaysWattBike, setTodaysWattBike)
-                  else if (key === 'bodyweight') quickLogArrayField('bodyweight', todaysBodyweight, setTodaysBodyweight)
-                  else if (key === 'stretch') quickLogStretch()
+                  if (key === 'stretch') quickLogStretch()
+                  else setActivePhysicalCategory(key)   // open it to enter the result instead
                 }
                 // Opens one Physical detail panel and explicitly closes the
                 // other three, so only one is ever open at a time --

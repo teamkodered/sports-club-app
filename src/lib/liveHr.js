@@ -16,6 +16,9 @@ export const HR_ZONES = [
 ]
 export const zoneOf = (bpm, max) => { const r = bpm / max; let z = null; for (const zz of HR_ZONES) if (r >= zz.from) z = zz; return z }
 export const bluetoothSupported = () => typeof navigator !== 'undefined' && !!navigator.bluetooth
+// iPhone / iPad running the app in Bluefy: it only broadcasts the heart rate while its screen is on and in front
+export const isIosBluefy = () => typeof navigator !== 'undefined' && !!navigator.bluetooth && (/iPhone|iPad|iPod/i.test(navigator.userAgent) || /Bluefy/i.test(navigator.userAgent))
+export const BLUEFY_KEEP_OPEN = 'iPhone (Bluefy): keep this screen open -- don\u2019t lock the phone or switch apps, or your heart rate stops broadcasting.'
 
 export function useLiveHeartRate({ studentId, maxHr = 190 }) {
   const [device, setDevice] = useState(null)

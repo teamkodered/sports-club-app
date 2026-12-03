@@ -288,7 +288,13 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
 
   async function saveEdit() {
     setSaving(true)
-    const { house_id, house_name, ...studentFields } = editForm
+    const { house_id, house_name, date_of_birth, ...studentFields } = editForm
+    // date of birth lives on the member record
+    if (date_of_birth !== undefined && (date_of_birth || null) !== (localStudent.members?.date_of_birth || null)) {
+      const { error } = await supabase.from('members').update({ date_of_birth: date_of_birth || null }).eq('id', localStudent.member_id)
+      if (error) alert('Could not save date of birth: ' + error.message)
+      else setLocalStudent(s => ({ ...s, members: { ...s.members, date_of_birth: date_of_birth || null } }))
+    }
     await supabase.from('students').update({ ...studentFields, house_name }).eq('id', localStudent.id)
     const beltChanged = (studentFields.pka_belt !== undefined && studentFields.pka_belt !== localStudent.pka_belt) || (studentFields.krba_level !== undefined && studentFields.krba_level !== localStudent.krba_level)
     if (beltChanged) {
@@ -299,7 +305,7 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
     if (house_id !== undefined && memberId) {
       await supabase.from('members').update({ house_id }).eq('id', localStudent.member_id)
     }
-    setLocalStudent(s => ({ ...s, ...studentFields, members: { ...s.members, house_id } }))
+    setLocalStudent(s => ({ ...s, ...studentFields, members: { ...s.members, house_id, ...(date_of_birth !== undefined ? { date_of_birth: date_of_birth || null } : {}) } }))
     setEditing(false)
     setSaving(false)
   }
@@ -590,7 +596,7 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
                     classes={assignedClasses.filter(a => !isPastAssignment(a) && a.classes).map(a => ({ id: a.class_id, ...a.classes }))} />
                   {isAdmin && (
                     <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-                      <button className="btn btn-sm" onClick={() => { setEditForm({ pka_belt: localStudent.pka_belt, krba_level: localStudent.krba_level, age_category: localStudent.age_category, competition_team: localStudent.competition_team, weight_kg: localStudent.weight_kg, weight_category: localStudent.weight_category, media_restriction: localStudent.media_restriction, media_notes: localStudent.media_notes, medical_conditions: localStudent.medical_conditions, medication: localStudent.medication, house_id: localStudent.members?.house_id || '', is_kr: localStudent.is_kr || false, is_pts: localStudent.is_pts || false, is_leader: localStudent.is_leader || false, is_coach: localStudent.is_coach || false, ...('app_access' in localStudent ? { app_access: !!localStudent.app_access } : {}), class_schedule: localStudent.class_schedule || '', class_time: localStudent.class_time || '', class_time_2: localStudent.class_time_2 || '', house_name: localStudent.house_name || '' }); setEditing(true) }}>Edit record</button>
+                      <button className="btn btn-sm" onClick={() => { setEditForm({ date_of_birth: localStudent.members?.date_of_birth || '', pka_belt: localStudent.pka_belt, krba_level: localStudent.krba_level, age_category: localStudent.age_category, competition_team: localStudent.competition_team, weight_kg: localStudent.weight_kg, weight_category: localStudent.weight_category, media_restriction: localStudent.media_restriction, media_notes: localStudent.media_notes, medical_conditions: localStudent.medical_conditions, medication: localStudent.medication, house_id: localStudent.members?.house_id || '', is_kr: localStudent.is_kr || false, is_pts: localStudent.is_pts || false, is_leader: localStudent.is_leader || false, is_coach: localStudent.is_coach || false, ...('app_access' in localStudent ? { app_access: !!localStudent.app_access } : {}), class_schedule: localStudent.class_schedule || '', class_time: localStudent.class_time || '', class_time_2: localStudent.class_time_2 || '', house_name: localStudent.house_name || '' }); setEditing(true) }}>Edit record</button>
                       {!embedded && (localStudent.is_kr || localStudent.is_pts || localStudent.discipline === 'KRBA') && (
                         <a href={`/athletes?id=${localStudent.id}`} className="btn btn-sm btn-primary">🏅 View athlete profile</a>
                       )}
@@ -607,6 +613,7 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
                         {belts.map(b => <option key={b}>{b}</option>)}
                       </select>
                     </div>
+                    <div className="field"><label>Date of birth</label><input type="date" value={editForm.date_of_birth || ''} onChange={e => setEditForm(f => ({ ...f, date_of_birth: e.target.value }))} /></div>
                     <div className="field"><label>Age category</label><input value={editForm.age_category || ''} onChange={e => setEditForm(f => ({ ...f, age_category: e.target.value }))} /></div>
                   </div>
                   <div className="field-row">

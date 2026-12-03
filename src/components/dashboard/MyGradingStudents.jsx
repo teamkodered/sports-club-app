@@ -119,7 +119,7 @@ export default function MyGradingStudents() {
   if (!rows) return null
   if (!rows.length) {
     // nothing waiting (e.g. the grading's done): hide the card -- it only stays to set up 'My classes' the first time
-    if (!isAdmin || mineSaved?.length) return null
+    return null   // nothing waiting for a coach OK: no card (⚙ My classes is on the card whenever there's someone to confirm)
     return (
       <div className="card" style={{ marginBottom: 16, border: '1px dashed #8B5CF666' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

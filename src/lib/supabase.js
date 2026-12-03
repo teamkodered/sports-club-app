@@ -13,7 +13,28 @@ const client = createClient(
   supabaseAnonKey || 'placeholder',
   // Requests could sit waiting forever after the phone / tab had been asleep (the browser lock
   // supabase-js uses around the login session never got released). Run without that lock.
-  { auth: { lock: async (_name, _timeout, fn) => await fn() } }
+  { auth: { lock: async (_name, _timeout, fn) => await fn() },
+    // a brief signal drop ("TypeError: Failed to fetch") on a phone. Reads are retried (up to twice). Saves are only
+    // retried when the phone says it was offline (so the save never left the phone -- no risk of saving twice): it
+    // waits up to 10 s for the signal to come back, then tries once more. Otherwise a clear "no connection" message.
+    global: { fetch: async (input, init) => {
+      const method = String(init?.method || 'GET').toUpperCase(), isRead = method === 'GET' || method === 'HEAD'
+      for (let i = 0; ; i++) {
+        try { return await fetch(input, init) }
+        catch (e) {
+          if (init?.signal?.aborted || !(e instanceof TypeError)) throw e
+          const offline = typeof navigator !== 'undefined' && navigator.onLine === false
+          if (i < 2 && (isRead || (offline && i === 0))) {
+            if (offline) { for (let t = 0; t < 20 && navigator.onLine === false; t++) await new Promise(r => setTimeout(r, 500)) }
+            else await new Promise(r => setTimeout(r, 800 * (i + 1)))
+            continue
+          }
+          const err = new Error("it wasn't saved -- check your signal / Wi-Fi and try again.")
+          err.name = 'No connection'
+          throw err
+        }
+      }
+    } } }
 )
 
 // View-only access: on a page the user may only view, table writes are refused

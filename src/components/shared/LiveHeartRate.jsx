@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { isIosBluefy, BLUEFY_KEEP_OPEN } from '../../lib/liveHr.js'
 import * as NHR from '../../lib/nativeHr.js'
 
 // Live heart rate from a Bluetooth chest strap (Polar H10 or any strap using the
@@ -143,6 +144,7 @@ function WebHeartRate({ live, onSave }) {
             </div>
             {recording && <div style={{ marginLeft: 'auto', fontFamily: 'Orbitron, sans-serif', fontSize: 18 }}>⏺ {mmss(elapsed)}</div>}
           </div>
+          {isIosBluefy() && <p style={{ fontSize: 12, color: '#F5C542', margin: '0 0 8px', fontWeight: 600 }}>📱 {BLUEFY_KEEP_OPEN}</p>}
           <div style={{ display: 'flex', gap: 4, height: 8, marginBottom: 10 }}>
             {ZONES.map(zz => <div key={zz.n} style={{ flex: 1, borderRadius: 4, background: zz.colour, opacity: z?.n === zz.n ? 1 : 0.25 }} />)}
           </div>

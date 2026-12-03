@@ -248,7 +248,17 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
       const top = rail.getBoundingClientRect().top - host.getBoundingClientRect().top + i * 62   // level with its own square (slides out of it)
       wrap.classList.add('kc-bh-float'); wrap.style.top = `${Math.max(0, top)}px`
     }
-    return () => { head.remove(); foot.remove(); wrap.classList.remove('kc-bh-float'); wrap.style.top = '' }
+    // opening a question: bring the panel's header to the top of the screen so the question sits right under it
+    const onQ = ev => {
+      if (!ev.target.closest?.('.neon-q')) return
+      setTimeout(() => {
+        if (!wrap.querySelector('.neon-q.is-active')) return
+        const y = wrap.getBoundingClientRect().top + window.scrollY - 8
+        if (Math.abs(window.scrollY - y) > 4) window.scrollTo({ top: y, behavior: 'smooth' })
+      }, 320)
+    }
+    wrap.addEventListener('click', onQ)
+    return () => { wrap.removeEventListener('click', onQ); head.remove(); foot.remove(); wrap.classList.remove('kc-bh-float'); wrap.style.top = '' }
   }, [openKey])
   const cur = SECS.find(x => x.key === openKey)
   const portals = cur && slots ? (
