@@ -49,7 +49,7 @@ import VideoMeasureTool from '../components/shared/VideoMeasureTool.jsx'
 import PunchCountTool from '../components/shared/PunchCountTool.jsx'
 import { assignmentActiveOn, isPastAssignment, isFutureAssignment, askAssignmentDates, insertAssignment, endAssignment, setAssignmentDates, todayISO, fmtDMY } from '../lib/classAssignments.jsx'
 import { PDP_GOLD, pdpLinksFor, PdpNotes, PdpAddModal, pdpSectionKey, pdpLinkKey, pdpPillarForSection, pdpLinkForLine, pdpVisibleToAthlete, PDP_AREA_FOR_PILLAR } from '../components/shared/pdpLinks.jsx'
-import { newRunId, runKey, isSuicideTest, suicideMetres, SUICIDE_PRESETS, EffortSwitcher, SuicideInput } from '../components/shared/RunEfforts.jsx'
+import { newRunId, runKey, isSuicideTest, suicideMetres, SUICIDE_PRESETS, EffortSwitcher, SuicideInput, bigNums, OnOffBoxes } from '../components/shared/RunEfforts.jsx'
 import SectionRopes from '../components/shared/SectionRopes.jsx'
 import NeonTileIcon from '../components/shared/NeonTileIcon.jsx'
 import StatOutline from '../components/shared/StatOutline.jsx'
@@ -193,22 +193,7 @@ function DualSetInput({ sets, onChange, fields }) {
 // boxes, combined into the same "X seconds on Y seconds off" text used
 // by the presets, so it stores and displays identically either way.
 function OnOffInput({ onAdd }) {
-  const [on, setOn] = useState('')
-  const [off, setOff] = useState('')
-  function submit() {
-    if (!on || !off) return
-    onAdd(`${on} seconds on ${off} seconds off`)
-    setOn(''); setOff('')
-  }
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <input type="number" inputMode="decimal" value={on} onChange={e => setOn(e.target.value)} placeholder="Seconds on"
-        style={{ width: 82, padding: '4px 6px', border: '1px solid var(--border-strong)', borderRadius: 6, fontSize: 12, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)' }} />
-      <input type="number" inputMode="decimal" value={off} onChange={e => setOff(e.target.value)} placeholder="Seconds off"
-        style={{ width: 82, padding: '4px 6px', border: '1px solid var(--border-strong)', borderRadius: 6, fontSize: 12, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)' }} />
-      <button type="button" className="btn btn-sm" disabled={!on || !off} onClick={submit} style={{ fontSize: 11 }}>Add</button>
-    </div>
-  )
+  return <OnOffBoxes onAdd={onAdd} colour="#E24B4A" />
 }
 
 // A free-text field with an explicit Save button, for anywhere a
@@ -10698,14 +10683,10 @@ export default function AthleteProfiles() {
                     const cat = RUN_CATEGORY_CARDS.find(c => c.key === expandedHomeRun)
                     return (
                       <div className="card neon-qpanel neon-q-physical neon-run-panel" style={{ marginBottom: 8 }}>
-                        <EffortSwitcher efforts={efforts} currentKey={current?.k} isNew={!current} onPick={pickEffort} onNew={() => pickEffort('__new__')} />
+                        <EffortSwitcher efforts={efforts} currentKey={current?.k} isNew={!current} onPick={pickEffort} onNew={() => pickEffort('__new__')} onRemove={current ? removeCurrentEffort : null} />
                         {PdpNotes({ links: pdpInfo('physical', `run:${expandedHomeRun}`).links })}
                         {PdpAddButton({ target: { pillar: 'physical', pillarLabel: 'Physical', q: `run:${expandedHomeRun}`, item: null, label: (RUN_CATEGORY_CARDS.find(c => c.key === expandedHomeRun)?.label || expandedHomeRun) }, style: { marginBottom: 8 } })}
                         {isLegacySuicide && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '0 0 8px' }}>This suicide effort was logged before end lines were recorded — its results are kept as entered. Tap + New effort to log end lines.</p>}
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-                          <button type="button" className="btn btn-sm neon-danger" style={{ fontSize: 11 }}
-                            disabled={!current} onClick={removeCurrentEffort}>✕ Remove effort</button>
-                        </div>
                         <div className="field"><label>Specific test</label>
                           {expandedHomeRun === 'Timed Sprints' && <button type="button" className="btn btn-sm" style={{ fontSize: 11, marginBottom: 8 }} onClick={() => setVideoTool({ mode: 'sprint', distance: (/(\d+(?:\.\d+)?)\s*m\b/.exec(entry.test || '') || [])[1] || '', label: v => `Add ${v}s to ${entry.test || 'this effort'}`, onSave: v => upsert({ ...entry, sets: [...(entry.sets || []).filter(x => x !== '' && x != null), String(v)] }) })}>📹 Time a sprint from video</button>}
                           {runPk.bar}

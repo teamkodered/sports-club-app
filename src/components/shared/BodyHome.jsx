@@ -14,7 +14,7 @@ const SECS = [
   { key: 'tactical',  tile: 'neon-tr',     label: 'Tactical',   colour: '#FF2A2A', icon: '/logos/neon/tactical.png',   fields: ['tactical'],
     regions: [[50, 0, 16, 17]] },
   { key: 'wellbeing', tile: 'neon-bottom', label: 'Foundation', colour: '#C93BFF', icon: '/logos/neon/foundation.png', fields: ['wellbeing'],
-    regions: [[25.5, 17, 49, 22], [0, 96, 100, 4]] },
+    regions: [[25.5, 17, 49, 22]] },   // torso only (no strip along the feet)
   { key: 'physical',  tile: 'neon-br',     label: 'Physical',   colour: '#E6B800', icon: '/logos/neon/physical.png',   fields: ['running', 'watt_bike', 'bodyweight', 'stretch_flows', 'snc', 'other_session'],
     regions: [[0, 20, 25.5, 42], [74.5, 20, 25.5, 42]] },
 ]
@@ -175,7 +175,8 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
     if (window.__kcHold) return
     const st = window.scrollTo, siv = Element.prototype.scrollIntoView
     window.__kcHold = true; window.scrollTo = () => {}; Element.prototype.scrollIntoView = function () {}
-    setTimeout(() => { window.scrollTo = st; Element.prototype.scrollIntoView = siv; window.__kcHold = false }, 1300)
+    // only while the slide plays (was 1.3 s, which let late scrolls through afterwards); our own scroll uses nativeScroll
+    setTimeout(() => { window.scrollTo = st; Element.prototype.scrollIntoView = siv; window.__kcHold = false }, 700)
   }
   // which section was open when the finger went down (the page's tap-outside handler can shut it
   // before the click arrives -- so the click must not read that as "nothing open" and reopen it)
@@ -186,28 +187,43 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
   // scroll (the page's scroll guard is on during a press), so there's no open-then-scroll or down-then-up.
   useEffect(() => { try { const old = window.history.scrollRestoration; window.history.scrollRestoration = 'manual'; return () => { window.history.scrollRestoration = old } } catch { return undefined } }, [])
   const nativeScroll = useRef(typeof window !== 'undefined' ? window.scrollTo.bind(window) : null)
-  const showSection = () => {
+  // Each section has its OWN fixed place (Dec 2026): the page sits with the Sessions / Results / PDP tiles at the top,
+  // unless that would leave the section's square (where it slides out) low on the screen -- then the square goes
+  // near the top instead. Worked out from the page, not from where you happen to be, so it's the same every time.
+  const showSection = s => {
     const tiles = document.querySelector('.neon-stat')
-    const anchor = tiles ? tiles.getBoundingClientRect().top : null
-    if (anchor == null) return
-    const top = Math.max(0, window.scrollY + anchor - 12)
-    if (Math.abs(top - window.scrollY) > 4) nativeScroll.current?.({ top, behavior: 'smooth' })
+    if (!tiles) return
+    const y = window.scrollY, vh = window.innerHeight
+    const statsTop = y + tiles.getBoundingClientRect().top - 12
+    const i = Math.max(0, SECS.findIndex(x => x.key === s?.key))
+    const sq = document.querySelectorAll('.kc-bh-rail .kc-bh-sq')[i]
+    const sqTop = sq ? y + sq.getBoundingClientRect().top : statsTop
+    const top = Math.max(0, (sqTop - statsTop) > vh * 0.45 ? sqTop - 90 : statsTop)
+    if (Math.abs(top - y) > 4) nativeScroll.current?.({ top, behavior: 'smooth' })
+  }
+  // hold the page's height while a section closes / swaps, so it never gets shorter and snaps up to the header
+  const holdHeight = ms => {
+    const home = document.querySelector('.neon-home'); if (!home) return
+    home.style.minHeight = `${home.offsetHeight}px`
+    clearTimeout(holdHeight.t); holdHeight.t = setTimeout(() => { home.style.minHeight = '' }, ms)
   }
   const open = s => {
     if (busy) return
     const was = downOpen.current ?? openKey
     downOpen.current = null
     const cur = SECS.find(x => x.key === was)
-    if (!cur) { if (!tileEl(s)?.classList.contains('is-open')) { showSection(); tileEl(s)?.click() } return }
+    if (!cur) { if (!tileEl(s)?.classList.contains('is-open')) { showSection(s); tileEl(s)?.click() } return }
     const wrap = tileEl(cur)?.parentElement
-    if (cur.key !== s.key) showSection()
+    const swap = cur.key !== s.key
+    holdHeight(swap ? 1200 : 700)
+    if (swap) showSection(s)
     setBusy(true); wrap?.classList.add('kc-closing')
     setTimeout(() => {
       wrap?.classList.remove('kc-closing')
       if (tileEl(cur)?.classList.contains('is-open')) tileEl(cur).click()
-      if (cur.key !== s.key) setTimeout(() => { if (!tileEl(s)?.classList.contains('is-open')) tileEl(s)?.click() }, 30)
+      if (swap && !tileEl(s)?.classList.contains('is-open')) tileEl(s)?.click()   // straight on: no pause between the two slides
       setBusy(false)
-    }, 520)
+    }, 300)
   }
   // tapping off the open section (anywhere else on the page) also plays the closing slide:
   // catch the tap before the page's own tap-outside handler snaps it shut

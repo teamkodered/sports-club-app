@@ -53,7 +53,7 @@ import VideoMeasureTool from '../components/shared/VideoMeasureTool.jsx'
 import PunchCountTool from '../components/shared/PunchCountTool.jsx'
 import { assignmentActiveOn, isPastAssignment, isFutureAssignment, askAssignmentDates, insertAssignment, endAssignment, setAssignmentDates, todayISO, fmtDMY } from '../lib/classAssignments.jsx'
 import { PDP_GOLD, pdpLinksFor, PdpNotes, PdpAddModal, pdpSectionKey, pdpLinkKey, pdpPillarForSection, pdpLinkForLine, pdpVisibleToAthlete, PDP_AREA_FOR_PILLAR } from '../components/shared/pdpLinks.jsx'
-import { newRunId, runKey, isSuicideTest, suicideMetres, SUICIDE_PRESETS, EffortSwitcher, SuicideInput } from '../components/shared/RunEfforts.jsx'
+import { newRunId, runKey, isSuicideTest, suicideMetres, SUICIDE_PRESETS, EffortSwitcher, SuicideInput, bigNums, OnOffBoxes } from '../components/shared/RunEfforts.jsx'
 import LeagueBoard from './LeagueBoard.jsx'
 import SectionRopes from '../components/shared/SectionRopes.jsx'
 import NeonTileIcon from '../components/shared/NeonTileIcon.jsx'
@@ -312,22 +312,7 @@ function DualSetInput({ sets, onChange, fields }) {
 // boxes, combined into the same "X seconds on Y seconds off" text used
 // by the presets, so it stores and displays identically either way.
 function OnOffInput({ onAdd }) {
-  const [on, setOn] = useState('')
-  const [off, setOff] = useState('')
-  function submit() {
-    if (!on || !off) return
-    onAdd(`${on} seconds on ${off} seconds off`)
-    setOn(''); setOff('')
-  }
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <input type="number" inputMode="decimal" value={on} onChange={e => setOn(e.target.value)} placeholder="Seconds on"
-        style={{ width: 82, padding: '4px 6px', border: '1px solid var(--border-strong)', borderRadius: 6, fontSize: 12, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)' }} />
-      <input type="number" inputMode="decimal" value={off} onChange={e => setOff(e.target.value)} placeholder="Seconds off"
-        style={{ width: 82, padding: '4px 6px', border: '1px solid var(--border-strong)', borderRadius: 6, fontSize: 12, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)' }} />
-      <button type="button" className="btn btn-sm" disabled={!on || !off} onClick={submit} style={{ fontSize: 11 }}>Add</button>
-    </div>
-  )
+  return <OnOffBoxes onAdd={onAdd} colour="#E24B4A" />
 }
 
 // A free-text field with an explicit Save button, for anywhere a
@@ -3625,9 +3610,12 @@ export default function AthleteApp() {
   function physHasData(e) {
     if (e == null || e === '') return false
     if (typeof e === 'string') return e !== 'Quick logged'
-    if (!e.quickLogged) return true
-    const setHas = (e.sets || []).some(x => x && Object.values(x).some(v => v !== '' && v != null && v !== false))
-    return setHas || !!e.interval_mode || !!e.source || !!e.wearable_id || !!(e.routine && e.description)
+    // every entry (quick log or not) needs a real result: picking an interval / effort on its own isn't data
+    const filled = v => v !== '' && v != null && v !== false && !(typeof v === 'number' && isNaN(v))
+    const setHas = (e.sets || []).some(x => x != null && (typeof x === 'object'
+      ? Object.entries(x).some(([k, v]) => !/^(isRest|rest|rep|reps_index|index|id|n|num|type|label)$/.test(k) && filled(v))
+      : filled(x)))
+    return setHas || !!e.source || !!e.wearable_id || !!(e.routine && String(e.description || '').trim())
   }
   function questionLogged(sectionKey, questionLabel, s) {
     if (s?.custom_q && s.custom_q[`${sectionKey}::${questionLabel}`]) return true   // added questions
@@ -4864,7 +4852,6 @@ export default function AthleteApp() {
             style={{ flex: 1, minWidth: 0, padding: '8px 10px', border: '1px solid var(--border-strong)', borderRadius: 6, fontSize: 15, background: 'var(--bg-primary)', color: 'var(--text)', fontFamily: 'var(--font-sans)' }} />
           <button type="button" className="btn btn-sm neon-save" disabled={!canSave} onClick={save}>Save</button>
         </div>
-        {!sel && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '6px 0 0' }}>Pick an option, add minutes if you like, then Save.</p>}
         {sel && (field === 'meditation' || field === 'visualisation') && (
           <button type="button" className="btn btn-sm neon-guided" onClick={() => setGuidedFor({ field, type: sel.name })}
             style={{ marginTop: 10, width: '100%', justifyContent: 'center', borderColor: colour, color: colour }}>
@@ -6788,7 +6775,6 @@ export default function AthleteApp() {
                           )
                         })}
                       </div>
-                      {!expandedHomeRun && <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '8px 0 0' }}>Pick a run type to log it.</p>}
                     </div>
                     {expandedHomeRun && expandedHomeRun !== '__bleep__' && <ActivityTimer label="run" afterTest="Timed run" studentId={student?.id} studentName={student?.members ? `${student.members.first_name} ${student.members.last_name}` : ''}
                       onStop={s => flashSaved(`⏱ ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} -- add it to your entry`)}
@@ -6842,13 +6828,9 @@ export default function AthleteApp() {
 const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' : intervalMode // suicides live in the Distance list
                       return (
                         <div className="card neon-qpanel neon-q-physical neon-run-panel" style={{ marginBottom: 8 }}>
-                          <EffortSwitcher efforts={efforts} currentKey={current?.k} isNew={!current} onPick={pickEffort} onNew={() => pickEffort('__new__')} />
+                          <EffortSwitcher efforts={efforts} currentKey={current?.k} isNew={!current} onPick={pickEffort} onNew={() => pickEffort('__new__')} onRemove={current ? removeCurrentEffort : null} />
                           {PdpNotes({ links: pdpInfo('physical', `run:${expandedHomeRun}`).links })}
                           {isLegacySuicide && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '0 0 8px' }}>This suicide effort was logged before end lines were recorded — its results are kept as entered. Tap + New effort to log end lines.</p>}
-                          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-                            <button type="button" className="btn btn-sm neon-danger" style={{ fontSize: 11 }}
-                              disabled={!current} onClick={removeCurrentEffort}>✕ Remove effort</button>
-                          </div>
                           {(isTimedSprints || isInterval) && (
                             <div style={{ display: 'flex', gap: 16, marginBottom: 12, flexWrap: 'wrap' }}>
                               <div>
@@ -6881,7 +6863,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                               {sprintPresets.map(t => (
                                 <button key={shortInterval(t)} type="button" onClick={() => runPk.picking ? runPk.pick(t) : upsertSetup({ test: t })}
-                                  className="btn btn-sm" style={{ background: entry.test === t ? '#E24B4A20' : undefined, borderColor: entry.test === t ? '#E24B4A' : undefined, ...(runPk.gold.has(t) && entry.test !== t ? pdpGoldStyle(true) : {}) }}>{(t => isSuicideTest(t) ? t.replace(/^Suicides\s*/i, '1 m pyramid suicides · ').replace(' seconds on ', 's on / ').replace(' seconds off', 's off') : t)(t)}</button>
+                                  className="btn kc-big-chip" style={{ minHeight: 48, padding: '6px 14px', fontSize: 15, background: entry.test === t ? '#E24B4A20' : undefined, borderColor: entry.test === t ? '#E24B4A' : undefined, ...(runPk.gold.has(t) && entry.test !== t ? pdpGoldStyle(true) : {}) }}>{bigNums((t => isSuicideTest(t) ? t.replace(/^Suicides\s*/i, 'Suicides · ').replace(' seconds on ', 's on / ').replace(' seconds off', 's off') : t.replace(' seconds on ', 's on ').replace(' seconds off', 's off'))(t))}</button>
                               ))}
                               <input ref={sprintTestOtherRef} defaultValue={sprintPresets.includes(entry.test) ? '' : (entry.test || '')}
                                 placeholder="Other…" style={{ width: 90, flexShrink: 0 }} />
@@ -7635,7 +7617,6 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             {aePage === 7 && (
                             <div className="card">
                               <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>Part 5: Reflection & Growth</h3>
-                              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>After each fight/sparring, fill this in:</p>
 
                               <p style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Did my alter ego show up?</p>
                               <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>

@@ -18,7 +18,7 @@ export default function HrrEntry({ afterTest, onSaveValues, colour = '#E24B4A' }
           setDone(`✓ Saved · ${s - e} bpm drop · ${pct}%`); setA(''); setB('')
         }}>Save</button>
       </div>
-      <div style={{ fontSize: 11, marginTop: 6, color: done ? '#1D9E75' : 'var(--text-tertiary)' }}>{done || (ok ? `${s - e} bpm drop · ${pct}% recovery` : 'Enter both to work out the recovery')}</div>
+      {(done || ok) && <div style={{ fontSize: 11, marginTop: 6, color: done ? '#1D9E75' : 'var(--text-tertiary)' }}>{done || `${s - e} bpm drop · ${pct}% recovery`}</div>}
     </div>
   )
 }

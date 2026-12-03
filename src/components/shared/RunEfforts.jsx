@@ -16,7 +16,30 @@ export const isSuicideTest = test => /suicide/i.test(test || '')
 export const suicideMetres = n => (n > 0 ? n * (n + 1) : 0)
 export const SUICIDE_PRESETS = ['Suicides 20 seconds on 10 seconds off', 'Suicides 30 seconds on 30 seconds off', 'Suicides 45 seconds on 45 seconds off', 'Suicides 60 seconds on 60 seconds off']
 
-export function EffortSwitcher({ efforts, currentKey, isNew, onPick, onNew, colour = '#E24B4A', labelOf = e => e.test }) {
+// numbers big, letters small -- easier to read at a glance ('15s on 90s off', '400m')
+export const bigNums = text => String(text ?? '').split(/(\d+(?:\.\d+)?)/).map((part, i) => i % 2
+  ? <span key={i} style={{ fontSize: '1.35em', fontWeight: 800 }}>{part}</span>
+  : <span key={i} style={{ fontSize: '0.8em', opacity: 0.85 }}>{part}</span>)
+
+// two boxes for a custom interval: on / off (seconds)
+export function OnOffBoxes({ onAdd, colour = '#E6B800' }) {
+  const [on, setOn] = useState(''), [off, setOff] = useState('')
+  const ok = parseFloat(on) > 0 && parseFloat(off) >= 0 && off !== ''
+  const box = { width: '100%', boxSizing: 'border-box', height: 46, fontSize: 20, fontWeight: 800, textAlign: 'center', borderRadius: 8, border: '1px solid var(--border-strong, #3A3F46)', background: 'var(--bg, #0B0F12)', color: 'var(--text, #fff)' }
+  const unit = t => <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{t}</span>
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr auto 1fr auto auto', gap: 6, alignItems: 'center' }}>
+      <input type="number" inputMode="numeric" value={on} onChange={e => setOn(e.target.value)} placeholder="on" aria-label="Seconds on" style={box} />
+      {unit('s on')}
+      <input type="number" inputMode="numeric" value={off} onChange={e => setOff(e.target.value)} placeholder="off" aria-label="Seconds off" style={box} />
+      {unit('s off')}
+      <button type="button" className="btn btn-sm" disabled={!ok} style={{ height: 46, borderColor: ok ? colour : undefined }}
+        onClick={() => { onAdd(`${on} seconds on ${off} seconds off`); setOn(''); setOff('') }}>Use</button>
+    </div>
+  )
+}
+
+export function EffortSwitcher({ efforts, currentKey, isNew, onPick, onNew, onRemove = null, colour = '#E24B4A', labelOf = e => e.test }) {
   if (!efforts.length) return null
   const chip = on => ({ fontSize: 11, background: on ? colour + '20' : undefined, borderColor: on ? colour : undefined })
   return (
@@ -29,6 +52,7 @@ export function EffortSwitcher({ efforts, currentKey, isNew, onPick, onNew, colo
           </button>
         ))}
         <button type="button" className="btn btn-sm" style={chip(isNew)} onClick={onNew}>+ New effort</button>
+        {onRemove && !isNew && currentKey && <button type="button" className="btn btn-sm neon-danger neon-x-only" aria-label="Remove this effort" title="Remove this effort" onClick={onRemove}>✕</button>}
       </div>
     </div>
   )
@@ -43,7 +67,6 @@ export function SuicideInput({ lines = [], onChange, colour = '#E24B4A' }) {
   const best = lines.length ? Math.max(...lines) : 0
   return (
     <div>
-      <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 8px' }}>1 m pyramid: out to 1 m and back, 2 m and back … Enter the last line reached each rep.</p>
       {lines.length > 0 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
           {lines.map((x, i) => (

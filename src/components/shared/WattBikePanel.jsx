@@ -1,6 +1,6 @@
 import HrrEntry from './HrrEntry.jsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { newRunId, runKey, EffortSwitcher } from './RunEfforts.jsx'
+import { newRunId, runKey, EffortSwitcher, bigNums, OnOffBoxes } from './RunEfforts.jsx'
 
 // Watt bike in one panel (Oct 2026): every interval as chips in one list (grouped
 // Output / Standard / Distance / Single set), then quick rep entry -- Watts + km side
@@ -10,8 +10,6 @@ import { newRunId, runKey, EffortSwitcher } from './RunEfforts.jsx'
 // and the Single set test values), so history, PBs, bars and Results all carry on.
 
 const SINGLE_SHORT = { 'Watt bike 10 second (output)': '10 sec output', 'Watt bike 10 second (distance)': '10 sec distance', 'Watt bike 30 sec (output)': '30 sec output', 'Watt bike 30 sec (distance)': '30 sec distance', 'Watt bike 1 min (output)': '1 min output', 'Watt bike 1 min (distance)': '1 min distance', 'Watt bike 2 min (output)': '2 min output', 'Watt bike 2 min (distance)': '2 min distance', 'Watt bike 3 min (output)': '3 min output', 'Watt bike 3 min (distance)': '3 min distance' }
-// '10s on 90s off' -> the s after each number in black so the numbers stand out
-const secLabel = t => t.split(/(\d+)s\b/).map((part, i) => i % 2 ? <span key={i}>{part}<span style={{ color: '#000', textShadow: 'none' }}>s</span></span> : part)
 const num = v => { const n = parseFloat(v); return isNaN(n) ? null : n }
 
 export default function WattBikePanel({ onSaveTestValues = null, entries: entriesRaw = [], onSaveEntries, history = [], groups, presets, normalize = m => m, singleTests = [], todaysTest = {}, onSaveTest, saving, pdpNotesFor, groupLabel }) {
@@ -20,7 +18,6 @@ export default function WattBikePanel({ onSaveTestValues = null, entries: entrie
   const entries = Array.isArray(entriesRaw) ? entriesRaw : (entriesRaw && typeof entriesRaw === 'object' && Object.keys(entriesRaw).length ? [entriesRaw] : [])
   const [sel, setSel] = useState(null) // effort key | '__new__'
   const [single, setSingle] = useState(null) // single-set test name
-  const [other, setOther] = useState('')
   const efforts = entries.map((e, i) => ({ e, k: runKey(e, i), i })).filter(x => !x.e.quickLogged || (x.e.sets || []).length)
   const current = (sel === '__new__' || efforts.length === 0) ? null : (efforts.find(x => x.k === sel) || efforts[efforts.length - 1])
   const entry = current ? current.e : { interval_mode: '', sets: [] }
@@ -71,18 +68,13 @@ export default function WattBikePanel({ onSaveTestValues = null, entries: entrie
   }, [history, mode]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const chip = (on, text, onClick) => (
-    <button type="button" onClick={onClick} className="btn btn-sm" style={{ background: on ? '#E6B80026' : undefined, borderColor: on ? '#E6B800' : undefined, color: on ? '#F2F2F2' : undefined }}>{text}</button>
+    <button type="button" onClick={onClick} className="btn kc-big-chip" style={{ minHeight: 48, padding: '6px 14px', fontSize: 15, background: on ? '#E6B80026' : undefined, borderColor: on ? '#E6B800' : undefined, color: on ? '#F2F2F2' : undefined }}>{text}</button>
   )
   const box = { width: '100%', boxSizing: 'border-box', height: 46, fontSize: 18, fontWeight: 700, textAlign: 'center', borderRadius: 8, border: '1px solid var(--border-strong, #3A3F46)', background: 'var(--bg, #0B0F12)', color: 'var(--text, #fff)' }
 
   return (
     <div className="card neon-qpanel neon-q-physical neon-run-panel" style={{ marginBottom: 8 }}>
-      {efforts.length > 0 && <EffortSwitcher efforts={efforts} currentKey={current?.k} isNew={!current} onPick={k => { setSel(k); setSingle(null) }} onNew={() => { setSel('__new__'); setSingle(null) }} labelOf={e => e.interval_mode || 'Effort'} />}
-      {current && !single && (
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
-          <button type="button" className="btn btn-sm neon-danger" style={{ fontSize: 11 }} onClick={removeEffort}>✕ Remove effort</button>
-        </div>
-      )}
+      {efforts.length > 0 && <EffortSwitcher efforts={efforts} currentKey={current?.k} isNew={!current} onPick={k => { setSel(k); setSingle(null) }} onNew={() => { setSel('__new__'); setSingle(null) }} onRemove={current && !single ? removeEffort : null} labelOf={e => e.interval_mode || 'Effort'} />}
       {pdpNotesFor && !single && mode && pdpNotesFor(groupOf(mode))}
 
       {/* sections in a swipe selector: one at a time (Output / Standard / Distance / Single set) -- every option still there */}
@@ -101,17 +93,14 @@ export default function WattBikePanel({ onSaveTestValues = null, entries: entrie
             <div style={{ display: 'flex', justifyContent: 'center', gap: 4, marginBottom: 8 }}>{secs.map(x => <i key={x.key} style={{ width: x.key === cur.key ? 14 : 6, height: 6, borderRadius: 3, background: x.key === cur.key ? '#E6B800' : '#2A3138' }} />)}</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
               {cur.key === '__single'
-                ? singleTests.map(t => <span key={t.name}>{chip(single === t.name, SINGLE_SHORT[t.name] || t.name, () => setSingle(single === t.name ? null : t.name))}</span>)
-                : (presets[cur.key] || []).map(m => <span key={m}>{chip(!single && mode === m, secLabel(m.replace(' seconds on ', 's on ').replace(' seconds off', 's off').replace('1 min 30 sec', '90s')), () => pickInterval(m))}</span>)}
+                ? singleTests.map(t => <span key={t.name}>{chip(single === t.name, bigNums(SINGLE_SHORT[t.name] || t.name), () => setSingle(single === t.name ? null : t.name))}</span>)
+                : (presets[cur.key] || []).map(m => <span key={m}>{chip(!single && mode === m, bigNums(m.replace(' seconds on ', 's on ').replace(' seconds off', 's off').replace('1 min 30 sec', '90s')), () => pickInterval(m))}</span>)}
             </div>
           </div>
         )
       })()}
       {!single && (
-        <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-          <input value={other} onChange={e => setOther(e.target.value)} placeholder="Other interval… e.g. 45s on 45s off" style={{ flex: 1, minWidth: 0 }} />
-          <button type="button" className="btn btn-sm" disabled={!other.trim()} onClick={() => { pickInterval(other.trim()); setOther('') }}>Use</button>
-        </div>
+        <div style={{ marginBottom: 12 }}><OnOffBoxes onAdd={pickInterval} /></div>
       )}
 
       {/* single set: just the one box */}
@@ -157,11 +146,9 @@ export default function WattBikePanel({ onSaveTestValues = null, entries: entrie
               </button>
             )
           })()}
-          {ghost.length > 0 && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '8px 0 0' }}>Faint numbers = last time on this interval · ⭐ = beats your best</p>}
           {saving && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 6 }}>Saving…</p>}
         </div>
       )}
-      {!single && !mode && <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: 0 }}>Pick an interval (or a single set) to start.</p>}
       {onSaveTestValues && <HrrEntry afterTest="Watt bike" colour="#F5C542" onSaveValues={onSaveTestValues} />}
     </div>
   )
