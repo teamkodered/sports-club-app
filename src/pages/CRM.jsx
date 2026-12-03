@@ -233,6 +233,21 @@ function beltSizeFor(dob, rule) {
 }
 
 
+// Enquiry filter pills (Dec 2026): all the same size, count on the left in a fixed slot, no icons --
+// so pressing one never changes its size or shifts anything; keepSpot holds the pressed pill still on screen
+const enqPill = (on, colour) => ({ width: '100%', maxWidth: 240, minHeight: 40, padding: '0 14px', borderRadius: 20, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap',
+  display: 'grid', gridTemplateColumns: '4ch 1fr auto', alignItems: 'center', gap: 6, boxSizing: 'border-box', textAlign: 'left',
+  border: `1px solid ${on ? colour : 'var(--border)'}`, background: on ? colour + '18' : 'transparent', color: on ? colour : 'var(--text-secondary)', fontWeight: 600 })
+const enqPillBody = (n, label) => [
+  <span key="n" style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 800 }}>{n}</span>,
+  <span key="l" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{label}</span>,
+  <span key="r" style={{ opacity: 0.7 }}>↻</span>,
+]
+const keepSpot = e => {
+  const el = e.currentTarget, y0 = el.getBoundingClientRect().top
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (!el.isConnected) return; const dy = el.getBoundingClientRect().top - y0; if (Math.abs(dy) > 1) window.scrollBy(0, dy) }))
+}
+
 export default function CRM() {
   const navigate = useNavigate()
   // Supabase caps any unpaginated query at 1000 rows by default -- the
@@ -3643,14 +3658,13 @@ export default function CRM() {
             const countOf = val => enquiries.filter(e => (val === 'all' || e.status === val) && (enquiryMethodFilter === 'all' || e.contact_method === enquiryMethodFilter)).length
             const mi = Math.max(0, METHODS.findIndex(m => m[0] === enquiryMethodFilter)), si = Math.max(0, STAGES.findIndex(st => st[0] === enquiryStatusFilter))
             const [sv, sl, sc] = STAGES[si]
-            const pill = (on, colour) => ({ minHeight: 38, padding: '0 16px', borderRadius: 20, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6,
-              border: `1px solid ${on ? colour : 'var(--border)'}`, background: on ? colour + '18' : 'transparent', color: on ? colour : 'var(--text-secondary)', fontWeight: 600 })
+            const methodCount = m => enquiries.filter(e => m === 'all' || e.contact_method === m).length
             return (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
-                <button type="button" title="Press for the next way they got in touch" style={pill(enquiryMethodFilter !== 'all', '#378ADD')}
-                  onClick={() => setEnquiryMethodFilter(METHODS[(mi + 1) % METHODS.length][0])}>📞 {METHODS[mi][1]} ↻</button>
-                <button type="button" title="Press for the next stage" style={pill(sv !== 'all', sc)}
-                  onClick={() => setEnquiryStatusFilter(STAGES[(si + 1) % STAGES.length][0])}>{countOf(sv)} {sl} ↻</button>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 6, width: '100%' }}>
+                <button type="button" title="Press for the next way they got in touch" style={enqPill(enquiryMethodFilter !== 'all', '#378ADD')}
+                  onClick={e => { keepSpot(e); setEnquiryMethodFilter(METHODS[(mi + 1) % METHODS.length][0]) }}>{enqPillBody(methodCount(enquiryMethodFilter), METHODS[mi][1])}</button>
+                <button type="button" title="Press for the next stage" style={enqPill(sv !== 'all', sc)}
+                  onClick={e => { keepSpot(e); setEnquiryStatusFilter(STAGES[(si + 1) % STAGES.length][0]) }}>{enqPillBody(countOf(sv), sl)}</button>
               </div>
             )
           })()}
@@ -3661,10 +3675,9 @@ export default function CRM() {
               const i = Math.max(0, V.findIndex(v => v[0] === enqVenue)), [k, l] = V[i]
               const n = k === 'all' ? enquiries.length : enquiries.filter(e => (e.venue || 'kr-centre') === k).length
               return (
-                <button type="button" title="Press for the next venue" onClick={() => setEnqVenue(V[(i + 1) % V.length][0])}
-                  style={{ minHeight: 38, padding: '0 16px', borderRadius: 20, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)', fontWeight: 600,
-                    border: `1px solid ${k !== 'all' ? '#378ADD' : 'var(--border)'}`, background: k !== 'all' ? '#378ADD18' : 'transparent', color: k !== 'all' ? '#378ADD' : 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                  <KcIcon name="building" size={14} /> {l} {n} ↻
+                <button type="button" title="Press for the next venue" onClick={e => { keepSpot(e); setEnqVenue(V[(i + 1) % V.length][0]) }}
+                  style={{ ...enqPill(k !== 'all', '#378ADD'), width: '100%' }}>
+                  {enqPillBody(n, l)}
                 </button>
               )
             })()
@@ -3672,12 +3685,12 @@ export default function CRM() {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <button className="btn btn-sm btn-primary" style={{ justifyContent: 'center' }} onClick={() => { setShowNewEnquiryForm(true); setEnquiryDraft({ name: '', contact_phone: '', contact_email: '', contact_method: 'call', enquiry_date: new Date().toISOString().split('T')[0], notes: '' }) }}>+ Log new enquiry</button>
-            <button className="btn btn-sm" style={{ justifyContent: 'center' }} onClick={() => setEnqTemplatesOpen(true)} title="View, edit and add enquiry message templates">📝 Templates</button>
+            <button className="btn btn-sm" style={{ justifyContent: 'center' }} onClick={() => setEnqTemplatesOpen(true)} title="View, edit and add enquiry message templates">Templates</button>
             </div>
           </div>
           {showNewEnquiryForm && !editingEnquiryId && enquiryForm()}
           <div style={{ position: 'relative', margin: '4px 0 10px' }}>
-            <input type="search" value={enqSearch} onChange={e => setEnqSearch(e.target.value)} placeholder="🔍 Search enquiries — name, phone, email, child's name, notes"
+            <input type="search" value={enqSearch} onChange={e => setEnqSearch(e.target.value)} placeholder="Search enquiries — name, phone, email, child's name, notes"
               aria-label="Search enquiries"
               style={{ width: '100%', boxSizing: 'border-box', padding: '10px 36px 10px 12px', borderRadius: 10, border: '1px solid var(--border-strong)', background: 'var(--bg-secondary)', color: 'var(--text)', fontSize: 15 }} />
             {enqSearch && <button type="button" onClick={() => setEnqSearch('')} aria-label="Clear search"

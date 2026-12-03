@@ -42,7 +42,7 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
   useEffect(() => {
     const onClick = e => {
       const b = e.target.closest?.('.neon-home button, .neon-home [role="button"], .neon-home .neon-module')
-      if (!b || !e.isTrusted || e.target.closest('.kc-bh-rail, .neon-q, .kc-bh-hd, input, textarea, select')) return
+      if (!b || !e.isTrusted || e.target.closest('.kc-bh-rail, .neon-q, .kc-bh-hd, input, textarea, select, .kc-bh-openwrap .neon-module')) return   // Physical cards: slid up by the panel's own handler
       const wrap = b.closest('.kc-bh-openwrap') || b.closest('.neon-pillar')?.parentElement
       if (!wrap) return
       const added = []
@@ -265,7 +265,20 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
       wrap.classList.add('kc-bh-float'); wrap.style.top = `${Math.max(0, top)}px`
     }
     // opening a question: bring the panel's header to the top of the screen so the question sits right under it
+    const shownModules = () => [...wrap.querySelectorAll('.neon-module')].filter(m => m.offsetParent !== null).length
     const onQ = ev => {
+      // Physical's cards (Running, Watt bike, Bodyweight, Stretch flows, S&C, Tests…) are .neon-module, not .neon-q:
+      // opening one hides the others -- treat that like opening a question and slide the panel up the same way
+      const mod = ev.target.closest?.('.neon-module')
+      if (mod && wrap.contains(mod)) {
+        const before = shownModules()
+        setTimeout(() => {
+          if (shownModules() >= before) return   // nothing opened (e.g. went back to all the cards)
+          const y = wrap.getBoundingClientRect().top + window.scrollY - 8
+          if (Math.abs(window.scrollY - y) > 4) window.scrollTo({ top: y, behavior: 'smooth' })
+        }, 320)
+        return
+      }
       if (!ev.target.closest?.('.neon-q')) return
       setTimeout(() => {
         if (!wrap.querySelector('.neon-q.is-active')) return
