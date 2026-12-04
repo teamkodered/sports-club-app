@@ -9,6 +9,7 @@ export function installZoomToOpened() {
   document.addEventListener('click', e => {
     if (!e.target.closest?.('button, [role="button"]')) return
     if (e.target.closest('[role="dialog"]')) return   // pop-ups handle themselves
+    if (e.target.closest('.kc-bh-openwrap .neon-module')) return   // new home: the open section slides itself up (BodyHome)
     const head = e.target.closest('[data-zoom-head]')
     const before = new Set(document.querySelectorAll(SEL))
     const heightBefore = document.documentElement.scrollHeight

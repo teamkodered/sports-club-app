@@ -287,7 +287,24 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
       }, 320)
     }
     wrap.addEventListener('click', onQ)
-    return () => { wrap.removeEventListener('click', onQ); head.remove(); foot.remove(); wrap.classList.remove('kc-bh-float'); wrap.style.top = '' }
+    // The floating section sits ON TOP of the page, so it doesn't make the page longer. Low sections (Physical) ran past
+    // the end of the page -- there was nothing left to scroll, so they couldn't slide up. Keep enough room under the
+    // page for the open section to reach the top of the screen and be read to its end.
+    const home = wrap.closest('.neon-home')
+    const fitRoom = () => {
+      if (!home || !wrap.isConnected) return
+      const y = window.scrollY, vh = window.innerHeight
+      const r = wrap.getBoundingClientRect(), hr = home.getBoundingClientRect()
+      const pad = parseFloat(getComputedStyle(home).paddingBottom) || 0
+      const contentEnd = y + hr.bottom - pad                               // where the page ends without the extra room
+      const need = Math.max(y + r.top + vh, y + r.bottom + vh * 0.45)   // page must reach this far down
+      const next = Math.max(Math.round(vh * 0.45), Math.ceil(need - contentEnd))
+      if (Math.abs(next - pad) > 2) home.style.paddingBottom = `${next}px`
+    }
+    fitRoom()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => fitRoom()) : null
+    ro?.observe(wrap); window.addEventListener('resize', fitRoom)
+    return () => { wrap.removeEventListener('click', onQ); ro?.disconnect(); window.removeEventListener('resize', fitRoom); if (home) home.style.paddingBottom = ''; head.remove(); foot.remove(); wrap.classList.remove('kc-bh-float'); wrap.style.top = '' }
   }, [openKey])
   const cur = SECS.find(x => x.key === openKey)
   const portals = cur && slots ? (
