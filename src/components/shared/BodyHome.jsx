@@ -290,21 +290,24 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
     // The floating section sits ON TOP of the page, so it doesn't make the page longer. Low sections (Physical) ran past
     // the end of the page -- there was nothing left to scroll, so they couldn't slide up. Keep enough room under the
     // page for the open section to reach the top of the screen and be read to its end.
-    const home = wrap.closest('.neon-home')
+    // A spacer at the very end of the page (outside every box that could clip it) gives the open section room to
+    // slide up to the top of the screen and be read to its end -- the low sections (Physical) ran out of page.
+    let room = document.getElementById('kc-bh-room')
+    if (!room) { room = document.createElement('div'); room.id = 'kc-bh-room'; room.setAttribute('aria-hidden', 'true'); document.body.appendChild(room) }
     const fitRoom = () => {
-      if (!home || !wrap.isConnected) return
+      if (!wrap.isConnected || !room) return
       const y = window.scrollY, vh = window.innerHeight
-      const r = wrap.getBoundingClientRect(), hr = home.getBoundingClientRect()
-      const pad = parseFloat(getComputedStyle(home).paddingBottom) || 0
-      const contentEnd = y + hr.bottom - pad                               // where the page ends without the extra room
-      const need = Math.max(y + r.top + vh, y + r.bottom + vh * 0.45)   // page must reach this far down
-      const next = Math.max(Math.round(vh * 0.45), Math.ceil(need - contentEnd))
-      if (Math.abs(next - pad) > 2) home.style.paddingBottom = `${next}px`
+      const r = wrap.getBoundingClientRect()
+      const cur = room.offsetHeight
+      const docEnd = document.documentElement.scrollHeight - cur                 // where the page ends without the spacer
+      const need = Math.max(y + r.top - 8 + vh, y + r.bottom + vh * 0.45)       // page must reach this far down
+      const next = Math.max(0, Math.ceil(need - docEnd))
+      if (Math.abs(next - cur) > 2) room.style.height = `${next}px`
     }
     fitRoom()
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => fitRoom()) : null
     ro?.observe(wrap); window.addEventListener('resize', fitRoom)
-    return () => { wrap.removeEventListener('click', onQ); ro?.disconnect(); window.removeEventListener('resize', fitRoom); if (home) home.style.paddingBottom = ''; head.remove(); foot.remove(); wrap.classList.remove('kc-bh-float'); wrap.style.top = '' }
+    return () => { wrap.removeEventListener('click', onQ); ro?.disconnect(); window.removeEventListener('resize', fitRoom); setTimeout(() => { if (!document.body.classList.contains('kc-bh-open') && room) room.style.height = '0px' }, 900); head.remove(); foot.remove(); wrap.classList.remove('kc-bh-float'); wrap.style.top = '' }
   }, [openKey])
   const cur = SECS.find(x => x.key === openKey)
   const portals = cur && slots ? (

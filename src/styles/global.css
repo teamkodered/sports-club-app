@@ -2379,3 +2379,11 @@ body.kc-bh .kc-bh-float:has(.neon-q.is-active) .kc-focus { max-height: 0; opacit
 
 /* section slides: no motion for people who've turned animations off on their phone */
 @media (prefers-reduced-motion: reduce) { body.kc-bh .kc-bh-openwrap, body.kc-bh .kc-closing { animation-duration: .01s !important; } }
+
+/* Section open (Dec 2026): the column of squares slides away to the left and the section card uses the full width */
+.kc-bh-rail { transition: transform .3s cubic-bezier(.2,.7,.2,1), opacity .25s ease; }
+body.kc-bh.kc-bh-open .kc-bh-rail { transform: translateX(-120%); opacity: 0; pointer-events: none; }
+body.kc-bh.kc-bh-open .neon-pillar-quad, body.kc-bh.kc-bh-open .neon-foundation-wrap { margin-left: 0 !important; max-width: 100% !important; }
+body.kc-bh .kc-bh-float { left: 0 !important; transition: left .3s cubic-bezier(.2,.7,.2,1); }
+body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
+#kc-bh-room { height: 0; pointer-events: none; }
