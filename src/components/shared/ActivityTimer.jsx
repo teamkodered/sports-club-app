@@ -24,7 +24,7 @@ export default function ActivityTimer({ label = 'activity', afterTest, studentId
         }}>⏹ STOP ACTIVITY · START RECOVERY<small style={{ fontSize: 13, fontStyle: 'normal' }}>⏱ {fmt(secs)}</small></button>
       ) : (
         <button type="button" className="btn" style={{ ...btn, borderColor: '#1D9E75', color: '#22B14C' }} onClick={() => { if (mode === 'self' && !live.connected) setAskStrap(true); else go() }}>
-          ▶ START ACTIVITY<small style={{ fontSize: 11, fontStyle: 'normal', opacity: 0.75, fontWeight: 500 }}>{last ? `last: ${fmt(last)}` : ''}</small>
+          ▶ START ACTIVITY<small style={{ fontSize: 11, fontStyle: 'normal', opacity: 0.75, fontWeight: 500 }}>{last ? `last: ${fmt(last)} · ` : ''}times your {label}, then 1-min HR recovery</small>
         </button>
       )}
       {askStrap && !start && (

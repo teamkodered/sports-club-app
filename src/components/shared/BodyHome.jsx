@@ -14,7 +14,7 @@ const SECS = [
   { key: 'tactical',  tile: 'neon-tr',     label: 'Tactical',   colour: '#FF2A2A', icon: '/logos/neon/tactical.png',   fields: ['tactical'],
     regions: [[50, 0, 16, 17]] },
   { key: 'wellbeing', tile: 'neon-bottom', label: 'Foundation', colour: '#C93BFF', icon: '/logos/neon/foundation.png', fields: ['wellbeing'],
-    regions: [[25.5, 17, 49, 22]] },   // torso only (no strip along the feet)
+    regions: [[25.5, 17, 49, 22], [0, 96, 100, 4]] },
   { key: 'physical',  tile: 'neon-br',     label: 'Physical',   colour: '#E6B800', icon: '/logos/neon/physical.png',   fields: ['running', 'watt_bike', 'bodyweight', 'stretch_flows', 'snc', 'other_session'],
     regions: [[0, 20, 25.5, 42], [74.5, 20, 25.5, 42]] },
 ]
@@ -42,7 +42,7 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
   useEffect(() => {
     const onClick = e => {
       const b = e.target.closest?.('.neon-home button, .neon-home [role="button"], .neon-home .neon-module')
-      if (!b || !e.isTrusted || e.target.closest('.kc-bh-rail, .neon-q, .kc-bh-hd, input, textarea, select, .kc-bh-openwrap .neon-module')) return   // Physical cards: slid up by the panel's own handler
+      if (!b || !e.isTrusted || e.target.closest('.kc-bh-rail, .neon-q, .kc-bh-hd, input, textarea, select')) return
       const wrap = b.closest('.kc-bh-openwrap') || b.closest('.neon-pillar')?.parentElement
       if (!wrap) return
       const added = []
@@ -175,8 +175,7 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
     if (window.__kcHold) return
     const st = window.scrollTo, siv = Element.prototype.scrollIntoView
     window.__kcHold = true; window.scrollTo = () => {}; Element.prototype.scrollIntoView = function () {}
-    // only while the slide plays (was 1.3 s, which let late scrolls through afterwards); our own scroll uses nativeScroll
-    setTimeout(() => { window.scrollTo = st; Element.prototype.scrollIntoView = siv; window.__kcHold = false }, 700)
+    setTimeout(() => { window.scrollTo = st; Element.prototype.scrollIntoView = siv; window.__kcHold = false }, 1300)
   }
   // which section was open when the finger went down (the page's tap-outside handler can shut it
   // before the click arrives -- so the click must not read that as "nothing open" and reopen it)
@@ -187,43 +186,28 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
   // scroll (the page's scroll guard is on during a press), so there's no open-then-scroll or down-then-up.
   useEffect(() => { try { const old = window.history.scrollRestoration; window.history.scrollRestoration = 'manual'; return () => { window.history.scrollRestoration = old } } catch { return undefined } }, [])
   const nativeScroll = useRef(typeof window !== 'undefined' ? window.scrollTo.bind(window) : null)
-  // Each section has its OWN fixed place (Dec 2026): the page sits with the Sessions / Results / PDP tiles at the top,
-  // unless that would leave the section's square (where it slides out) low on the screen -- then the square goes
-  // near the top instead. Worked out from the page, not from where you happen to be, so it's the same every time.
-  const showSection = s => {
+  const showSection = () => {
     const tiles = document.querySelector('.neon-stat')
-    if (!tiles) return
-    const y = window.scrollY, vh = window.innerHeight
-    const statsTop = y + tiles.getBoundingClientRect().top - 12
-    const i = Math.max(0, SECS.findIndex(x => x.key === s?.key))
-    const sq = document.querySelectorAll('.kc-bh-rail .kc-bh-sq')[i]
-    const sqTop = sq ? y + sq.getBoundingClientRect().top : statsTop
-    const top = Math.max(0, (sqTop - statsTop) > vh * 0.45 ? sqTop - 90 : statsTop)
-    if (Math.abs(top - y) > 4) nativeScroll.current?.({ top, behavior: 'smooth' })
-  }
-  // hold the page's height while a section closes / swaps, so it never gets shorter and snaps up to the header
-  const holdHeight = ms => {
-    const home = document.querySelector('.neon-home'); if (!home) return
-    home.style.minHeight = `${home.offsetHeight}px`
-    clearTimeout(holdHeight.t); holdHeight.t = setTimeout(() => { home.style.minHeight = '' }, ms)
+    const anchor = tiles ? tiles.getBoundingClientRect().top : null
+    if (anchor == null) return
+    const top = Math.max(0, window.scrollY + anchor - 12)
+    if (Math.abs(top - window.scrollY) > 4) nativeScroll.current?.({ top, behavior: 'smooth' })
   }
   const open = s => {
     if (busy) return
     const was = downOpen.current ?? openKey
     downOpen.current = null
     const cur = SECS.find(x => x.key === was)
-    if (!cur) { if (!tileEl(s)?.classList.contains('is-open')) { showSection(s); tileEl(s)?.click() } return }
+    if (!cur) { if (!tileEl(s)?.classList.contains('is-open')) { showSection(); tileEl(s)?.click() } return }
     const wrap = tileEl(cur)?.parentElement
-    const swap = cur.key !== s.key
-    holdHeight(swap ? 1200 : 700)
-    if (swap) showSection(s)
+    if (cur.key !== s.key) showSection()
     setBusy(true); wrap?.classList.add('kc-closing')
     setTimeout(() => {
       wrap?.classList.remove('kc-closing')
       if (tileEl(cur)?.classList.contains('is-open')) tileEl(cur).click()
-      if (swap && !tileEl(s)?.classList.contains('is-open')) tileEl(s)?.click()   // straight on: no pause between the two slides
+      if (cur.key !== s.key) setTimeout(() => { if (!tileEl(s)?.classList.contains('is-open')) tileEl(s)?.click() }, 30)
       setBusy(false)
-    }, 300)
+    }, 520)
   }
   // tapping off the open section (anywhere else on the page) also plays the closing slide:
   // catch the tap before the page's own tap-outside handler snaps it shut
@@ -265,20 +249,7 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
       wrap.classList.add('kc-bh-float'); wrap.style.top = `${Math.max(0, top)}px`
     }
     // opening a question: bring the panel's header to the top of the screen so the question sits right under it
-    const shownModules = () => [...wrap.querySelectorAll('.neon-module')].filter(m => m.offsetParent !== null).length
     const onQ = ev => {
-      // Physical's cards (Running, Watt bike, Bodyweight, Stretch flows, S&C, Tests…) are .neon-module, not .neon-q:
-      // opening one hides the others -- treat that like opening a question and slide the panel up the same way
-      const mod = ev.target.closest?.('.neon-module')
-      if (mod && wrap.contains(mod)) {
-        const before = shownModules()
-        setTimeout(() => {
-          if (shownModules() >= before) return   // nothing opened (e.g. went back to all the cards)
-          const y = wrap.getBoundingClientRect().top + window.scrollY - 8
-          if (Math.abs(window.scrollY - y) > 4) window.scrollTo({ top: y, behavior: 'smooth' })
-        }, 320)
-        return
-      }
       if (!ev.target.closest?.('.neon-q')) return
       setTimeout(() => {
         if (!wrap.querySelector('.neon-q.is-active')) return
@@ -287,27 +258,7 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
       }, 320)
     }
     wrap.addEventListener('click', onQ)
-    // The floating section sits ON TOP of the page, so it doesn't make the page longer. Low sections (Physical) ran past
-    // the end of the page -- there was nothing left to scroll, so they couldn't slide up. Keep enough room under the
-    // page for the open section to reach the top of the screen and be read to its end.
-    // A spacer at the very end of the page (outside every box that could clip it) gives the open section room to
-    // slide up to the top of the screen and be read to its end -- the low sections (Physical) ran out of page.
-    let room = document.getElementById('kc-bh-room')
-    if (!room) { room = document.createElement('div'); room.id = 'kc-bh-room'; room.setAttribute('aria-hidden', 'true'); document.body.appendChild(room) }
-    const fitRoom = () => {
-      if (!wrap.isConnected || !room) return
-      const y = window.scrollY, vh = window.innerHeight
-      const r = wrap.getBoundingClientRect()
-      const cur = room.offsetHeight
-      const docEnd = document.documentElement.scrollHeight - cur                 // where the page ends without the spacer
-      const need = Math.max(y + r.top - 8 + vh, y + r.bottom + vh * 0.45)       // page must reach this far down
-      const next = Math.max(0, Math.ceil(need - docEnd))
-      if (Math.abs(next - cur) > 2) room.style.height = `${next}px`
-    }
-    fitRoom()
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => fitRoom()) : null
-    ro?.observe(wrap); window.addEventListener('resize', fitRoom)
-    return () => { wrap.removeEventListener('click', onQ); ro?.disconnect(); window.removeEventListener('resize', fitRoom); setTimeout(() => { if (!document.body.classList.contains('kc-bh-open') && room) room.style.height = '0px' }, 900); head.remove(); foot.remove(); wrap.classList.remove('kc-bh-float'); wrap.style.top = '' }
+    return () => { wrap.removeEventListener('click', onQ); head.remove(); foot.remove(); wrap.classList.remove('kc-bh-float'); wrap.style.top = '' }
   }, [openKey])
   const cur = SECS.find(x => x.key === openKey)
   const portals = cur && slots ? (

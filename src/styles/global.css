@@ -2187,8 +2187,8 @@ body.kc-bh .neon-foundation-wrap ~ * { clear: both; }
    compact header (icon, name, VIEW, points, this week, quote); slides out of the square, then down */
 body.kc-bh.kc-bh-open .kc-bh-openwrap {
   margin-top: var(--kc-bh-top, 0px); border: 1px solid var(--kc-bh-c); border-left: 4px solid var(--kc-bh-c); border-radius: 0 10px 12px 12px;
-  background: #111518; padding: 8px; box-sizing: border-box; animation: kcBhOpen .4s cubic-bezier(.2,.7,.2,1) both; }
-body.kc-bh :is(.neon-pillar-quad > div, .neon-foundation-wrap).kc-closing { animation: kcBhClose .3s cubic-bezier(.4,0,.8,.4) both !important; }
+  background: #111518; padding: 8px; box-sizing: border-box; animation: kcBhOpen .6s ease both; }
+body.kc-bh :is(.neon-pillar-quad > div, .neon-foundation-wrap).kc-closing { animation: kcBhClose .5s ease both !important; }
 @keyframes kcBhOpen { 0% { clip-path: inset(0 100% calc(100% - 80px) 0); } 45% { clip-path: inset(0 0 calc(100% - 80px) 0); } 99% { clip-path: inset(0 0 0 0); } 100% { clip-path: none; } }
 @keyframes kcBhClose { 0% { clip-path: inset(0 0 0 0); } 50% { clip-path: inset(0 0 calc(100% - 80px) 0); } 100% { clip-path: inset(0 100% calc(100% - 80px) 0); } }
 body.kc-bh .neon-pillar.is-open { min-height: 0 !important; aspect-ratio: auto !important; padding: 6px 4px 8px !important; margin-bottom: 6px !important;
@@ -2370,20 +2370,3 @@ body.kc-bh .kc-bh-float:has(.neon-q.is-active) .kc-bh-hrow2,
 body.kc-bh .kc-bh-float:has(.neon-q.is-active) .kc-bh-week,
 body.kc-bh .kc-bh-float:has(.neon-q.is-active) .kc-bh-quote,
 body.kc-bh .kc-bh-float:has(.neon-q.is-active) .kc-focus { max-height: 0; opacity: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; }
-
-/* ✕ remove-effort: just the red cross, sat next to + New effort (Dec 2026) */
-.neon-home .neon-qpanel .btn.neon-danger.neon-x-only { min-width: 40px; min-height: 34px; padding: 0 10px; font-size: 16px !important; letter-spacing: 0; font-family: inherit !important; }
-.btn.neon-x-only { color: #FF4D4D; border-color: #FF4D4D; }
-/* bigger interval / test chips -- numbers bigger than letters */
-.neon-home .neon-qpanel .btn.kc-big-chip { min-height: 48px !important; font-size: 15px !important; padding: 6px 14px !important; }
-
-/* section slides: no motion for people who've turned animations off on their phone */
-@media (prefers-reduced-motion: reduce) { body.kc-bh .kc-bh-openwrap, body.kc-bh .kc-closing { animation-duration: .01s !important; } }
-
-/* Section open (Dec 2026): the column of squares slides away to the left and the section card uses the full width */
-.kc-bh-rail { transition: transform .3s cubic-bezier(.2,.7,.2,1), opacity .25s ease; }
-body.kc-bh.kc-bh-open .kc-bh-rail { transform: translateX(-120%); opacity: 0; pointer-events: none; }
-body.kc-bh.kc-bh-open .neon-pillar-quad, body.kc-bh.kc-bh-open .neon-foundation-wrap { margin-left: 0 !important; max-width: 100% !important; }
-body.kc-bh .kc-bh-float { left: 0 !important; transition: left .3s cubic-bezier(.2,.7,.2,1); }
-body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
-#kc-bh-room { height: 0; pointer-events: none; }
