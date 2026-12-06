@@ -103,7 +103,7 @@ async function runSync(budgetMs = 8000) {
         if (isLeftOut(en.path_display)) continue
         const kind = PHOTO.test(en.name) ? 'photo' : VIDEO.test(en.name) ? 'video' : null
         if (!kind) continue
-        rows.push({ dropbox_id: en.id, path: en.path_display, name: en.name, folder_path: folder.path, kind, taken_at: takenAt(en), size: en.size || null, missing: false })
+        rows.push({ dropbox_id: en.id, path: en.path_display, name: en.name, folder_path: folder.path, kind, taken_at: takenAt(en), size: en.size || null, content_hash: en.content_hash || null, missing: false })
       }
       for (let i = 0; i < rows.length; i += 500) {
         await db('media_items?on_conflict=dropbox_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows.slice(i, i + 500)) })
@@ -119,7 +119,12 @@ async function runSync(budgetMs = 8000) {
     }
     if (hasMore) more = true
   }
-  return { added, more }
+  // all caught up: work out the duplicate sets (identical fingerprints). Nothing in Dropbox changes.
+  let duplicates = null
+  if (!more) {
+    try { duplicates = await db('rpc/kc_media_mark_duplicates', { method: 'POST', body: '{}' }) } catch (e) { console.error('duplicates:', e.message) }
+  }
+  return { added, more, duplicates }
 }
 
 async function isAdmin(event) {

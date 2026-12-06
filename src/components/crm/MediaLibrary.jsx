@@ -18,7 +18,7 @@ async function dbx(action, body = {}) {
   return j
 }
 const PAGE = 60
-const FILTERS = [['unchecked', 'Not checked'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All']]
+const FILTERS = [['unchecked', 'Not checked'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates']]
 const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0, -1).join('/') || '/' }
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown')
@@ -49,7 +49,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   }
   async function loadItems(p = page) {
     setItems(null)
-    let q = supabase.from('media_items').select('*', { count: 'exact' }).eq('missing', false)
+    if (filter === 'dupes') { setItems([]); setTotal(0); return }
+    let q = supabase.from('media_items').select('*', { count: 'exact' }).eq('missing', false).eq('is_duplicate', false)   // each photo / video once
     if (filter === 'unchecked') q = q.eq('status', 'unchecked')
     if (filter === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true)
     if (filter === 'blocked') q = q.eq('status', 'checked').eq('consent_ok', false)
@@ -183,7 +184,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
         </div>
       )}
 
-      {items === null ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading…</div>
+      {filter === 'dupes' ? <DuplicatesReport /> : items === null ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading…</div>
         : items.length === 0 ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing here.</div>
         : groups.map(([name, list]) => (
           <div key={name + list[0].id} style={{ marginBottom: 12 }}>
@@ -210,7 +211,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           </div>
         ))}
 
-      {total > PAGE && (
+      {filter !== 'dupes' && total > PAGE && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', margin: '12px 0' }}>
           <button className="btn btn-sm" disabled={page === 0} onClick={() => { setPage(page - 1); loadItems(page - 1); window.scrollTo(0, 0) }}>◀ Newer</button>
           <span style={{ fontSize: 13 }}>{page * PAGE + 1}–{Math.min(total, (page + 1) * PAGE)} of {total.toLocaleString()}</span>
@@ -255,6 +256,66 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       {tagFor && <TagPeople students={students} count={tagFor.length} onClose={() => setTagFor(null)}
         onSave={ids => { addPeople(tagFor, ids); setTagFor(null) }} />}
       {choosing && <FolderChooser folders={folders} onClose={() => { setChoosing(false); loadStatus() }} />}
+    </div>
+  )
+}
+
+// 👯 Identical files (same Dropbox fingerprint) in more than one place. Read-only: it only lists them,
+// with a suggested copy to keep, so the extra copies can be removed in Dropbox later.
+function DuplicatesReport() {
+  const [rows, setRows] = useState(null)
+  const [err, setErr] = useState(null)
+  const [open, setOpen] = useState(null)
+  const [limit, setLimit] = useState(50)
+  useEffect(() => {
+    supabase.rpc('kc_media_duplicate_report').then(({ data, error }) => {
+      if (error) setErr(/does not exist|function/i.test(error.message) ? 'Run supabase_media_duplicates.sql first, then press 🔄 Index now.' : error.message)
+      else setRows(data || [])
+    })
+  }, [])
+  const mb = b => (b / 1048576 >= 1024 ? (b / 1073741824).toFixed(1) + ' GB' : Math.round(b / 1048576) + ' MB')
+  if (err) return <div className="card" style={{ padding: 16, color: '#E24B4A' }}>{err}</div>
+  if (!rows) return <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Finding duplicates…</div>
+  const extra = rows.reduce((t, r) => t + r.copies - 1, 0)
+  const wasted = rows.reduce((t, r) => t + (r.file_size || 0) * (r.copies - 1), 0)
+  function csv() {
+    const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const lines = [['Set', 'Action', 'Dropbox path', 'Size MB', 'Type'].map(q).join(',')]
+    rows.forEach((r, i) => {
+      lines.push([i + 1, 'KEEP', r.keep_path, ((r.file_size || 0) / 1048576).toFixed(1), r.kind].map(q).join(','))
+      r.other_paths.forEach(p => lines.push([i + 1, 'extra copy', p, ((r.file_size || 0) / 1048576).toFixed(1), r.kind].map(q).join(',')))
+    })
+    const url = URL.createObjectURL(new Blob(['﻿' + lines.join('\n')], { type: 'text/csv' }))
+    const a = document.createElement('a'); a.href = url; a.download = `dropbox-duplicates-${new Date().toISOString().slice(0, 10)}.csv`; a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 5000)
+  }
+  if (!rows.length) return <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>No duplicates found. (If you've just run the SQL, press 🔄 Index now first so every file gets its fingerprint.)</div>
+  return (
+    <div>
+      <div className="card" style={{ padding: 14, marginBottom: 10 }}>
+        <div style={{ fontSize: 16, fontWeight: 700 }}>👯 {rows.length.toLocaleString()} files have copies — {extra.toLocaleString()} extra {extra === 1 ? 'copy' : 'copies'}, {mb(wasted)}</div>
+        <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 4 }}>
+          Identical files (same Dropbox fingerprint), whatever their name or folder. The library already shows each one only once, and tags on any copy are kept.
+          <b> Nothing has been deleted.</b> “Keep” is a suggestion — the best-named copy, not in a backup / old / copy folder.
+        </div>
+        <button className="btn btn-sm btn-primary" style={{ marginTop: 10 }} onClick={csv}>⬇ Download full list (spreadsheet)</button>
+      </div>
+      {rows.slice(0, limit).map(r => (
+        <div key={r.content_hash} className="card" style={{ padding: 10, marginBottom: 6, cursor: 'pointer' }} onClick={() => setOpen(open === r.content_hash ? null : r.content_hash)}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span>{r.kind === 'video' ? '🎬' : '🖼'}</span>
+            <div style={{ flex: 1, minWidth: 0, fontSize: 14, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.keep_path.split('/').pop()}</div>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>{r.copies} copies · {mb((r.file_size || 0) * (r.copies - 1))}</span>
+          </div>
+          {open === r.content_hash && (
+            <div style={{ fontSize: 13, marginTop: 8, wordBreak: 'break-all' }}>
+              <div style={{ color: '#1D9E75' }}>✓ Keep: {r.keep_path}</div>
+              {r.other_paths.map(p => <div key={p} style={{ color: 'var(--text-secondary)', marginTop: 2 }}>• Extra copy: {p}</div>)}
+            </div>
+          )}
+        </div>
+      ))}
+      {rows.length > limit && <button className="btn btn-sm" onClick={() => setLimit(l => l + 100)}>Show more ({(rows.length - limit).toLocaleString()} left — or download the full list)</button>}
     </div>
   )
 }
