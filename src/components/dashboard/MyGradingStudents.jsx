@@ -133,6 +133,7 @@ export default function MyGradingStudents() {
   }
   const today = new Date().toISOString().split('T')[0]
   const waitingRows = rows.filter(r => !r.coach_ok && !r.coach_not_ready)
+  if (!waitingRows.length && !pickMine) return null   // everyone already OK'd / not ready: nothing to confirm, no card
   const okBy = waitingRows.map(r => okByOf(r.grading_date)).filter(Boolean).sort()[0] || null
   const by = () => [profile?.first_name, profile?.last_name].filter(Boolean).join(' ') || 'Coach'
 
