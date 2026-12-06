@@ -18,7 +18,9 @@ async function dbx(action, body = {}) {
   return j
 }
 const PAGE = 60
-const FILTERS = [['unchecked', 'Not checked'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates']]
+const DISCIPLINES = [['KR', 'KR kickboxing', '#FF3B3B'], ['KRBA', 'KRBA boxing', '#2F9BFF'], ['PKA', 'PKA', '#FFD400'], ['F2F', 'F2F', '#39FF88']]
+const CATEGORIES = [['fight', '🥊 Fights / comps'], ['grading', '🥋 Gradings'], ['training', '💪 Training'], ['event', '🎉 Events'], ['promo', '📣 Promo'], ['other', 'Other']]
+const FILTERS = [['events', '📂 By event'], ['unchecked', 'Not checked'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates']]
 const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0, -1).join('/') || '/' }
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown')
@@ -29,6 +31,11 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   const [choosing, setChoosing] = useState(false)
   const [syncing, setSyncing] = useState(null)
   const [filter, setFilter] = useState('unchecked')
+  const [year, setYear] = useState('')
+  const [disc, setDisc] = useState('')
+  const [cat, setCat] = useState('')
+  const [eventName, setEventName] = useState('')      // opened from 📂 By event
+  const [sortFor, setSortFor] = useState(null)        // ids to sort by hand
   const [kind, setKind] = useState('all')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
@@ -49,7 +56,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   }
   async function loadItems(p = page) {
     setItems(null)
-    if (filter === 'dupes') { setItems([]); setTotal(0); return }
+    if (filter === 'dupes' || filter === 'events') { setItems([]); setTotal(0); return }
     let q = supabase.from('media_items').select('*', { count: 'exact' }).eq('missing', false).eq('is_duplicate', false)   // each photo / video once
     if (filter === 'unchecked') q = q.eq('status', 'unchecked')
     if (filter === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true)
@@ -57,6 +64,10 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     if (filter === 'binned') q = q.eq('status', 'binned')
     if (filter === 'all') q = q.neq('status', 'binned')
     if (kind !== 'all') q = q.eq('kind', kind)
+    if (year) q = q.gte('taken_at', `${year}-01-01`).lt('taken_at', `${Number(year) + 1}-01-01`)
+    if (disc) q = disc === 'none' ? q.is('discipline', null) : q.eq('discipline', disc)
+    if (cat) q = cat === 'none' ? q.is('category', null) : q.eq('category', cat)
+    if (eventName) q = eventName === 'No event' ? q.is('event_name', null) : q.eq('event_name', eventName)
     if (search.trim()) q = q.ilike('path', `%${search.trim().replace(/[%_]/g, '')}%`)
     const { data, count, error } = await q.order('taken_at', { ascending: false, nullsFirst: false }).range(p * PAGE, p * PAGE + PAGE - 1)
     if (error) { setItems([]); return }
@@ -71,7 +82,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       window.history.replaceState(window.history.state, '', window.location.pathname)
     }
   }, [])
-  useEffect(() => { setPage(0); loadItems(0) }, [filter, kind])
+  useEffect(() => { setPage(0); loadItems(0) }, [filter, kind, year, disc, cat, eventName])
 
   // previews for what's on screen, 25 at a time
   useEffect(() => {
@@ -163,14 +174,34 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       {included.length === 0 && <div className="card" style={{ padding: 16, marginBottom: 10, color: 'var(--text-secondary)' }}>Press 📁 Folders and include the folders with club photos and videos (not personal ones). Then press 🔄 Index now.</div>}
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
-        {FILTERS.map(([k, l]) => <button key={k} className={`btn btn-sm${filter === k ? ' btn-primary' : ''}`} onClick={() => setFilter(k)}>{l}</button>)}
+        {FILTERS.map(([k, l]) => <button key={k} className={`btn btn-sm${filter === k && !(k !== 'events' && eventName) ? ' btn-primary' : ''}`} onClick={() => { setEventName(''); setFilter(k) }}>{l}</button>)}
         <select value={kind} onChange={e => setKind(e.target.value)} style={{ fontSize: 14 }}>
           <option value="all">Photos + videos</option><option value="photo">Photos</option><option value="video">Videos</option>
+        </select>
+        <select value={year} onChange={e => setYear(e.target.value)} style={{ fontSize: 14 }}>
+          <option value="">Any year</option>
+          {Array.from({ length: new Date().getFullYear() - 2004 }, (_, i) => new Date().getFullYear() - i).map(y => <option key={y} value={y}>{y}</option>)}
+        </select>
+        <select value={disc} onChange={e => setDisc(e.target.value)} style={{ fontSize: 14 }}>
+          <option value="">All clubs</option>
+          {DISCIPLINES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          <option value="none">Not sorted</option>
+        </select>
+        <select value={cat} onChange={e => setCat(e.target.value)} style={{ fontSize: 14 }}>
+          <option value="">All types</option>
+          {CATEGORIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          <option value="none">Not sorted</option>
         </select>
         <input value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { setPage(0); loadItems(0) } }}
           placeholder="Search folder / file name…" style={{ fontSize: 14, padding: '6px 8px', minWidth: 170, flex: 1 }} />
         <button className="btn btn-sm" onClick={() => { setPage(0); loadItems(0) }}>Search</button>
       </div>
+      {eventName && (
+        <div className="card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <b style={{ flex: 1 }}>📂 {eventName}</b>
+          <button className="btn btn-sm" onClick={() => { setEventName(''); setFilter('events') }}>◀ All events</button>
+        </div>
+      )}
       {filter === 'unchecked' && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 8 }}>Tick photos from the same occasion, then tag who’s in them (or “No one recognisable”). Nothing can be used until it’s checked.</div>}
 
       {selected.size > 0 && (
@@ -178,13 +209,15 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           <b style={{ fontSize: 14 }}>{selected.size} ticked</b>
           <button className="btn btn-sm" onClick={() => setTagFor([...selected])}>👤 Tag people</button>
           <button className="btn btn-sm" onClick={() => markNoOne([...selected])}>🙈 No one recognisable</button>
+          <button className="btn btn-sm" onClick={() => setSortFor([...selected])}>🏷 Sort</button>
           {filter === 'binned' ? <button className="btn btn-sm" onClick={() => bin([...selected], false)}>Restore</button>
             : <button className="btn btn-sm" onClick={() => bin([...selected], true)}>🗑 Bin (hide)</button>}
           <button className="btn btn-sm" onClick={() => setSelected(new Set())}>Untick</button>
         </div>
       )}
 
-      {filter === 'dupes' ? <DuplicatesReport /> : items === null ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading…</div>
+      {filter === 'events' && !eventName ? <EventsView year={year} disc={disc} cat={cat} onOpen={name => { setEventName(name); setFilter('all') }} />
+        : filter === 'dupes' ? <DuplicatesReport /> : items === null ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading…</div>
         : items.length === 0 ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing here.</div>
         : groups.map(([name, list]) => (
           <div key={name + list[0].id} style={{ marginBottom: 12 }}>
@@ -211,7 +244,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           </div>
         ))}
 
-      {filter !== 'dupes' && total > PAGE && (
+      {!['dupes', 'events'].includes(filter) && total > PAGE && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', margin: '12px 0' }}>
           <button className="btn btn-sm" disabled={page === 0} onClick={() => { setPage(page - 1); loadItems(page - 1); window.scrollTo(0, 0) }}>◀ Newer</button>
           <span style={{ fontSize: 13 }}>{page * PAGE + 1}–{Math.min(total, (page + 1) * PAGE)} of {total.toLocaleString()}</span>
@@ -230,7 +263,11 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
               : viewing.kind === 'video' ? (viewing.video ? <video src={viewing.video} controls playsInline style={{ width: '100%', maxHeight: '60vh', borderRadius: 8, background: '#000' }} /> : <div style={{ padding: 40, textAlign: 'center' }}>Loading video…</div>)
               : (viewing.big || thumbs[viewing.path]) ? <img src={viewing.big || thumbs[viewing.path]} alt="" style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: 8, background: '#000' }} />
               : <div style={{ padding: 40, textAlign: 'center' }}>Loading…</div>}
-            <div style={{ fontSize: 14, marginTop: 8 }}>{fmtDate(viewing.taken_at)} · {viewing.event_name || lastPart(folderOf(viewing.path))}</div>
+            <div style={{ fontSize: 14, marginTop: 8 }}>
+              {fmtDate(viewing.taken_at)} · {viewing.event_name || lastPart(folderOf(viewing.path))}
+              {viewing.discipline && <> · {viewing.discipline}</>}{viewing.category && <> · {CATEGORIES.find(c => c[0] === viewing.category)?.[1] || viewing.category}</>}
+              <button className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => setSortFor([viewing.id])}>🏷 Sort</button>
+            </div>
             <div style={{ fontSize: 14, marginTop: 4 }}>
               {viewing.status === 'unchecked' ? <span style={{ color: '#EF9F27' }}>Not checked yet — can’t be used</span>
                 : viewing.no_one_identifiable && !(viewing.student_ids || []).length ? 'No one recognisable'
@@ -253,9 +290,81 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
         </div>
       )}
 
+      {sortFor && <SortItems count={sortFor.length} first={items?.find(i => i.id === sortFor[0])} onClose={() => setSortFor(null)}
+        onSave={patch => { patchItems(sortFor, () => ({ ...patch, sorted_by_hand: true })); setSortFor(null) }} />}
       {tagFor && <TagPeople students={students} count={tagFor.length} onClose={() => setTagFor(null)}
         onSave={ids => { addPeople(tagFor, ids); setTagFor(null) }} />}
       {choosing && <FolderChooser folders={folders} onClose={() => { setChoosing(false); loadStatus() }} />}
+    </div>
+  )
+}
+
+// 📂 Years -> events (from folder names), with what's left to check in each
+function EventsView({ year, disc, cat, onOpen }) {
+  const [rows, setRows] = useState(null)
+  const [err, setErr] = useState(null)
+  useEffect(() => {
+    supabase.rpc('kc_media_events').then(({ data, error }) => {
+      if (error) setErr(/does not exist|function/i.test(error.message) ? 'Run supabase_media_sorting.sql first.' : error.message)
+      else setRows(data || [])
+    })
+  }, [])
+  if (err) return <div className="card" style={{ padding: 16, color: '#E24B4A' }}>{err}</div>
+  if (!rows) return <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading events…</div>
+  const list = rows.filter(r => (!year || String(r.yr) === String(year)) && (!disc || (disc === 'none' ? !r.discipline : r.discipline === disc)) && (!cat || (cat === 'none' ? !r.category : r.category === cat)))
+  if (!list.length) return <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>No events match.</div>
+  const byYear = {}
+  list.forEach(r => { (byYear[r.yr || 'Date unknown'] ||= []).push(r) })
+  return Object.entries(byYear).sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map(([y, evs]) => (
+    <div key={y} style={{ marginBottom: 12 }}>
+      <div style={{ fontSize: 16, fontWeight: 800, margin: '6px 0' }}>{y} <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-tertiary)' }}>{evs.length} {evs.length === 1 ? 'event' : 'events'}</span></div>
+      {evs.map(r => {
+        const d = DISCIPLINES.find(x => x[0] === r.discipline)
+        return (
+          <div key={r.event_name} className="card" onClick={() => onOpen(r.event_name)} style={{ padding: 10, marginBottom: 6, cursor: 'pointer', borderLeft: `4px solid ${d?.[2] || 'var(--border)'}` }}>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+              <div style={{ fontSize: 15, fontWeight: 700, flex: 1, minWidth: 0 }}>{r.event_name}</div>
+              <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{r.first_taken ? new Date(r.first_taken).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : ''}</span>
+            </div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 2 }}>
+              {r.photos ? `🖼 ${r.photos} ` : ''}{r.videos ? `🎬 ${r.videos} ` : ''}
+              {r.discipline ? ` · ${r.discipline}` : ''}{r.category ? ` · ${CATEGORIES.find(c => c[0] === r.category)?.[1] || r.category}` : ''}
+              {r.unchecked > 0 ? <span style={{ color: '#EF9F27' }}> · {r.unchecked} to check</span> : <span style={{ color: '#1D9E75' }}> · all checked</span>}
+              {r.usable > 0 && <span style={{ color: '#1D9E75' }}> · ✓ {r.usable} usable</span>}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  ))
+}
+
+// 🏷 Sort ticked items by hand (club, type, event name). Auto-sorting then leaves them alone.
+function SortItems({ count, first, onSave, onClose }) {
+  const [d, setD] = useState(first?.discipline || '')
+  const [c, setC] = useState(first?.category || '')
+  const [ev, setEv] = useState(first?.event_name || '')
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 1001, background: 'rgba(0,0,0,0.7)', padding: 12, overflowY: 'auto' }} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="card" style={{ maxWidth: 460, margin: '40px auto', padding: 16 }}>
+        <div style={{ fontWeight: 700, marginBottom: 10 }}>🏷 Sort {count} {count === 1 ? 'item' : 'items'}</div>
+        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Club</div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+          {DISCIPLINES.map(([k, l, col]) => <button key={k} className="btn btn-sm" onClick={() => setD(d === k ? '' : k)}
+            style={{ borderColor: col, background: d === k ? col : 'transparent', color: d === k ? '#000' : 'var(--text)', fontWeight: 600 }}>{l}</button>)}
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Type</div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+          {CATEGORIES.map(([k, l]) => <button key={k} className={`btn btn-sm${c === k ? ' btn-primary' : ''}`} onClick={() => setC(c === k ? '' : k)}>{l}</button>)}
+        </div>
+        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Event name</div>
+        <input value={ev} onChange={e => setEv(e.target.value)} placeholder="e.g. WAKO Europeans 2019" style={{ width: '100%', fontSize: 16, padding: '9px 10px' }} />
+        <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 6 }}>Only changes how the app groups them — nothing moves in Dropbox.</div>
+        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+          <button className="btn btn-primary" onClick={() => onSave({ discipline: d || null, category: c || null, event_name: ev.trim() || null })}>Save</button>
+          <button className="btn" onClick={onClose}>Cancel</button>
+        </div>
+      </div>
     </div>
   )
 }

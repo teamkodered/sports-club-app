@@ -123,6 +123,7 @@ async function runSync(budgetMs = 8000) {
   let duplicates = null
   if (!more) {
     try { duplicates = await db('rpc/kc_media_mark_duplicates', { method: 'POST', body: '{}' }) } catch (e) { console.error('duplicates:', e.message) }
+    try { await db('rpc/kc_media_auto_sort', { method: 'POST', body: '{}' }) } catch (e) { console.error('auto sort:', e.message) }   // club / type / event from folder names
   }
   return { added, more, duplicates }
 }
