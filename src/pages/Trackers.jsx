@@ -347,6 +347,9 @@ export default function Trackers({ onStatsReady } = {}) {
   const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
   const attendanceThisMonth = attendance.filter(a => isTrainingRow(a) && String(a.session_date || a.attended_at || '').startsWith(monthPrefix))
   const trainedThisMonth = attendanceThisMonth.filter(a => sessionGroups(a, classesById, studentGroupsById).all).length
+  // the Dashboard line: attended v full kit sessions this month
+  const attendedCount = attendanceThisMonth.filter(a => a.attendance_type !== 'full_kit').length
+  const fullKitCount = attendanceThisMonth.filter(a => a.attendance_type === 'full_kit').length
   const trainedThisMonthBreakdown = emptyBreakdown()
   const studentsTrainedSets = Object.fromEntries(BREAKDOWN_KEYS.map(k => [k, new Set()]))
   for (const a of attendanceThisMonth) {
