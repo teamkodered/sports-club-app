@@ -4,6 +4,7 @@ import NoticesPanel from '../components/shared/NoticesPanel.jsx'
 import EventsStrip, { eventTitle } from '../components/shared/EventsStrip.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { supabase } from '../lib/supabase.js'
+import ClassCams from '../components/shared/ClassCams.jsx'
 
 const DAY_TO_JS_DAYS = {
   Monday: [1], Tuesday: [2], Wednesday: [3], Thursday: [4], Friday: [5], Saturday: [6], Sunday: [0],
@@ -18,7 +19,10 @@ function toDateStr(d) { return d.toISOString().split('T')[0] }
 // as the athlete app's own calendar, so what a coach sees here always
 // stays consistent with what an athlete sees on their own profile.
 export default function CalendarPage() {
-  const { isAdmin } = useAuth()
+  const { isAdmin, pageAccess } = useAuth()
+  // 🎥 camera buttons on each session (same as the phone register): CCTV access, KR Centre classes only
+  const canCctv = (pageAccess?.('cctv') || 'none') !== 'none'
+  const atKrCentre = c => !/derby moore|moorway/i.test(c.name || '')
   const [classes, setClasses] = useState([])
   const [holidays, setHolidays] = useState([])
   const [fixtures, setFixtures] = useState([])
@@ -633,6 +637,9 @@ export default function CalendarPage() {
                                 <span style={{ fontSize: 12, fontWeight: 600 }}>{c.name}</span>
                               </label>
                               {closedForThis && <button className="btn btn-sm" onClick={() => deleteHoliday(closedForThis.id)}>Remove closure</button>}
+                              {!closedForThis && canCctv && atKrCentre(c) && (
+                                <ClassCams date={selectedDate} startTime={c.start_time?.slice(0, 5)} endTime={c.end_time?.slice(0, 5)} />
+                              )}
                             </div>
                             <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{c.start_time?.slice(0,5)}{c.end_time ? `–${c.end_time.slice(0,5)}` : ''}</span>
                             {closedForThis && <div style={{ fontSize: 10, color: '#E24B4A' }}>Closed: {closedForThis.name}</div>}
