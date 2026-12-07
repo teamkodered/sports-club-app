@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from './useAuth.jsx'
 
@@ -22,49 +22,73 @@ import { useAuth } from './useAuth.jsx'
 // database column added every time another setting is made to sync --
 // this is exactly why a single generic hook exists instead of writing
 // the same load/merge/save logic out by hand at every call site.
+// Values changed during this visit, per key. A page that's left and opened again (e.g. CRM -> Home -> CRM)
+// starts from these instead of the profile copy loaded at sign-in, which would be out of date -- that's
+// what made a moved CRM tab jump back.
+const sessionLatest = new Map()
+
 export function useSyncedPreference(key, defaultValue) {
   const { profile } = useAuth()
-  const [value, setValue] = useState(() => {
+  const [value, setValueState] = useState(() => {
+    if (sessionLatest.has(key)) return sessionLatest.get(key)
     try {
       const saved = localStorage.getItem(key)
       return saved != null ? JSON.parse(saved) : defaultValue
     } catch { return defaultValue }
   })
-  const appliedFromProfileRef = useRef(false)
+  const valueRef = useRef(value)
+  valueRef.current = value
+  // already up to date if it was changed earlier this visit
+  const appliedFromProfileRef = useRef(sessionLatest.has(key))
+  const changedHereRef = useRef(false)     // changed on this screen before the profile arrived -> keep that
+  const skipSaveRef = useRef(true)         // the starting value / the profile's own value isn't re-saved
+  const pendingRef = useRef(null)          // a save waiting to go (debounced)
+  const timerRef = useRef(null)
 
-  // Applies the profile's saved value once it actually finishes
-  // loading -- the profile starts out null while that request is in
-  // flight, so the useState initializer above may already have fallen
-  // back to localStorage or the default before the real synced value
-  // was available.
+  // Applies the profile's saved value once it actually finishes loading (the profile starts out null).
   useEffect(() => {
     if (appliedFromProfileRef.current) return
-    if (profile?.synced_settings && key in profile.synced_settings) {
-      appliedFromProfileRef.current = true
-      setValue(profile.synced_settings[key])
-    } else if (profile) {
-      // Profile has loaded but has no saved value for this key yet --
-      // stop waiting so a later profile refresh doesn't unexpectedly
-      // override a value the user has since changed locally.
-      appliedFromProfileRef.current = true
+    if (!profile) return
+    appliedFromProfileRef.current = true
+    if (changedHereRef.current) return
+    if (profile.synced_settings && key in profile.synced_settings) {
+      const pv = profile.synced_settings[key]
+      if (JSON.stringify(pv) !== JSON.stringify(valueRef.current)) { skipSaveRef.current = true; setValueState(pv) }
     }
   }, [profile, key])
 
+  const setValue = useCallback(v => { changedHereRef.current = true; setValueState(v) }, [])
+
+  function flush() {
+    clearTimeout(timerRef.current)
+    const p = pendingRef.current
+    pendingRef.current = null
+    if (!p) return
+    // Merges atomically in the database (synced_settings || jsonb_build_object(key, value)), so several
+    // preferences on one page can't overwrite each other.
+    supabase.rpc('merge_member_synced_setting', { p_member_id: p.id, p_key: key, p_value: p.value }).then(() => {})
+  }
+
   useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* storage full/unavailable -- local fallback only, not fatal */ }
+    try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* storage full/unavailable -- local fallback only */ }
+    if (skipSaveRef.current) { skipSaveRef.current = false; return }
+    sessionLatest.set(key, value)
     if (!profile?.id) return
-    // Merges atomically in the database (via an RPC doing
-    // synced_settings || jsonb_build_object(key, value)) rather than
-    // reading the local profile object, merging client-side and
-    // writing the whole thing back -- with several different
-    // useSyncedPreference calls active on the same page at once (e.g.
-    // register_cols and register_zoom together on Registers.jsx), each
-    // one's local copy of profile.synced_settings can be stale by the
-    // time it saves, so a naive client-side merge risked one hook's
-    // save silently overwriting another's.
-    supabase.rpc('merge_member_synced_setting', { p_member_id: profile.id, p_key: key, p_value: value }).then(() => {})
+    // Only the LAST value of a burst is saved (e.g. dragging a tab across several others), so an
+    // in-between order can never land in the database after the final one.
+    pendingRef.current = { id: profile.id, value }
+    clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(flush, 600)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
+
+  // leaving the page straight after a change still saves it
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') flush() }
+    document.addEventListener('visibilitychange', onHide)
+    return () => { document.removeEventListener('visibilitychange', onHide); flush() }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return [value, setValue]
 }

@@ -3491,7 +3491,9 @@ export default function CRM() {
 
         return (
           <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--border)', marginBottom: 20, overflowX: 'auto', WebkitOverflowScrolling: 'touch', flexWrap: 'nowrap' }}
-            onPointerMove={handleTabPointerMove}>
+            onPointerMove={handleTabPointerMove}
+            // the phone took the touch over (e.g. to scroll): end the move cleanly, keeping where the tab got to
+            onPointerCancel={() => { clearTimeout(tabHoldTimerRef.current); setDraggingTab(null) }}>
             {tabOrder.map(key => {
               const def = TAB_DEFS[key]
               if (!def) return null
