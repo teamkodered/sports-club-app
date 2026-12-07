@@ -318,7 +318,7 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
           <div className="kc-bh-hrow"><img src={cur.icon} alt="" /><b>{cur.label}</b><span>{slots.pts}</span></div>
           <div className="kc-bh-hrow2">
             {slots.viewEl && <button type="button" className="kc-bh-chip" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); slots.viewEl.click() }}>📈 VIEW</button>}
-            <span>THIS WEEK · {(prog.__days?.[cur.key] || []).filter(Boolean).length} done</span>
+            {/* "THIS WEEK · n done" removed -- the bars underneath show it */}
             {monthly[cur.key]?.streak > 0 && <span className="kc-bh-streak">🔥 {monthly[cur.key].streak} month{monthly[cur.key].streak === 1 ? '' : 's'}</span>}
             {monthly[cur.key]?.best && <span className="kc-bh-best">🏆 Best {monthly[cur.key].best.pct}% ({monLabel(monthly[cur.key].best.month)})</span>}
           </div>
