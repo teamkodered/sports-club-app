@@ -2387,3 +2387,8 @@ body.kc-bh.kc-bh-open .neon-pillar-quad, body.kc-bh.kc-bh-open .neon-foundation-
 body.kc-bh .kc-bh-float { left: 0 !important; transition: left .3s cubic-bezier(.2,.7,.2,1); }
 body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 #kc-bh-room { height: 0; pointer-events: none; }
+
+/* 'Pick an option…' note inside a question: same look as the section's 'Pick your focus' box (dashed edge, plain text) */
+.kc-setfocus.kc-setfocus-note { padding: 8px 12px; border-radius: 10px; border: 1px dashed var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); box-shadow: none;
+  font-family: inherit; font-style: normal; font-weight: 400; font-size: 13px; text-transform: none; text-align: left; line-height: 1.4; }
+.kc-setfocus.kc-setfocus-note b { font-weight: 700; }

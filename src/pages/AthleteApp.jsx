@@ -4756,7 +4756,7 @@ export default function AthleteApp() {
           const monthName = new Date().toLocaleDateString('en-GB', { month: 'long' })
           // questions with options inside (techniques, tactical areas, meditation areas): pick an option as the focus instead
           if (sec === 'technique' || sec === 'tactical' || (sec === 'mentality' && /^(meditation|visualisation)$/i.test(questionLabel)))
-            return <span className="kc-setfocus" style={{ '--c': accent, cursor: 'default' }}>🎯 Pick an option below to make it your {monthName} focus</span>
+            return <span className="kc-setfocus kc-setfocus-note" style={{ '--c': accent, cursor: 'default' }}>🎯 Pick your <b>{monthName} focus</b> -- tap an option below, then press <b>Make it my focus</b>.</span>
           return (
             <span role="button" tabIndex={0} className="kc-setfocus" style={{ '--c': accent }}
               onClick={e => { e.stopPropagation(); if (confirm(`Make "${questionLabel}" your ${monthName} focus? It's locked in until the end of the month.`)) setMyFocus(sec, questionLabel) }}>
