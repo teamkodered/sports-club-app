@@ -4136,9 +4136,24 @@ export default function AthleteApp() {
     const cur = myFocus[sec]
     const monthName = new Date().toLocaleDateString('en-GB', { month: 'long' })
     if (cur) return null   // once locked in, the question card's 🎯 FOCUS tag shows it -- no message box
+    if (sec === 'physical') {
+      const open = expandedStretchFlow != null && STRETCH_FLOWS[expandedStretchFlow] ? { label: 'Stretch flows', sub: STRETCH_FLOWS[expandedStretchFlow].label }
+        : activePhysicalCategory === 'running' ? { label: 'Running', sub: expandedHomeRun && expandedHomeRun !== '__bleep__' ? expandedHomeRun : null }
+        : activePhysicalCategory === 'watt_bike' ? { label: 'Watt Bike' }
+        : activePhysicalCategory === 'snc' ? { label: 'SnC' }
+        : activePhysicalCategory === 'stretch' ? { label: 'Stretch flows' }
+        : null
+      if (open) return (
+        <div role="button" tabIndex={0} className="kc-focus kc-focus-ask" style={{ '--c': colour }}
+          onClick={() => open.sub ? setMySubFocus('physical', open.label, open.sub) : setMyFocus('physical', open.label)}>
+          <span>🎯 Set <b>{open.sub || open.label}</b> as your {monthName} focus? <b className="kc-setfocus-tap">Tap to set</b></span>
+        </div>
+      )
+      return <div className="kc-focus" style={{ '--c': colour }}><span>🎯 Pick your <b>{monthName} focus</b> -- open a card to choose it.</span></div>
+    }
     return (
       <div className="kc-focus" style={{ '--c': colour }}>
-        <span>🎯 Pick your <b>{monthName} focus</b> -- open a question and press <b>Set as my focus</b>.</span>
+        <span>🎯 Pick your <b>{monthName} focus</b> -- open a question to choose it.</span>
       </div>
     )
   }
@@ -4715,6 +4730,8 @@ export default function AthleteApp() {
     const accent = NEON_Q[sectionKey] || '#22B14C'
     return (
       <div className="neon-qbars" style={{ display: 'flex', flexDirection: 'column', gap: 3, width: '100%', flexShrink: 0 }}>
+        <span role="button" tabIndex={0} className="kc-q-viewpill" style={{ '--qa': accent }} aria-label="View history"
+          onClick={e => { e.stopPropagation(); const w = e.currentTarget.closest('.kc-bh-openwrap, .neon-pillar-quad > div, .neon-foundation-wrap') || document; w.querySelector('.neon-qpanel .neon-view-btn')?.click() }}>📈 VIEW</span>
         {/* 🎯 this is one of your monthly focus points -- tap for the note */}
         {fq(focusSec || sectionKey, questionLabel).includes('is-focus') && (
           <span role="button" tabIndex={0} className="neon-q-focus" aria-label="Monthly focus"
@@ -7212,7 +7229,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             const catKey = `${style}::${cat}`
                             const active = expandedTechniqueCategory === catKey
                             const picksT = todaysTechniques.filter(t => t.style === style && t.category === cat), count = picksT.length
-                            const pickNames = [...new Set(picksT.map(t => t.technique).filter(x => x && x !== 'Quick log'))]
+                            const pickNames = [...new Set(picksT.map(t => t.technique).filter(x => x && x !== 'Quick log' && x !== mySub('technique', cat)))]
                             return (
                               <button className={`neon-q neon-q-technical${active ? ' is-active' : ''}${count ? ' is-done' : ''}${fq('technique', cat)}`} key={cat} type="button"
                                 onClick={() => setExpandedTechniqueCategory(active ? null : catKey)}
@@ -7225,7 +7242,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                                 <QuestionProgressBarsVertical sectionKey="technique" questionLabel={cat} doneStyle={style} />{pdpInfo('technique', `${style}::${cat}`).links.length > 0 && <em className="neon-pdp-chip" aria-label="Linked to PDP">PDP</em>}
                                 <span style={{ flex: 1, textAlign: 'center' }}>
                                   <span style={{ display: 'block', fontSize: active ? 13 : 11, fontWeight: active ? 700 : 600, color: 'var(--text)', lineHeight: 1.2 }}>{qName(qcfg, 'technique', cat)}</span>
-                                  {count > 0 && <span style={{ display: 'block', fontSize: active ? 11 : 9, color: '#1D9E75', fontWeight: 600 }}>{pickNames.length ? pickNames.join(' · ') : `✓ done${count > 1 ? ` ×${count}` : ''}`}</span>}
+                                  {count > 0 && (pickNames.length || !mySub('technique', cat)) && <span style={{ display: 'block', fontSize: active ? 11 : 9, color: '#1D9E75', fontWeight: 600 }}>{pickNames.length ? pickNames.join(' · ') : `✓ done${count > 1 ? ` ×${count}` : ''}`}</span>}
                                 </span>
                               </button>
                             )
@@ -7297,7 +7314,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                         const cat_ = cat
                         const active = expandedTacticalCategory === cat_
                         const picksA = todaysTactical.filter(t => t.category === cat_), count = picksA.length
-                        const pickNames = [...new Set(picksA.map(t => t.item).filter(x => x && x !== 'Quick log'))]
+                        const pickNames = [...new Set(picksA.map(t => t.item).filter(x => x && x !== 'Quick log' && x !== mySub('tactical', cat_)))]
                         return (
                           <button className={`neon-q neon-q-tactical${active ? ' is-active' : ''}${count ? ' is-done' : ''}${fq('tactical', cat_)}`} key={cat_} type="button"
                             onClick={() => setExpandedTacticalCategory(active ? null : cat_)}
@@ -7310,7 +7327,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             <QuestionProgressBarsVertical sectionKey="tactical" questionLabel={cat_} />{pdpInfo('tactical', cat_).links.length > 0 && <em className="neon-pdp-chip" aria-label="Linked to PDP">PDP</em>}
                             <span style={{ flex: 1, textAlign: 'center' }}>
                               <span style={{ display: 'block', fontSize: active ? 13 : 11, fontWeight: active ? 700 : 600, color: 'var(--text)', lineHeight: 1.2 }}>{qName(qcfg, 'tactical', cat_)}</span>
-                              {count > 0 && <span style={{ display: 'block', fontSize: active ? 11 : 9, color: '#1D9E75', fontWeight: 600 }}>{pickNames.length ? pickNames.join(' · ') : `✓ done${count > 1 ? ` ×${count}` : ''}`}</span>}
+                              {count > 0 && (pickNames.length || !mySub('tactical', cat_)) && <span style={{ display: 'block', fontSize: active ? 11 : 9, color: '#1D9E75', fontWeight: 600 }}>{pickNames.length ? pickNames.join(' · ') : `✓ done${count > 1 ? ` ×${count}` : ''}`}</span>}
                             </span>
                           </button>
                         )

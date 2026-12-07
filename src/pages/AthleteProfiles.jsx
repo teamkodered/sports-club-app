@@ -4852,6 +4852,8 @@ export default function AthleteProfiles() {
     const accent = NEON_Q[sectionKey] || '#22B14C'
     return (
       <div className="neon-qbars" style={{ display: 'flex', flexDirection: 'column', gap: 3, width: '100%', flexShrink: 0 }}>
+        <span role="button" tabIndex={0} className="kc-q-viewpill" aria-label="View history"
+          onClick={e => { e.stopPropagation(); const w = e.currentTarget.closest('.kc-bh-openwrap, .neon-pillar-quad > div, .neon-foundation-wrap') || document; w.querySelector('.neon-qpanel .neon-view-btn')?.click() }}>📈 VIEW</span>
         {periods.map(([key, letter]) => {
           const { done, target } = byPeriod[key]
           const hasTarget = target > 0

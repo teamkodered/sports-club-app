@@ -2398,3 +2398,15 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 .kc-setfocus-ask .kc-setfocus-tap { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 6px; background: var(--c); color: #0A0A0A; font-size: 12px; }
 /* 📈 View inside an open question: top right */
 .neon-home .neon-qpanel .neon-view-btn { display: flex !important; width: fit-content; margin-left: auto !important; margin-right: 0 !important; order: 99; }
+
+/* Physical: section focus box asks 'Set X as your focus? Tap to set' for the open card */
+.kc-focus.kc-focus-ask { cursor: pointer; border-style: solid; box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent); }
+.kc-focus-ask .kc-setfocus-tap { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 6px; background: var(--c); color: #0A0A0A; font-size: 12px; }
+/* 📈 VIEW: top right of the open question's card (beside the title); the panel's own View button is hidden */
+.kc-q-viewpill { display: none; position: absolute; top: 10px; right: 10px; z-index: 3; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 4px; border: 1px solid #2A3138;
+  background: #14181C; color: #F2F2F2; font-family: 'Saira Condensed', sans-serif; font-style: italic; font-weight: 800; font-size: 13px; letter-spacing: .5px; cursor: pointer; }
+.neon-home .neon-q.is-active .kc-q-viewpill { display: inline-flex; }
+.neon-home .neon-q.is-active:has(.kc-q-viewpill) > span:nth-of-type(2) { visibility: hidden; }
+.neon-home .neon-q.is-active:has(.kc-q-viewpill) > .neon-pdp-chip, .neon-home .neon-q.is-active:has(.kc-q-viewpill) > .neon-wear-chip { display: none; }
+.neon-home:has(.neon-q.is-active .kc-q-viewpill) .neon-qpanel .neon-view-btn { display: none !important; }
+.neon-home:not(:has(.neon-qpanel .neon-view-btn)) .kc-q-viewpill { display: none !important; }
