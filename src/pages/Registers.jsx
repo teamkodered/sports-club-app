@@ -86,6 +86,7 @@ import StudentProfile from '../components/students/StudentProfile.jsx'
 import { useSyncedPreference } from '../hooks/useSyncedPreference.js'
 import { studentProfileLink } from '../lib/studentLinks.js'
 import AttendanceCalendarModal from '../components/shared/AttendanceCalendarModal.jsx'
+import ClassCams from '../components/shared/ClassCams.jsx'
 import { ownAttendanceRate, isAttendedType, toLocalISO as toLocalISODate } from '../lib/attendanceDays.js'
 
 const HOUSE_COLOURS = {
@@ -200,7 +201,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
   // readOnly: Athlete Dashboard register for someone with view-only athlete access (see, but no marking / points / edits)
   const guardRO = () => { if (readOnly) { alert('View only -- your access to athletes is set to view in Settings → Team.'); return true } return false }
   // extraFilter: the coach dashboard's Show (in / out of comp) and Level choices narrow the register too
-  const { isAdmin, isCoach, isLeader, isStaff, registerAccess, viewAsStudentIds } = useAuth()
+  const { isAdmin, isCoach, isLeader, isStaff, registerAccess, viewAsStudentIds, pageAccess } = useAuth()
   // Per-person register access (Settings -> Team): which register types and classes this person may take
   const allowedRegTypes = initialRegType ? null : (registerAccess?.types || null)     // null = all
   const allowedClassIds = initialRegType ? null : (registerAccess?.classes || null)   // null = all
@@ -1897,13 +1898,25 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
           if (!list.length) return null
           const i = Math.max(0, list.findIndex(c => c.id === classFilter)), cur = list[i]
           const step = d => setClassFilter(list[(i + d + list.length) % list.length].id)
+          // 🎥 cameras beside the class name: KR Centre classes only (the cameras are there), for people with CCTV access.
+          // "All classes" = the whole day's KR Centre sessions (first start to last end).
+          const camsOk = (pageAccess?.('cctv') || 'none') !== 'none' && (cur.id === 'all' || todayClasses.some(c => c.id === cur.id))
+          const camCls = cur.id === 'all' ? null : todayClasses.find(c => c.id === cur.id)
+          const krTimes = todayClasses.map(c => [c.start_time?.slice(0, 5), c.end_time?.slice(0, 5)]).filter(([a]) => a)
+          const camStart = camCls ? camCls.start_time?.slice(0, 5) : krTimes.map(t => t[0]).sort()[0]
+          const camEnd = camCls ? camCls.end_time?.slice(0, 5) : krTimes.map(t => t[1]).filter(Boolean).sort().slice(-1)[0]
           return (
-            <button type="button" className="reg-mobile-only reg-hide-in-pm reg-class-cycle" onClick={() => step(1)} disabled={list.length < 2}
+            <div className="reg-mobile-only reg-hide-in-pm" style={{ marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+            <button type="button" className="reg-class-cycle" style={{ flex: 1, minWidth: 0, marginBottom: 0 }} onClick={() => step(1)} disabled={list.length < 2}
               onTouchStart={e => { e.currentTarget.dataset.x = e.touches[0].clientX }}
               onTouchEnd={e => { const dx = e.changedTouches[0].clientX - Number(e.currentTarget.dataset.x || 0); if (Math.abs(dx) > 40) { e.preventDefault(); step(dx < 0 ? 1 : -1) } }}>
               <span className="reg-class-cycle-name">{cur.name}</span>{cur.time && <span className="reg-class-cycle-time">{cur.time}</span>}
               {list.length > 1 && <span className="reg-title-dots">{list.map(c => <i key={c.id} className={c.id === cur.id ? 'on' : ''} />)}</span>}
             </button>
+            {camsOk && <ClassCams date={date} startTime={camStart} endTime={camEnd} />}
+            </div>
+            </div>
           )
         })()}
         <div className="reg-class-pills reg-hide-in-pm reg-desktop-only" style={{ marginBottom: 12 }}>
