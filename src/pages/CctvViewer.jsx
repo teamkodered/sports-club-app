@@ -35,6 +35,9 @@ export default function CctvViewer({ embedded = false }) {
   const [loading, setLoading] = useState(true)
   const [selectedClip, setSelectedClip] = useState(null)
   const panelRef = useRef(null)
+  // Day boxes start folded (just the date + clip count); tap a day to open / fold it.
+  const [openDays, setOpenDays] = useState(() => new Set())
+  const toggleDay = d => setOpenDays(prev => { const n = new Set(prev); if (n.has(d)) n.delete(d); else n.add(d); return n })
   // the clip panel sits above the list, so bring it into view when a clip is opened
   useEffect(() => { if (selectedClip) panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }, [selectedClip?.id])
   const [showPlayer, setShowPlayer] = useState(false)
@@ -340,7 +343,12 @@ export default function CctvViewer({ embedded = false }) {
                   const dayClips = visibleClips.filter(c => dayKey(c.recorded_at) === day).sort((a, b) => wall(a.recorded_at) - wall(b.recorded_at))
                   return (
                     <div key={day} style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 10 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>{fmtDayHead(day)} <span style={{ fontWeight: 400, color: 'var(--text-tertiary)', fontSize: 11 }}>· {dayClips.length} clip{dayClips.length === 1 ? '' : 's'}</span></div>
+                      <div role="button" tabIndex={0} aria-expanded={openDays.has(day)} onClick={() => toggleDay(day)}
+                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleDay(day) } }}
+                        style={{ fontSize: 13, fontWeight: 600, marginBottom: openDays.has(day) ? 8 : 0, cursor: 'pointer', userSelect: 'none', padding: '4px 0' }}>
+                        <span style={{ display: 'inline-block', width: 16 }}>{openDays.has(day) ? '▾' : '▸'}</span>{fmtDayHead(day)} <span style={{ fontWeight: 400, color: 'var(--text-tertiary)', fontSize: 11 }}>· {dayClips.length} clip{dayClips.length === 1 ? '' : 's'}</span>
+                      </div>
+                      {openDays.has(day) && (
                       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, cols.length)}, minmax(0, 150px))`, gap: 8 }}>
                         {cols.map(cam => (
                           <div key={cam.key} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
@@ -366,6 +374,7 @@ export default function CctvViewer({ embedded = false }) {
                           </div>
                         ))}
                       </div>
+                      )}
                     </div>
                   )
                 })}
