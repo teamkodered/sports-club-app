@@ -6,14 +6,13 @@ import FightFootagePlayer from './FightFootagePlayer.jsx'
 // 🎥 Register (phone): three camera buttons beside the class name -- Bags / Ring / Main.
 // Press one to watch that camera from the start of the selected class on the register's day
 // ("All classes" = from the first class of the day). A camera with no recording for the class
-// is greyed out. The side tab slides the cameras away / back (remembered on this phone).
+// is greyed out. The cameras start folded away; the side tab slides them out / back.
 // In the player: swipe left / right = the other cameras at the same moment, up / down (controls
 // hidden) = next / previous file on this camera.
 const CAMS = [{ key: '1', label: 'Bags' }, { key: '2', label: 'Ring' }, { key: '3', label: 'Main' }]
 const camKey = n => { const m = String(n || '').match(/(\d+)/); const v = m ? parseInt(m[1]) : 0; return v === 1 ? '1' : v === 2 ? '2' : '3' }
 const mins = t => { if (!t) return null; const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0) }
 const at = (date, m) => { const d = new Date(date + 'T00:00:00'); d.setMinutes(m); return d }
-const PREF = 'kc_reg_cams_open'
 
 // a small drawn camera ("made emoji"): body, lens, viewfinder bump, record light
 function CamIcon({ dim }) {
@@ -30,7 +29,7 @@ function CamIcon({ dim }) {
 }
 
 export default function ClassCams({ date, startTime, endTime }) {
-  const [open, setOpen] = useState(() => { try { return localStorage.getItem(PREF) !== '0' } catch { return true } })
+  const [open, setOpen] = useState(false) // always opens folded away
   const [clips, setClips] = useState(null)
   const [player, setPlayer] = useState(null) // { url, clip, startAt }
   const [busy, setBusy] = useState(null)
@@ -55,7 +54,7 @@ export default function ClassCams({ date, startTime, endTime }) {
   const forCam = k => inWin.filter(c => camKey(c.camera_name) === k).sort((a, b) => wall(a.recorded_at) - wall(b.recorded_at))
 
   function toggle() {
-    setOpen(o => { const n = !o; try { localStorage.setItem(PREF, n ? '1' : '0') } catch { /* private mode */ } return n })
+    setOpen(o => !o)
   }
 
   async function play(clip, startAt) {
