@@ -4755,8 +4755,22 @@ export default function AthleteApp() {
           if (!['mentality', 'tactical', 'technique', 'physical'].includes(sec) || myFocus[sec]) return null   // no focus in Foundation (all always on)   // always-on questions can be the focus too
           const monthName = new Date().toLocaleDateString('en-GB', { month: 'long' })
           // questions with options inside (techniques, tactical areas, meditation areas): pick an option as the focus instead
-          if (sec === 'technique' || sec === 'tactical' || (sec === 'mentality' && /^(meditation|visualisation)$/i.test(questionLabel)))
-            return <span className="kc-setfocus kc-setfocus-note" style={{ '--c': accent, cursor: 'default' }}>🎯 Pick your <b>{monthName} focus</b> -- tap an option below, then press <b>Make it my focus</b>.</span>
+          if (sec === 'technique' || sec === 'tactical' || (sec === 'mentality' && /^(meditation|visualisation)$/i.test(questionLabel))) {
+            // the option picked below (one) -> this box becomes 'Set X as your focus?' -- tap it to set
+            const one = arr => (Array.isArray(arr) && arr.length === 1 ? arr[0] : null)
+            const pick = /^video analysis$/i.test(questionLabel) ? mentalityDraftDurations['videoAnalysis::__type']
+              : /^visualisation$/i.test(questionLabel) ? mentalityDraftDurations['visualisation::__type']
+              : /^meditation$/i.test(questionLabel) ? MEDITATION_CATEGORIES.find(c => c.key === expandedLoggerCategory?.meditation)?.label
+              : sec === 'technique' ? one(pickDraft[`tec:${doneStyle}::${questionLabel}`]?.sel)
+              : one(pickDraft[`tac:${questionLabel}`]?.sel)
+            if (pick) return (
+              <span role="button" tabIndex={0} className="kc-setfocus kc-setfocus-note kc-setfocus-ask" style={{ '--c': accent }}
+                onClick={e => { e.stopPropagation(); setMySubFocus(sec, questionLabel, pick) }}>
+                🎯 Set <b>{pick}</b> as your {monthName} focus? <b className="kc-setfocus-tap">Tap to set</b>
+              </span>
+            )
+            return <span className="kc-setfocus kc-setfocus-note" style={{ '--c': accent, cursor: 'default' }}>🎯 Pick your <b>{monthName} focus</b> -- tap an option below to choose it.</span>
+          }
           return (
             <span role="button" tabIndex={0} className="kc-setfocus" style={{ '--c': accent }}
               onClick={e => { e.stopPropagation(); if (confirm(`Make "${questionLabel}" your ${monthName} focus? It's locked in until the end of the month.`)) setMyFocus(sec, questionLabel) }}>
@@ -4851,7 +4865,7 @@ export default function AthleteApp() {
             )
           })}
         </div>
-        {fSec && sel && sel.name !== fSub && (fSub && subChangesLeft(fSec) === 0
+        {fSec && sel && sel.name !== fSub && myFocus[fSec] && (fSub && subChangesLeft(fSec) === 0
           ? <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '0 0 10px' }}>🔒 Your focus is locked for this month (already changed once).</p>
           : <button type="button" className="btn btn-sm" style={{ marginBottom: 10, borderColor: '#E24B4A', color: '#FF8A8A' }} onClick={() => setMySubFocus(fSec, fLabel, sel.name)}>{fSub ? `🎯 Change my focus to ${sel.name} (1 change left)` : `🎯 Make ${sel.name} my focus`}</button>)}
         {sel?.howTo && <p className="neon-howto" style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 10px', lineHeight: 1.45 }}>{sel.howTo}</p>}
@@ -4985,7 +4999,7 @@ export default function AthleteApp() {
             {subFocus && availAll.length > 1 && (
               <button type="button" className="btn btn-sm" style={{ marginBottom: 10, fontSize: 11 }} onClick={() => set({ others: !d.others })}>{d.others ? '▲ Focus only' : `▼ Others (${availAll.length - 1})`}</button>
             )}
-            {onSetSub && sel.length === 1 && sel[0] !== subFocus && (!subFocus || subChangesLeft(draftKey.startsWith('tac:') ? 'tactical' : 'technique') > 0) && (
+            {onSetSub && sel.length === 1 && sel[0] !== subFocus && myFocus[draftKey.startsWith('tac:') ? 'tactical' : 'technique'] && (!subFocus || subChangesLeft(draftKey.startsWith('tac:') ? 'tactical' : 'technique') > 0) && (
               <button type="button" className="btn btn-sm" style={{ marginBottom: 10, borderColor: '#E24B4A', color: '#FF8A8A' }}
                 onClick={() => onSetSub(sel[0])}>{subFocus ? `🎯 Change my focus to ${sel[0]} (1 change left)` : `🎯 Make ${sel[0]} my focus`}</button>
             )}
@@ -5046,7 +5060,7 @@ export default function AthleteApp() {
           const ql = MENTALITY_QUESTIONS.find(q => q.key === field)?.label; const c = categories.find(x => x.key === expandedCategory)
           if (!ql || !c) return null
           const cur = mySub('mentality', ql), on = String(cur || '').toLowerCase() === String(c.label).toLowerCase()
-          if (on) return null
+          if (on || !myFocus.mentality) return null   // first pick: the box at the top of the question
           if (cur && subChangesLeft('mentality') === 0) return <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '0 0 10px' }}>🔒 Your focus is locked for this month (already changed once).</p>
           return <button type="button" className="btn btn-sm" style={{ marginBottom: 10, borderColor: '#E24B4A', color: '#FF8A8A' }} onClick={() => setMySubFocus('mentality', ql, c.label)}>{cur ? `🎯 Change my focus to ${c.label} (1 change left)` : `🎯 Make ${c.label} my focus`}</button>
         })()}

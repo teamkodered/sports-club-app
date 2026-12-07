@@ -2392,3 +2392,9 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 .kc-setfocus.kc-setfocus-note { padding: 8px 12px; border-radius: 10px; border: 1px dashed var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); box-shadow: none;
   font-family: inherit; font-style: normal; font-weight: 400; font-size: 13px; text-transform: none; text-align: left; line-height: 1.4; }
 .kc-setfocus.kc-setfocus-note b { font-weight: 700; }
+
+/* option picked -> 'Set X as your focus? Tap to set' (solid edge + glow so it reads as a button) */
+.kc-setfocus.kc-setfocus-ask { cursor: pointer; border-style: solid; box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent); }
+.kc-setfocus-ask .kc-setfocus-tap { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 6px; background: var(--c); color: #0A0A0A; font-size: 12px; }
+/* 📈 View inside an open question: top right */
+.neon-home .neon-qpanel .neon-view-btn { display: flex !important; width: fit-content; margin-left: auto !important; margin-right: 0 !important; order: 99; }
