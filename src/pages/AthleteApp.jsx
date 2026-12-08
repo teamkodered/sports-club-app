@@ -19,6 +19,7 @@ import SwipeHint from '../components/shared/SwipeHint.jsx'
 import BodyHome from '../components/shared/BodyHome.jsx'
 import ActivityTimer from '../components/shared/ActivityTimer.jsx'
 import { SLOTS, SLOT_OF, slotPrefs, currentSlot, toMin } from '../lib/slots.js'
+import { subscribePush, pushPermission as devicePushPermission } from '../lib/pushSubscribe.js'
 import HrrEntry from '../components/shared/HrrEntry.jsx'
 import { wearableVitals, latestTest, hrrResults, confirmWeight } from '../lib/vitals.js'
 import { RadarChart as BoxMtpRadar, CATEGORIES as BOX_MTP_CATS, GROUP_COLOURS as MTP_GROUP_COLOURS } from './forms/BoxingTPT.jsx'
@@ -1869,7 +1870,8 @@ export default function AthleteApp() {
   const [appSettingsOpen, setAppSettingsOpen] = useState(false) // Home: Settings tile
   const [remindersOn, setRemindersOn] = useState(() => { try { return localStorage.getItem('kc_reminders') !== 'off' } catch { return true } })
   const [reminderPopup, setReminderPopup] = useState(null)
-  const setReminders = on => { setRemindersOn(on); try { localStorage.setItem('kc_reminders', on ? 'on' : 'off') } catch { /* ignore */ } }
+  const setReminders = on => { setRemindersOn(on); try { localStorage.setItem('kc_reminders', on ? 'on' : 'off') } catch { /* ignore */ } try { saveNotifyRef.current?.({ on }) } catch { /* */ } }
+  const saveNotifyRef = useRef(null)
   // ── Reminders (one switch): a MORNING round-up (first open before 2pm) and an EVENING round-up (first open
   // after 5pm) listing what's due, plus ONE-OFF nudges during the day when something new comes up. ──
   const [reminderToast, setReminderToast] = useState(null)
@@ -4093,7 +4095,7 @@ export default function AthleteApp() {
   // ── 🔔 Daily time slots (Morning / Day / Evening / Night): every question and section has a slot; the card on Home
   // shows what's still to do now (plus anything left from earlier slots). ✓ Do it opens the question, Not now hides it
   // for today, ⏰ moves that task to another slot for good. Times / slots on-off in Settings. Saved in pdp_notes.__notify.
-  const notifyPrefs = slotPrefs((apData?.pdp_notes || {}).__notify)
+  const notifyPrefs = { ...slotPrefs((apData?.pdp_notes || {}).__notify), push: ((apData?.pdp_notes || {}).__notify || {}).push }
   async function saveNotify(patch) {
     if (!student) return
     const cur = apData?.pdp_notes || {}
@@ -4103,6 +4105,8 @@ export default function AthleteApp() {
     if (error) { alert('Could not save: ' + error.message); return }
     setApData(prev => ({ ...(prev || {}), pdp_notes: updated }))
   }
+  saveNotifyRef.current = saveNotify
+  const [phonePushOn, setPhonePushOn] = useState(() => devicePushPermission() === 'granted')
   const [slotDismissTick, setSlotDismissTick] = useState(0)
   const [slotMoveFor, setSlotMoveFor] = useState(null)
   const [slotShowAll, setSlotShowAll] = useState(false)
@@ -4153,7 +4157,7 @@ export default function AthleteApp() {
       if (!done) add('focus:tactical', 'tactical', '🎯', `Got 3 minutes on tactics? ${mySub('tactical', myFocus.tactical) || myFocus.tactical}`, { tac: va ? '__videoAnalysis__' : myFocus.tactical }, 1)
     }
     // PDP set for today, MTP this month
-    try { const dayName = new Date().toLocaleDateString('en-GB', { weekday: 'long' }); for (const it of getScheduledItemsForDay(dayName).filter(x => !x.completed).slice(0, 3)) add(`pdp:${it.text || it.note_text || it.label}`, 'pdp', '📝', `PDP: ${it.text || it.note_text || it.label || ''}`, { tab: 'pdp' }, 2) } catch { /* */ }
+    try { const dayName = new Date().toLocaleDateString('en-GB', { weekday: 'long' }); for (const it of getScheduledItemsForDay(dayName).filter(x => !x.completed).slice(0, 3)) add(`pdp:${it.item || it.text}`, 'pdp', '📝', `PDP: ${it.text || it.note_text || it.label || ''}`, { tab: 'pdp' }, 2) } catch { /* */ }
     try { const all = [...(tptData.kickboxing || []), ...(tptData.boxing || [])]; if (!all.some(r => String(r.assessed_at || '').slice(0, 7) === today.slice(0, 7))) add('mtp', 'mtp', '📋', 'Fill in your MTP form this month', { tab: 'fit2fight' }, 4) } catch { /* */ }
     if (activeCheckIn?.attended_at && (Date.now() - new Date(activeCheckIn.attended_at)) > 150 * 60000) add('checkout', 'checkout', '⚖️', 'Check out of your class (weigh-out points)', {}, 1)
     return out
@@ -8226,6 +8230,18 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                     <span>🔔 Reminders<small>What to do now on Home -- morning, day, evening and night -- and nudges during the day</small></span>
                     <b>{remindersOn ? 'ON' : 'OFF'}</b>
                   </button>
+                  {remindersOn && (
+                    <button type="button" className={`kc-app-setting${phonePushOn && notifyPrefs.push !== false ? ' on' : ''}`} aria-pressed={phonePushOn && notifyPrefs.push !== false}
+                      onClick={async () => {
+                        if (phonePushOn && notifyPrefs.push !== false) { await saveNotify({ push: false }); return }
+                        const r = await subscribePush(student?.member_id)
+                        if (r.error) { alert(r.error); return }
+                        setPhonePushOn(true); setPushPermission('granted'); await saveNotify({ push: true, on: true }); flashSaved('📲 Phone notifications on')
+                      }}>
+                      <span>📲 Phone notifications<small>Get each slot's to-do on your phone, even with the app closed (parents linked to you get them too)</small></span>
+                      <b>{phonePushOn && notifyPrefs.push !== false ? 'ON' : 'OFF'}</b>
+                    </button>
+                  )}
                   {remindersOn && SLOTS.map(sl => (
                     <div key={sl.key} className="kc-app-setting" style={{ cursor: 'default', opacity: notifyPrefs.off[sl.key] ? 0.5 : 1 }}>
                       <span>{sl.icon} {sl.label}<small>tap the time to change it</small></span>

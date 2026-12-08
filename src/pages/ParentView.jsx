@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { openMemberDoc } from '../lib/memberDocs.js'
+import { subscribePush, pushPermission } from '../lib/pushSubscribe.js'
 
 // Parent screen: one parent login, any number of children (linked only through a coach's invite).
 // The database decides what's visible: a child aged 16+ with their own login shows attendance,
@@ -20,6 +21,7 @@ export default function ParentView() {
   const [absence, setAbsence] = useState(null)      // form state
   const [contact, setContact] = useState(null)
   const [sent, setSent] = useState('')
+  const [pushOn, setPushOn] = useState(() => pushPermission() === 'granted')
 
   useEffect(() => {
     if (!profile?.id) return
@@ -95,6 +97,14 @@ export default function ParentView() {
       </div>
 
       {sent && <div className="pv-sent">{sent}</div>}
+
+      {/* 📲 phone notifications -- your child's morning / day / evening / night to-do */}
+      {!pushOn && (
+        <div className="card pv-card" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span style={{ flex: 1, fontSize: 13 }}>🔔 Get your child's daily to-do reminders (morning, day, evening and night) on this phone.</span>
+          <button type="button" className="btn btn-sm btn-primary" onClick={async () => { const r = await subscribePush(profile?.id); if (r.error) return alert(r.error); setPushOn(true); setSent('📲 Notifications are on for this phone.') }}>Turn on</button>
+        </div>
+      )}
 
       {/* attendance */}
       <div className="card pv-card">
