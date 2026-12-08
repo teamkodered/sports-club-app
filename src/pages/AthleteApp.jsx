@@ -2117,7 +2117,7 @@ export default function AthleteApp() {
   useEffect(() => {
     if (!expandedHomeRun) return
     function handleClick(e) {
-      if (e.target?.closest?.('[role="dialog"], [aria-modal="true"]')) return   // a pop-up on top (e.g. HR recovery) isn't 'outside'
+      if (e.target?.closest?.('[role="dialog"], [aria-modal="true"], .kc-focus')) return   // the focus box (Set as focus) isn't 'outside' either   // a pop-up on top (e.g. HR recovery) isn't 'outside'
       if (runPanelRef.current && !runPanelRef.current.contains(e.target)) setExpandedHomeRun(null)
     }
     document.addEventListener('mousedown', handleClick)
@@ -2127,7 +2127,7 @@ export default function AthleteApp() {
   useEffect(() => {
     if (!expandedHomeWatt) return
     function handleClick(e) {
-      if (e.target?.closest?.('[role="dialog"], [aria-modal="true"]')) return   // a pop-up on top (e.g. HR recovery) isn't 'outside'
+      if (e.target?.closest?.('[role="dialog"], [aria-modal="true"], .kc-focus')) return   // the focus box (Set as focus) isn't 'outside' either   // a pop-up on top (e.g. HR recovery) isn't 'outside'
       if (wattPanelRef.current && !wattPanelRef.current.contains(e.target)) setExpandedHomeWatt(null)
     }
     document.addEventListener('mousedown', handleClick)
@@ -2137,7 +2137,7 @@ export default function AthleteApp() {
   useEffect(() => {
     if (!expandedHomeBodyweight) return
     function handleClick(e) {
-      if (e.target?.closest?.('[role="dialog"], [aria-modal="true"]')) return   // a pop-up on top (e.g. HR recovery) isn't 'outside'
+      if (e.target?.closest?.('[role="dialog"], [aria-modal="true"], .kc-focus')) return   // the focus box (Set as focus) isn't 'outside' either   // a pop-up on top (e.g. HR recovery) isn't 'outside'
       if (bodyweightPanelRef.current && !bodyweightPanelRef.current.contains(e.target)) setExpandedHomeBodyweight(null)
     }
     document.addEventListener('mousedown', handleClick)
@@ -2147,7 +2147,7 @@ export default function AthleteApp() {
   useEffect(() => {
     if (expandedHomeStretch == null) return
     function handleClick(e) {
-      if (e.target?.closest?.('[role="dialog"], [aria-modal="true"]')) return   // a pop-up on top (e.g. HR recovery) isn't 'outside'
+      if (e.target?.closest?.('[role="dialog"], [aria-modal="true"], .kc-focus')) return   // the focus box (Set as focus) isn't 'outside' either   // a pop-up on top (e.g. HR recovery) isn't 'outside'
       if (stretchPanelRef.current && !stretchPanelRef.current.contains(e.target)) setExpandedHomeStretch(null)
     }
     document.addEventListener('mousedown', handleClick)
@@ -4135,6 +4135,13 @@ export default function AthleteApp() {
     if (!opts.length) return null
     const cur = myFocus[sec]
     const monthName = new Date().toLocaleDateString('en-GB', { month: 'long' })
+    // Physical cards have no 🎯 tag of their own, so once set the box stays and says what the focus is
+    if (cur && sec === 'physical') return (
+      <div className="kc-focus kc-focus-set" style={{ '--c': colour }}>
+        <b style={{ fontSize: 13 }}>🎯 Your {monthName} focus: {myFocus.physical__sub || cur}</b>
+        <span>Logging it earns the focus bonus (up to 2 a day).</span>
+      </div>
+    )
     if (cur) return null   // once locked in, the question card's 🎯 FOCUS tag shows it -- no message box
     if (sec === 'physical') {
       const open = expandedStretchFlow != null && STRETCH_FLOWS[expandedStretchFlow] ? { label: 'Stretch flows', sub: STRETCH_FLOWS[expandedStretchFlow].label }
@@ -4145,7 +4152,8 @@ export default function AthleteApp() {
         : null
       if (open) return (
         <div role="button" tabIndex={0} className="kc-focus kc-focus-ask" style={{ '--c': colour }}
-          onClick={() => open.sub ? setMySubFocus('physical', open.label, open.sub) : setMyFocus('physical', open.label)}>
+          onPointerDown={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}
+          onClick={async e => { e.stopPropagation(); if (open.sub) await setMySubFocus('physical', open.label, open.sub); else await setMyFocus('physical', open.label); flashSaved(`🎯 ${open.sub || open.label} is your ${monthName} focus`) }}>
           <span>🎯 Set <b>{open.sub || open.label}</b> as your {monthName} focus? <b className="kc-setfocus-tap">Tap to set</b></span>
         </div>
       )
