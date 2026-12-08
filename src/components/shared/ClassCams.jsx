@@ -111,9 +111,11 @@ export default function ClassCams({ date, startTime, endTime }) {
           )
         })}
       </div>
-      <button type="button" onClick={toggle} aria-label={open ? 'Hide cameras' : 'Show cameras'} title={open ? 'Hide cameras' : 'Show cameras'}
-        style={{ marginLeft: 4, width: 22, height: 40, borderRadius: 11, border: '1px solid var(--border)', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12 }}>
-        {open ? '›' : '‹'}
+      {/* the slide button: a camera (easier to spot than an arrow); the little arrow shows which way it goes */}
+      <button type="button" onClick={toggle} aria-label={open ? 'Hide cameras' : 'Show cameras'} title={open ? 'Hide cameras' : 'Show cameras'} aria-expanded={open}
+        style={{ position: 'relative', marginLeft: 4, width: 44, height: 44, borderRadius: 12, border: `1px solid ${open ? '#FF2A2A' : 'var(--border)'}`, background: 'var(--bg-secondary)', cursor: 'pointer', padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <CamIcon />
+        <span style={{ position: 'absolute', left: 2, bottom: 0, fontSize: 11, lineHeight: 1, fontWeight: 700, color: 'var(--text-secondary)' }}>{open ? '›' : '‹'}</span>
       </button>
 
       {player && (
