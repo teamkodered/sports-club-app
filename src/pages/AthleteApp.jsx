@@ -1083,7 +1083,7 @@ function shortSubType(t) {
   return t.replace(/ - (Output|Distance).*$/i, '')
 }
 
-function ModuleButton({ b, sorted, moduleSubType, setModuleSubType, colour, setTab, setResultsGraphSection, studentId, onToggleLog, onQuickLog, large, questionProgressByPeriod }) {
+function ModuleButton({ b, sorted, moduleSubType, setModuleSubType, colour, setTab, setResultsGraphSection, studentId, onToggleLog, onQuickLog, large, questionProgressByPeriod, focus }) {
   const subTypeOptions = getSubTypeOptions(sorted, b.key)
   const currentSubType = moduleSubType[b.key] ?? subTypeOptions[0] ?? null
   const noNumericStat = ['stretch', 'eye_training', 'one_percenters', 'mentality', 'wellbeing'].includes(b.key)
@@ -1199,6 +1199,9 @@ function ModuleButton({ b, sorted, moduleSubType, setModuleSubType, colour, setT
           {isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, lineHeight: 1 }}>{b.icon}</span>}
           {b.key !== 'test' && <span style={{ fontSize: large ? 14 : 9, fontWeight: 600, whiteSpace: 'nowrap' }}>{b.label}</span>}
           {b.key !== 'test' && currentSubType && <span style={{ fontSize: large ? 10 : 7, color: colour, fontWeight: 600, textAlign: 'center', lineHeight: 1.2 }}>{shortSubType(currentSubType)}</span>}
+          {/* 🎯 this card is the month's Physical focus (centred under the name, like the other sections) */}
+          {focus && <span className="neon-q-focus" aria-label="Monthly focus" style={{ margin: '2px auto 0' }}>🎯</span>}
+          {focus?.sub && <span className="neon-q-focus-sub" style={{ margin: 0 }}>{focus.sub}</span>}
           {canCycle && <span className="neon-type-dots" aria-hidden="true">{subTypeOptions.map(o => <i key={o} className={o === currentSubType ? 'on' : ''} />)}</span>}
         </div>
         {!isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, flexShrink: 0 }}>{b.icon}</span>}
@@ -4053,6 +4056,7 @@ export default function AthleteApp() {
   const isAlwaysOn = (sec, label) => sec === 'wellbeing' || (focusAlwaysOn[sec] || []).some(x => sameQ(x, label))   // every Foundation question always counts
   const isGreyedQ = (sec, label) => sec !== 'physical' && !!myFocus[sec] && !sameQ(myFocus[sec], label) && !isAlwaysOn(sec, label)   // Physical: always on (points capped by target)
   // this month's focus question(s) go to the front of their list (ahead of the usual / alphabetical order)
+  const physFocus = label => (myFocus.physical && sameQ(myFocus.physical, label)) ? { sub: myFocus.physical__sub || null } : null
   const focusFirst = (sec, labelOf) => (a, b) => (fq(sec, labelOf(b)).includes('is-focus') ? 1 : 0) - (fq(sec, labelOf(a)).includes('is-focus') ? 1 : 0)
   const fq = (sec, label) => sec === 'wellbeing' ? '' : isGreyedQ(sec, label) ? ' is-greyed' : (myFocus[sec] && sameQ(myFocus[sec], label) ? ' is-focus' : (isAlwaysOn(sec, label) && myFocus[sec] ? ' is-always' : ''))
   // 🎯 sub-option focus inside the focus question: only logging THAT option scores in the section
@@ -4252,13 +4256,6 @@ export default function AthleteApp() {
     if (!opts.length) return null
     const cur = myFocus[sec]
     const monthName = new Date().toLocaleDateString('en-GB', { month: 'long' })
-    // Physical cards have no 🎯 tag of their own, so once set the box stays and says what the focus is
-    if (cur && sec === 'physical') return (
-      <div className="kc-focus kc-focus-set" style={{ '--c': colour }}>
-        <b style={{ fontSize: 13 }}>🎯 Your {monthName} focus: {myFocus.physical__sub || cur}</b>
-        <span>Logging it earns the focus bonus (up to 2 a day).</span>
-      </div>
-    )
     if (cur) return null   // once locked in, the question card's 🎯 FOCUS tag shows it -- no message box
     if (sec === 'physical') {
       const open = expandedStretchFlow != null && STRETCH_FLOWS[expandedStretchFlow] ? { label: 'Stretch flows', sub: STRETCH_FLOWS[expandedStretchFlow].label }
@@ -6923,10 +6920,10 @@ export default function AthleteApp() {
                       {AddedQuestions({ sec: 'physical' })}
                     <div style={{ display: 'grid', gridTemplateColumns: activePhysicalCategory && (activePhysicalCategory === 'running' || activePhysicalCategory === 'watt_bike') ? '1fr' : '1fr 1fr', gap: 8, marginBottom: 8 }}>
                       {(!activePhysicalCategory || activePhysicalCategory === 'running') && (
-                        <ModuleButton b={modules[0]} sorted={sorted} moduleSubType={moduleSubType} setModuleSubType={setModuleSubType} colour={SECTION_ACCENT_COLOURS.physical} setTab={setTab} setResultsGraphSection={setResultsGraphSection} studentId={student.id} onToggleLog={togglePhysicalLog} onQuickLog={handleQuickLog} large={activePhysicalCategory === 'running'} questionProgressByPeriod={getQuestionProgressByPeriod('physical', 'Running')} />
+                        <ModuleButton b={modules[0]} sorted={sorted} moduleSubType={moduleSubType} setModuleSubType={setModuleSubType} colour={SECTION_ACCENT_COLOURS.physical} setTab={setTab} setResultsGraphSection={setResultsGraphSection} studentId={student.id} onToggleLog={togglePhysicalLog} onQuickLog={handleQuickLog} large={activePhysicalCategory === 'running'} questionProgressByPeriod={getQuestionProgressByPeriod('physical', 'Running')} focus={physFocus('Running')} />
                       )}
                       {(!activePhysicalCategory || activePhysicalCategory === 'watt_bike') && (
-                        <ModuleButton b={modules[1]} sorted={sorted} moduleSubType={moduleSubType} setModuleSubType={setModuleSubType} colour={SECTION_ACCENT_COLOURS.physical} setTab={setTab} setResultsGraphSection={setResultsGraphSection} studentId={student.id} onToggleLog={togglePhysicalLog} onQuickLog={handleQuickLog} large={activePhysicalCategory === 'watt_bike'} questionProgressByPeriod={getQuestionProgressByPeriod('physical', 'Watt Bike')} />
+                        <ModuleButton b={modules[1]} sorted={sorted} moduleSubType={moduleSubType} setModuleSubType={setModuleSubType} colour={SECTION_ACCENT_COLOURS.physical} setTab={setTab} setResultsGraphSection={setResultsGraphSection} studentId={student.id} onToggleLog={togglePhysicalLog} onQuickLog={handleQuickLog} large={activePhysicalCategory === 'watt_bike'} questionProgressByPeriod={getQuestionProgressByPeriod('physical', 'Watt Bike')} focus={physFocus('Watt Bike')} />
                       )}
                     </div>
                     {showRunCards && (
@@ -7082,10 +7079,10 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
 
                     <div style={{ display: 'grid', gridTemplateColumns: activePhysicalCategory && (activePhysicalCategory === 'bodyweight' || activePhysicalCategory === 'stretch') ? '1fr' : '1fr 1fr', gap: 8, marginBottom: 8 }}>
                       {(!activePhysicalCategory || activePhysicalCategory === 'bodyweight') && (
-                        <ModuleButton b={modules[2]} sorted={sorted} moduleSubType={moduleSubType} setModuleSubType={setModuleSubType} colour={SECTION_ACCENT_COLOURS.physical} setTab={setTab} setResultsGraphSection={setResultsGraphSection} studentId={student.id} onToggleLog={togglePhysicalLog} onQuickLog={handleQuickLog} large={activePhysicalCategory === 'bodyweight'} questionProgressByPeriod={getQuestionProgressByPeriod('physical', 'Bodyweight')} />
+                        <ModuleButton b={modules[2]} sorted={sorted} moduleSubType={moduleSubType} setModuleSubType={setModuleSubType} colour={SECTION_ACCENT_COLOURS.physical} setTab={setTab} setResultsGraphSection={setResultsGraphSection} studentId={student.id} onToggleLog={togglePhysicalLog} onQuickLog={handleQuickLog} large={activePhysicalCategory === 'bodyweight'} questionProgressByPeriod={getQuestionProgressByPeriod('physical', 'Bodyweight')} focus={physFocus('Bodyweight')} />
                       )}
                       {(!activePhysicalCategory || activePhysicalCategory === 'stretch') && (
-                        <ModuleButton b={modules[3]} sorted={sorted} moduleSubType={moduleSubType} setModuleSubType={setModuleSubType} colour={SECTION_ACCENT_COLOURS.physical} setTab={setTab} setResultsGraphSection={setResultsGraphSection} studentId={student.id} onToggleLog={togglePhysicalLog} onQuickLog={handleQuickLog} large={activePhysicalCategory === 'stretch'} questionProgressByPeriod={getQuestionProgressByPeriod('physical', 'Stretch flows')} />
+                        <ModuleButton b={modules[3]} sorted={sorted} moduleSubType={moduleSubType} setModuleSubType={setModuleSubType} colour={SECTION_ACCENT_COLOURS.physical} setTab={setTab} setResultsGraphSection={setResultsGraphSection} studentId={student.id} onToggleLog={togglePhysicalLog} onQuickLog={handleQuickLog} large={activePhysicalCategory === 'stretch'} questionProgressByPeriod={getQuestionProgressByPeriod('physical', 'Stretch flows')} focus={physFocus('Stretch flows')} />
                       )}
                     </div>
                     {showBodyweightCards && (
@@ -7158,6 +7155,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, marginBottom: 14 }}>
                               <span style={{ fontSize: 28 }}>{complete ? '✓' : '🤸'}</span>
                               <span style={{ fontSize: 17, fontWeight: 700, color: 'var(--text)', textAlign: 'center' }}>{flow.label}</span>
+                              {physFocus('Stretch flows')?.sub && sameQ(physFocus('Stretch flows').sub, flow.label) && <span className="neon-q-focus" aria-label="Monthly focus">🎯</span>}
                               <span style={{ fontSize: 12, color: 'var(--text-tertiary)', textAlign: 'center' }}>{flow.timing}</span>
                             </div>
                             <ol style={{ margin: '0 0 18px', paddingLeft: 22, fontSize: 15, lineHeight: 1.8, color: 'var(--text)' }}>
@@ -7198,6 +7196,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, width: '100%', marginBottom: 6 }}>
                               <span style={{ fontSize: 16 }}>{complete ? '✓' : '🤸'}</span>
                               <span style={{ fontSize: 9, fontWeight: 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.2 }}>{flow.label}</span>
+                              {physFocus('Stretch flows')?.sub && sameQ(physFocus('Stretch flows').sub, flow.label) && <span style={{ fontSize: 12 }} aria-label="Monthly focus">🎯</span>}
                               <span style={{ fontSize: 7, color: 'var(--text-tertiary)', textAlign: 'center' }}>{flow.timing}</span>
                             </div>
                             <ul style={{ margin: 0, paddingLeft: 14, fontSize: 8, lineHeight: 1.5, color: 'var(--text-secondary)' }}>
@@ -7228,6 +7227,8 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                       }}>
                         <span style={{ fontSize: 16 }}>🏋️</span>
                         <span style={{ fontSize: 9, fontWeight: 500, whiteSpace: 'nowrap' }}>SnC</span>
+                        {physFocus('SnC') && <span className="neon-q-focus" aria-label="Monthly focus" style={{ margin: '2px auto 0' }}>🎯</span>}
+                        {physFocus('SnC')?.sub && <span className="neon-q-focus-sub" style={{ margin: 0 }}>{physFocus('SnC').sub}</span>}
                       </button>
                       <button onClick={() => setShowSncCards(v => !v)} style={{
                         width: 58, flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
