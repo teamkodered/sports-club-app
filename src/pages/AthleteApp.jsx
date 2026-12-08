@@ -18,6 +18,7 @@ import StatHeader, { rememberStat } from '../components/shared/StatHeader.jsx'
 import SwipeHint from '../components/shared/SwipeHint.jsx'
 import BodyHome from '../components/shared/BodyHome.jsx'
 import ActivityTimer from '../components/shared/ActivityTimer.jsx'
+import { SLOTS, SLOT_OF, slotPrefs, currentSlot, toMin } from '../lib/slots.js'
 import HrrEntry from '../components/shared/HrrEntry.jsx'
 import { wearableVitals, latestTest, hrrResults, confirmWeight } from '../lib/vitals.js'
 import { RadarChart as BoxMtpRadar, CATEGORIES as BOX_MTP_CATS, GROUP_COLOURS as MTP_GROUP_COLOURS } from './forms/BoxingTPT.jsx'
@@ -1919,7 +1920,7 @@ export default function AthleteApp() {
     const t = setTimeout(() => {
       const items = buildReminders(slot === 'pm')
       try { localStorage.setItem(key, today) } catch { /* */ }
-      if (items.length) setReminderPopup(items.map(i => ({ ...i })).concat(slot === 'pm' ? [] : []))
+      void items   // round-up pop-up replaced by the Home time-slot card
     }, 2500)
     return () => clearTimeout(t)
   }, [student?.id, remindersOn, assignedClasses.length, sessionsLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -4087,6 +4088,118 @@ export default function AthleteApp() {
       return !!(v?.entries || []).some(e => eq(e.category) || eq(e.type) || eq(e.item))
     }
     return false
+  }
+
+  // ── 🔔 Daily time slots (Morning / Day / Evening / Night): every question and section has a slot; the card on Home
+  // shows what's still to do now (plus anything left from earlier slots). ✓ Do it opens the question, Not now hides it
+  // for today, ⏰ moves that task to another slot for good. Times / slots on-off in Settings. Saved in pdp_notes.__notify.
+  const notifyPrefs = slotPrefs((apData?.pdp_notes || {}).__notify)
+  async function saveNotify(patch) {
+    if (!student) return
+    const cur = apData?.pdp_notes || {}
+    const next = { ...(cur.__notify || {}), ...patch }
+    const updated = { ...cur, __notify: next }
+    const { error } = await supabase.from('athlete_profiles').upsert({ student_id: student.id, pdp_notes: updated }, { onConflict: 'student_id' })
+    if (error) { alert('Could not save: ' + error.message); return }
+    setApData(prev => ({ ...(prev || {}), pdp_notes: updated }))
+  }
+  const [slotDismissTick, setSlotDismissTick] = useState(0)
+  const [slotMoveFor, setSlotMoveFor] = useState(null)
+  const [slotShowAll, setSlotShowAll] = useState(false)
+  function openSlotTask(t) {
+    openSection(null); setShowWellbeingSection(false); setTab('home')
+    const o = t.open || {}
+    if (o.wb) { setShowWellbeingSection(true); setExpandedHomeWb(o.wb) }
+    else if (o.mental) { setShowMentalitySection(true); setExpandedHomeMentality(o.mental) }
+    else if (o.tech) { const st = TECHNIQUE_STYLES.find(x => x.categories?.[o.tech]); setShowTechniqueSection(true); if (st) setExpandedTechniqueCategory(`${st.style}::${o.tech}`) }
+    else if (o.tac) { setShowTacticalSection(true); setExpandedTacticalCategory(o.tac) }
+    else if (o.phys) { setShowPhysicalSection(true); setActivePhysicalCategory(o.phys); setExpandedHomeRun(null); setExpandedHomeWatt(null); setExpandedHomeBodyweight(null); setExpandedHomeStretch(o.phys === 'stretch' ? true : null) }
+    else if (o.tests) setTestSessionOpen(true)
+    else if (o.tab) setTab(o.tab)
+    setTimeout(() => { const tiles = document.querySelector('.neon-stat'); if (tiles) window.scrollTo({ top: Math.max(0, window.scrollY + tiles.getBoundingClientRect().top - 12), behavior: 'smooth' }) }, 120)
+  }
+  function buildSlotTasks() {
+    const out = [], today = new Date().toISOString().split('T')[0], monthName = new Date().toLocaleDateString('en-GB', { month: 'long' })
+    const add = (id, slotKey, icon, text, open, prio = 5) => out.push({ id, slot: notifyPrefs.moved[id] || SLOT_OF[slotKey] || 'day', icon, text, open, prio })
+    // Physical targets left this week + the physical focus
+    const PANEL = { 'running': 'running', 'watt bike': 'watt_bike', 'stretch flows': 'stretch', 'snc': 'snc' }
+    try {
+      const labels = [...new Set((sectionTargets || []).filter(t => t.section_key === 'physical' && t.question_label).map(t => t.question_label))]
+      for (const l of labels) { const r = getQuestionProgressByPeriod('physical', l); const left = r?.week?.target > r?.week?.done ? r.week.target - r.week.done : 0
+        if (left && !((sessions || []).find(x => x.session_date === today) && questionLogged('physical', l, (sessions || []).find(x => x.session_date === today))))
+          add(`phys:${l}`, 'physical', '🏃', `${left} ${l} left this week -- do one today?`, { phys: PANEL[l.toLowerCase()] || 'bodyweight' }, 2) }
+    } catch { /* */ }
+    if (myFocus.physical) { const todayS = (sessions || []).find(x => x.session_date === today); if (!(todayS && questionLogged('physical', myFocus.physical, todayS))) add('focus:physical', 'physical', '🎯', `${myFocus.physical__sub || myFocus.physical} -- your ${monthName} focus`, { phys: PANEL[String(myFocus.physical).toLowerCase()] || 'bodyweight' }, 1) }
+    try { const t2 = getSectionProgressByPeriod('test'); if (t2?.month?.target > t2?.month?.done) add('tests', 'tests', '📋', `${t2.month.target - t2.month.done} test${t2.month.target - t2.month.done > 1 ? 's' : ''} left this month`, { tests: true }, 4) } catch { /* */ }
+    // Foundation -- every question not done today
+    for (const q of WELLBEING_QUESTIONS) {
+      if (qHidden(qcfg, 'wellbeing', q.label)) continue
+      const unconf = q.key === 'sleep' && todaysWellbeing?.sleep?.unconfirmed
+      if (isWellbeingQComplete(q.key, todaysWellbeing) && !unconf) continue
+      add(`wb:${q.key}`, `wellbeing:${q.key}`, q.icon || '🌱', unconf ? 'Confirm last night’s sleep' : q.key === 'sleep' ? 'Log last night’s sleep' : `Log today’s ${q.label.toLowerCase()}`, { wb: q.key }, unconf ? 1 : 5)
+    }
+    // Mentality -- the focus first, then every other question not done today
+    for (const q of MENTALITY_QUESTIONS) {
+      if (qHidden(qcfg, 'mentality', q.label) || isMentalityQComplete(q.key, todaysMentalityLog)) continue
+      const isF = myFocus.mentality && sameQ(myFocus.mentality, q.label)
+      add(`m:${q.key}`, `mentality:${q.key}`, isF ? '🎯' : (q.icon || '🧠'), isF ? `Got 3 minutes? ${mySub('mentality', q.label) || q.label} -- your focus` : q.label, { mental: q.key }, isF ? 1 : 6)
+    }
+    // Technical / Tactical focus (from the focus and its option) -- in the day
+    if (myFocus.technique && !(todaysTechniques || []).some(t => sameQ(t.category, myFocus.technique)))
+      add('focus:technique', 'technique', '🎯', `Got 3 minutes? ${mySub('technique', myFocus.technique) || myFocus.technique} (${myFocus.technique})`, { tech: myFocus.technique }, 1)
+    if (myFocus.tactical) {
+      const va = /^video analysis$/i.test(myFocus.tactical)
+      const done = va ? isMentalityQComplete('videoAnalysis', todaysMentalityLog) : (todaysTactical || []).some(t => sameQ(t.category, myFocus.tactical))
+      if (!done) add('focus:tactical', 'tactical', '🎯', `Got 3 minutes on tactics? ${mySub('tactical', myFocus.tactical) || myFocus.tactical}`, { tac: va ? '__videoAnalysis__' : myFocus.tactical }, 1)
+    }
+    // PDP set for today, MTP this month
+    try { const dayName = new Date().toLocaleDateString('en-GB', { weekday: 'long' }); for (const it of getScheduledItemsForDay(dayName).filter(x => !x.completed).slice(0, 3)) add(`pdp:${it.text || it.note_text || it.label}`, 'pdp', '📝', `PDP: ${it.text || it.note_text || it.label || ''}`, { tab: 'pdp' }, 2) } catch { /* */ }
+    try { const all = [...(tptData.kickboxing || []), ...(tptData.boxing || [])]; if (!all.some(r => String(r.assessed_at || '').slice(0, 7) === today.slice(0, 7))) add('mtp', 'mtp', '📋', 'Fill in your MTP form this month', { tab: 'fit2fight' }, 4) } catch { /* */ }
+    if (activeCheckIn?.attended_at && (Date.now() - new Date(activeCheckIn.attended_at)) > 150 * 60000) add('checkout', 'checkout', '⚖️', 'Check out of your class (weigh-out points)', {}, 1)
+    return out
+  }
+  function SlotTasksCard() {
+    if (!remindersOn || !student) return null
+    const cur = currentSlot(notifyPrefs); if (!cur) return null
+    const today = new Date().toISOString().split('T')[0]
+    let gone = []; try { gone = JSON.parse(localStorage.getItem('kc-slot-dismiss') || '{}')[today] || [] } catch { /* */ }
+    const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
+    const reached = new Set(SLOTS.filter(s => !notifyPrefs.off[s.key] && toMin(notifyPrefs.times[s.key]) <= nowMin).map(s => s.key))
+    const tasks = buildSlotTasks().filter(t => reached.has(t.slot) && !gone.includes(t.id))
+      .sort((a, b) => (a.slot === cur ? 0 : 1) - (b.slot === cur ? 0 : 1) || a.prio - b.prio)
+    if (!tasks.length) return null
+    const S = SLOTS.find(s => s.key === cur)
+    const dismiss = id => { try { const all = JSON.parse(localStorage.getItem('kc-slot-dismiss') || '{}'); localStorage.setItem('kc-slot-dismiss', JSON.stringify({ [today]: [...(all[today] || []), id] })) } catch { /* */ } setSlotDismissTick(x => x + 1) }
+    const row = (t, first) => (
+      <div key={t.id} style={{ padding: first ? 0 : '8px 0 0', borderTop: first ? 'none' : '1px solid #2A3138', marginTop: first ? 0 : 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: first ? 15 : 13 }}>
+          <span style={{ fontSize: first ? 20 : 16 }}>{t.icon}</span>
+          <span style={{ flex: 1 }}>{t.text}{t.slot !== cur && <small style={{ display: 'block', fontSize: 10, color: '#9A9A9A' }}>from {SLOTS.find(s => s.key === t.slot)?.label.toLowerCase()}</small>}</span>
+        </div>
+        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+          <button type="button" className="btn btn-sm neon-save" style={{ flex: 1, justifyContent: 'center' }} onClick={() => openSlotTask(t)}>✓ DO IT</button>
+          <button type="button" className="btn btn-sm neon-opt" style={{ flex: 1, justifyContent: 'center' }} onClick={() => dismiss(t.id)}>NOT NOW</button>
+          <button type="button" className="btn btn-sm neon-opt" aria-label="Move to another time" onClick={() => setSlotMoveFor(m => m === t.id ? null : t.id)}>⏰</button>
+        </div>
+        {slotMoveFor === t.id && (
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+            {SLOTS.map(sl => <button key={sl.key} type="button" className="btn btn-sm" style={{ borderColor: sl.key === t.slot ? '#F5C542' : undefined }}
+              onClick={async () => { await saveNotify({ moved: { ...notifyPrefs.moved, [t.id]: sl.key } }); setSlotMoveFor(null); flashSaved(`⏰ Moved to ${sl.label.toLowerCase()} (${notifyPrefs.times[sl.key]})`) }}>{sl.icon} {sl.label} {notifyPrefs.times[sl.key]}</button>)}
+          </div>
+        )}
+      </div>
+    )
+    return (
+      <div className="card" style={{ marginBottom: 12, padding: 14, border: '1.5px solid #F5C542', boxShadow: '0 0 12px #F5C54233', background: '#14181C' }} data-tick={slotDismissTick}>
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
+          <b style={{ flex: 1, fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase', color: '#F5C542' }}>{S.icon} {S.label} · {tasks.length} to do</b>
+          <button type="button" className="btn btn-sm neon-opt" aria-label="Reminder times" onClick={() => { setAppSettingsOpen(true); setTimeout(() => document.querySelector('.kc-app-settings')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150) }}>⚙</button>
+        </div>
+        {row(tasks[0], true)}
+        {tasks.length > 1 && <button type="button" onClick={() => setSlotShowAll(v => !v)} style={{ all: 'unset', cursor: 'pointer', display: 'block', marginTop: 10, fontSize: 12, color: '#9A9A9A' }}>{slotShowAll ? '▲ Hide the rest' : `▼ ${tasks.length - 1} more`}</button>}
+        {slotShowAll && tasks.slice(1).map(t => row(t, false))}
+      </div>
+    )
   }
   async function setMyFocus(sec, label) {
     if (!student) return
@@ -6715,6 +6828,8 @@ export default function AthleteApp() {
                         </div>
                       )
                     })()}
+                    {/* 🔔 What to do now (Morning / Day / Evening / Night) */}
+                    {SlotTasksCard()}
                     {/* ⌚ Whoop / wearable activities -> their questions (confirm each): Meditation, Ice bath, Yoga / Stretching, Spin */}
                     {(() => {
                       const today = new Date().toISOString().split('T')[0]
@@ -8108,9 +8223,17 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
               {appSettingsOpen && (
                 <div className="kc-app-settings">
                   <button type="button" className={`kc-app-setting${remindersOn ? ' on' : ''}`} onClick={() => setReminders(!remindersOn)} aria-pressed={remindersOn}>
-                    <span>🔔 Reminders<small>Morning and evening round-up (sessions, targets left, focus, tests, MTP, streak, weight) and nudges during the day</small></span>
+                    <span>🔔 Reminders<small>What to do now on Home -- morning, day, evening and night -- and nudges during the day</small></span>
                     <b>{remindersOn ? 'ON' : 'OFF'}</b>
                   </button>
+                  {remindersOn && SLOTS.map(sl => (
+                    <div key={sl.key} className="kc-app-setting" style={{ cursor: 'default', opacity: notifyPrefs.off[sl.key] ? 0.5 : 1 }}>
+                      <span>{sl.icon} {sl.label}<small>tap the time to change it</small></span>
+                      <input type="time" value={notifyPrefs.times[sl.key]} onChange={e => e.target.value && saveNotify({ times: { ...notifyPrefs.times, [sl.key]: e.target.value } })}
+                        style={{ width: 96, padding: '6px 8px', borderRadius: 6, border: '1px solid #2A3138', background: '#0B0D10', color: 'var(--text)', fontSize: 14 }} />
+                      <b role="button" tabIndex={0} style={{ cursor: 'pointer', marginLeft: 8 }} onClick={() => saveNotify({ off: { ...notifyPrefs.off, [sl.key]: !notifyPrefs.off[sl.key] } })}>{notifyPrefs.off[sl.key] ? 'OFF' : 'ON'}</b>
+                    </div>
+                  ))}
                 </div>
               )}
 
