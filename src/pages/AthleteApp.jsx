@@ -4121,6 +4121,7 @@ export default function AthleteApp() {
   const [slotDismissTick, setSlotDismissTick] = useState(0)
   const [slotMoveFor, setSlotMoveFor] = useState(null)
   const [slotShowAll, setSlotShowAll] = useState(false)
+  const [slotOpenSec, setSlotOpenSec] = useState(null)
   function openSlotTask(t) {
     openSection(null); setShowWellbeingSection(false); setTab('home')
     const o = t.open || {}
@@ -4173,6 +4174,13 @@ export default function AthleteApp() {
     if (activeCheckIn?.attended_at && (Date.now() - new Date(activeCheckIn.attended_at)) > 150 * 60000) add('checkout', 'checkout', '⚖️', 'Check out of your class (weigh-out points)', {}, 1)
     return out
   }
+  const SLOT_SECS = [
+    { key: 'foundation', label: 'Foundation', colour: '#C93BFF' }, { key: 'mentality', label: 'Mentality', colour: '#22B14C' },
+    { key: 'technical', label: 'Technical', colour: '#2F6BFF' }, { key: 'tactical', label: 'Tactical', colour: '#FF2A2A' },
+    { key: 'physical', label: 'Physical', colour: '#E6B800' }, { key: 'pdp', label: 'PDP & MTP', colour: '#F5C542' }, { key: 'other', label: 'Class', colour: '#C9CED6' },
+  ]
+  const slotSecOf = id => /^wb:/.test(id) ? 'foundation' : /^m:/.test(id) ? 'mentality' : id === 'focus:technique' ? 'technical' : id === 'focus:tactical' ? 'tactical'
+    : /^phys:|^focus:physical$|^tests$/.test(id) ? 'physical' : /^pdp:|^mtp$/.test(id) ? 'pdp' : 'other'
   function SlotTasksCard() {
     if (!remindersOn || !student) return null
     const cur = currentSlot(notifyPrefs); if (!cur) return null
@@ -4210,8 +4218,21 @@ export default function AthleteApp() {
           <b role="button" tabIndex={0} onClick={() => setSlotShowAll(v => !v)} style={{ cursor: 'pointer', flex: 1, fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase', color: '#F5C542' }}>{S.icon} {S.label} · {tasks.length} to do <span style={{ fontSize: 12, color: '#9A9A9A', fontStyle: 'normal' }}>{slotShowAll ? '▲' : '▼'}</span></b>
           <button type="button" className="btn btn-sm neon-opt" aria-label="Reminder times" onClick={() => { setAppSettingsOpen(true); setTimeout(() => document.querySelector('.kc-app-settings')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150) }}>⚙</button>
         </div>
-        {/* starts folded: tap the title to see the tasks */}
-        {slotShowAll && tasks.map((t, i) => row(t, i === 0))}
+        {/* starts folded: tap the title for the sections, tap a section for its tasks (one open at a time) */}
+        {slotShowAll && SLOT_SECS.map(sec => {
+          const list = tasks.filter(t => slotSecOf(t.id) === sec.key); if (!list.length) return null
+          const open = slotOpenSec === sec.key
+          return (
+            <div key={sec.key} style={{ borderTop: '1px solid #2A3138', padding: '10px 0 0', marginTop: 10 }}>
+              <button type="button" onClick={() => setSlotOpenSec(o => o === sec.key ? null : sec.key)}
+                style={{ all: 'unset', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8, width: '100%', fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 16, letterSpacing: 1, textTransform: 'uppercase', color: sec.colour }}>
+                <span style={{ flex: 1 }}>{sec.label} · {list.length}</span>
+                <span style={{ fontSize: 12, color: '#9A9A9A', fontStyle: 'normal' }}>{open ? '▲' : '▼'}</span>
+              </button>
+              {open && <div style={{ marginTop: 10 }}>{list.map((t, i) => row(t, i === 0))}</div>}
+            </div>
+          )
+        })}
       </div>
     )
   }
