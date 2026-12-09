@@ -145,14 +145,14 @@ exports.handler = async () => {
           if (existing) {
             const badName = !existing.name || /^\|/.test(existing.name) || existing.name === 'Unknown'
             res = await db(`enquiries?id=eq.${existing.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
-              status: nextStatus(existing.status), updated_at: new Date().toISOString(), ...(d.email ? { contact_email: d.email } : {}),
+              status: nextStatus(existing.status, booking ? 'trial_booked' : 'not_started'), updated_at: new Date().toISOString(), ...(d.email ? { contact_email: d.email } : {}),
               contact_phone: existing.contact_phone || d.phone || null, ...(badName && d.name ? { name: d.name } : {}), ...(d.intro || {}),
             }) })
           } else {
             const notes = `${d.notes}${found ? `\nSame email as the enquiry for ${found.name}.` : ''}\n(Added automatically from the club email)`
             res = await db('enquiries', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
               name: d.name, contact_email: d.email || null, contact_phone: d.phone || null, contact_method: 'email',
-              enquiry_date: sentAt.toISOString().split('T')[0], notes, status: 'not_started', ...(d.intro || {}),
+              enquiry_date: sentAt.toISOString().split('T')[0], notes, status: booking ? 'trial_booked' : 'not_started', ...(d.intro || {}),   // booked a session online -> Trial booked (same as the in-app button)
             }) })
           }
           const saved = res.ok ? await res.json() : []
