@@ -2410,3 +2410,10 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 .neon-home .neon-q.is-active:has(.kc-q-viewpill) > .neon-pdp-chip, .neon-home .neon-q.is-active:has(.kc-q-viewpill) > .neon-wear-chip { display: none; }
 .neon-home:has(.neon-q.is-active .kc-q-viewpill) .neon-qpanel .neon-view-btn { display: none !important; }
 .neon-home:not(:has(.neon-qpanel .neon-view-btn)) .kc-q-viewpill { display: none !important; }
+
+/* 🎯 sits to the left of the focus option's name on one line; the Others button sits beside the focus option */
+.neon-q-focus-row { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px auto 4px; max-width: 100%; }
+.neon-q-focus-row:empty { display: none; }
+.neon-q-focus-row > .neon-q-focus { margin: 0; display: inline-block; flex-shrink: 0; }
+.neon-q-focus-row > .neon-q-focus-sub { margin: 0; display: inline; text-align: left; }
+.kc-others-btn { font-size: 11px !important; align-self: center; }

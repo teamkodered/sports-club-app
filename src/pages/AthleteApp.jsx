@@ -1207,8 +1207,7 @@ function ModuleButton({ b, sorted, moduleSubType, setModuleSubType, colour, setT
           {b.key !== 'test' && <span style={{ fontSize: large ? 14 : 9, fontWeight: 600, whiteSpace: 'nowrap' }}>{b.label}</span>}
           {b.key !== 'test' && currentSubType && <span style={{ fontSize: large ? 10 : 7, color: colour, fontWeight: 600, textAlign: 'center', lineHeight: 1.2 }}>{shortSubType(currentSubType)}</span>}
           {/* 🎯 this card is the month's Physical focus (centred under the name, like the other sections) */}
-          {focus && <span className="neon-q-focus" aria-label="Monthly focus" style={{ margin: '2px auto 0' }}>🎯</span>}
-          {focus?.sub && <span className="neon-q-focus-sub" style={{ margin: 0 }}>{focus.sub}</span>}
+          {focus && <span className="neon-q-focus-row"><span className="neon-q-focus" aria-label="Monthly focus">🎯</span>{focus.sub && <span className="neon-q-focus-sub">{focus.sub}</span>}</span>}
           {canCycle && <span className="neon-type-dots" aria-hidden="true">{subTypeOptions.map(o => <i key={o} className={o === currentSubType ? 'on' : ''} />)}</span>}
         </div>
         {!isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, flexShrink: 0 }}>{b.icon}</span>}
@@ -4882,6 +4881,7 @@ export default function AthleteApp() {
         <span role="button" tabIndex={0} className="kc-q-viewpill" style={{ '--qa': accent }} aria-label="View history"
           onClick={e => { e.stopPropagation(); const w = e.currentTarget.closest('.kc-bh-openwrap, .neon-pillar-quad > div, .neon-foundation-wrap') || document; w.querySelector('.neon-qpanel .neon-view-btn')?.click() }}>📈 VIEW</span>
         {/* 🎯 this is one of your monthly focus points -- tap for the note */}
+        <span className="neon-q-focus-row">
         {fq(focusSec || sectionKey, questionLabel).includes('is-focus') && (
           <span role="button" tabIndex={0} className="neon-q-focus" aria-label="Monthly focus"
             onClick={e => {   // the note shows once only -- after that the 🎯 opens the question like the rest of the card
@@ -4892,6 +4892,7 @@ export default function AthleteApp() {
             }}>🎯</span>
         )}
         {mySub(focusSec || sectionKey, questionLabel) && <span className="neon-q-focus-sub">{mySub(focusSec || sectionKey, questionLabel)}</span>}
+        </span>
         {focusTip === `${sectionKey}::${questionLabel}` && (
           <span className="neon-q-focus-tip" onClick={e => { e.stopPropagation(); setFocusTip(null) }}>🎯 This is one of your monthly focus points -- it scores every day you log it.</span>
         )}
@@ -5016,9 +5017,6 @@ export default function AthleteApp() {
     return (
       <div className="neon-picker" style={{ width: '100%', minWidth: 0 }}>
         {pk.bar}
-        {fSub && types.length > 1 && (
-          <button type="button" className="btn btn-sm" style={{ marginBottom: 8, fontSize: 11 }} onClick={() => setMentalityDraftDurations(p => ({ ...p, [`${field}::__others`]: !showOthers }))}>{showOthers ? '▲ Focus only' : `▼ Others (${types.length - 1})`}</button>
-        )}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
           {shownTypes.map(t => {
             const on = selected === t.name
@@ -5030,6 +5028,9 @@ export default function AthleteApp() {
               </button>
             )
           })}
+          {fSub && types.length > 1 && (
+            <button type="button" className="btn btn-sm kc-others-btn" onClick={() => setMentalityDraftDurations(p => ({ ...p, [`${field}::__others`]: !showOthers }))}>{showOthers ? '▲ Focus only' : `▼ Others (${types.length - 1})`}</button>
+          )}
         </div>
         {fSec && sel && sel.name !== fSub && myFocus[fSec] && (fSub && subChangesLeft(fSec) === 0
           ? <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '0 0 10px' }}>🔒 Your focus is locked for this month (already changed once).</p>
@@ -5161,10 +5162,10 @@ export default function AthleteApp() {
                   </button>
                 )
               })}
+              {subFocus && availAll.length > 1 && (
+                <button type="button" className="btn btn-sm kc-others-btn" onClick={() => set({ others: !d.others })}>{d.others ? '▲ Focus only' : `▼ Others (${availAll.length - 1})`}</button>
+              )}
             </div>
-            {subFocus && availAll.length > 1 && (
-              <button type="button" className="btn btn-sm" style={{ marginBottom: 10, fontSize: 11 }} onClick={() => set({ others: !d.others })}>{d.others ? '▲ Focus only' : `▼ Others (${availAll.length - 1})`}</button>
-            )}
             {onSetSub && sel.length === 1 && sel[0] !== subFocus && myFocus[draftKey.startsWith('tac:') ? 'tactical' : 'technique'] && (!subFocus || subChangesLeft(draftKey.startsWith('tac:') ? 'tactical' : 'technique') > 0) && (
               <button type="button" className="btn btn-sm" style={{ marginBottom: 10, borderColor: '#E24B4A', color: '#FF8A8A' }}
                 onClick={() => onSetSub(sel[0])}>{subFocus ? `🎯 Change my focus to ${sel[0]} (1 change left)` : `🎯 Make ${sel[0]} my focus`}</button>
@@ -5219,7 +5220,7 @@ export default function AthleteApp() {
             </button>
           ))}
           {(() => { const ql = MENTALITY_QUESTIONS.find(q => q.key === field)?.label; const sub = ql ? mySub('mentality', ql) : null; return sub && categories.length > 1 ? (
-            <button type="button" className="btn btn-sm" style={{ fontSize: 11 }} onClick={() => setMentalityDraftDurations(p => ({ ...p, [`${field}::__others`]: !p[`${field}::__others`] }))}>{mentalityDraftDurations[`${field}::__others`] ? '▲ Focus only' : `▼ Others (${categories.length - 1})`}</button>
+            <button type="button" className="btn btn-sm kc-others-btn" onClick={() => setMentalityDraftDurations(p => ({ ...p, [`${field}::__others`]: !p[`${field}::__others`] }))}>{mentalityDraftDurations[`${field}::__others`] ? '▲ Focus only' : `▼ Others (${categories.length - 1})`}</button>
           ) : null })()}
         </div>
         {expandedCategory && (() => {
@@ -7254,8 +7255,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                       }}>
                         <span style={{ fontSize: 16 }}>🏋️</span>
                         <span style={{ fontSize: 9, fontWeight: 500, whiteSpace: 'nowrap' }}>SnC</span>
-                        {physFocus('SnC') && <span className="neon-q-focus" aria-label="Monthly focus" style={{ margin: '2px auto 0' }}>🎯</span>}
-                        {physFocus('SnC')?.sub && <span className="neon-q-focus-sub" style={{ margin: 0 }}>{physFocus('SnC').sub}</span>}
+                        {physFocus('SnC') && <span className="neon-q-focus-row"><span className="neon-q-focus" aria-label="Monthly focus">🎯</span>{physFocus('SnC').sub && <span className="neon-q-focus-sub">{physFocus('SnC').sub}</span>}</span>}
                       </button>
                       <button onClick={() => setShowSncCards(v => !v)} style={{
                         width: 58, flexShrink: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
