@@ -2725,6 +2725,8 @@ export default function AthleteApp() {
     return c ? [c.day_of_week, String(c.start_time || '').slice(0, 5), c.name].filter(Boolean).join(' ') : null
   }
   // Taking back a point (e.g. a PDP action unticked the same day)
+  const [sectionPts, setSectionPts] = useState({})
+  const [ptsTick, setPtsTick] = useState(0)   // bumped after every award / take-back so the section PTS refresh
   async function revokeHousePoints(reasonKey, detail) {
     if (!student) return
     const { data: taken, error } = await supabase.rpc('kc_revoke_my_points', { p_reason: reasonKey, p_detail: detail || null })
@@ -2732,6 +2734,7 @@ export default function AthleteApp() {
     if (taken > 0) {
       setStudent(prev => prev ? { ...prev, individual_points: (prev.individual_points || 0) - taken } : prev)
       setMonthHousePoints(n => Math.max(0, (n || 0) - taken))
+      setPtsTick(t => t + 1)
     }
   }
 
@@ -2746,6 +2749,7 @@ export default function AthleteApp() {
       if (!error) {
         if (awarded > 0) {
           setStudent(prev => prev ? { ...prev, individual_points: (prev.individual_points || 0) + awarded } : prev)
+          setPtsTick(t => t + 1)
           celebrateHousePoint(awarded)
         }
         return
@@ -4307,7 +4311,6 @@ export default function AthleteApp() {
   }
   const [ptsAllTime, setPtsAllTime] = useState(false)   // name card: points chip shows this month or all time
   // points earned this month per section (from the points log: the question each award was for)
-  const [sectionPts, setSectionPts] = useState({})
   useEffect(() => {
     if (!student?.id) return
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
@@ -4327,7 +4330,7 @@ export default function AthleteApp() {
       }
       setSectionPts(out)
     }, () => {})
-  }, [student?.id, monthHousePoints, student?.individual_points])   // refresh after each award
+  }, [student?.id, monthHousePoints, student?.individual_points, ptsTick, showTechniqueSection, showTacticalSection, showMentalitySection, showPhysicalSection, showWellbeingSection])   // refresh after each award and when a section opens
   const SectionPoints = ({ sec }) => (
     <span className="neon-sec-pts" title="Points earned in this section this month">{sectionPts[sec] ? `${sectionPts[sec]} PTS` : '0 PTS'}</span>
   )
