@@ -4,6 +4,7 @@ import { fetchAll } from '../../lib/fetchAll.js'
 import { loadPostIdeas, postName, consentOk, BRANDS } from '../../lib/postIdeas.js'
 import PostGraphic from './PostGraphic.jsx'
 import MediaLibrary from './MediaLibrary.jsx'
+import PostLook from './PostLook.jsx'
 
 // 📸 Admin: post ideas from real club events, a content calendar, and photos coaches send in.
 const CHANNELS = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['website', 'Website'], ['tiktok', 'TikTok']]
@@ -196,6 +197,11 @@ export default function PostsPanel() {
                     {p.status !== 'posted' && <button className="btn btn-sm" onClick={() => updatePost(p.id, { status: p.status === 'skipped' ? 'planned' : 'skipped' })}>{p.status === 'skipped' ? 'Un-skip' : 'Skip'}</button>}
                     <button className="btn btn-sm btn-danger" onClick={() => deletePost(p)}>Delete</button>
                   </div>
+                  {p.notes && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 6, whiteSpace: 'pre-wrap' }}>{p.notes}</div>}
+                  {p.status !== 'skipped' && 'look_status' in p && (
+                    <PostLook post={p} students={students} onPatch={patch => updatePost(p.id, patch)}
+                      onGraphic={() => setGraphic({ brand: p.brand || 'KR', headline: p.title, showNames: false })} />
+                  )}
                 </div>
               ))}
             </div>

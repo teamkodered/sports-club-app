@@ -8,7 +8,7 @@ import BoutsMatcher, { linkBout, PickAthlete } from './BoutsMatcher.jsx'
 // SAFEGUARDING: everything starts "Not checked" and can't be used. Once checked, it's only
 // usable if nobody is recognisable, or EVERY tagged person has media consent = Yes now.
 
-async function dbx(action, body = {}) {
+export async function dbx(action, body = {}) {
   const { data: sd } = await supabase.auth.getSession()
   const res = await fetch('/.netlify/functions/dropbox-api', {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sd?.session?.access_token}` },
@@ -436,7 +436,7 @@ function DuplicatesReport() {
   )
 }
 
-function TagPeople({ students, count, onSave, onClose }) {
+export function TagPeople({ students, count, onSave, onClose }) {
   const [q, setQ] = useState('')
   const [picked, setPicked] = useState([])
   const list = Object.values(students)
