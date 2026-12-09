@@ -3090,7 +3090,9 @@ export default function AthleteApp() {
     setSavingWellbeing(true)
     const todaysDate = new Date().toISOString().split('T')[0]
     const current = todaysWellbeing[field] || {}
-    const updatedField = updater(current)
+    let updatedField = updater(current)
+    // a quick log keeps its 'quickLogged' mark (no points); any real entry afterwards clears it
+    if (updatedField && typeof updatedField === 'object') { const { __q, ...rest } = updatedField; updatedField = __q ? rest : (rest.quickLogged ? (({ quickLogged, ...r }) => r)(rest) : rest) }
     if (undoWeight(updatedField) < undoWeight(current)) { const prev = current; offerUndo(WELLBEING_QUESTIONS.find(q => q.key === field)?.label || field, () => saveWellbeingField(field, () => prev)) }
     const newWellbeing = { ...todaysWellbeing, [field]: updatedField }
     const q = WELLBEING_QUESTIONS.find(q => q.key === field)
@@ -3365,7 +3367,32 @@ export default function AthleteApp() {
     if (sec === 'mentality') { const q = MENTALITY_QUESTIONS.find(q => sameQ(q.label, label)); return ((q ? s.mentality_log?.[q.key] : null)?.entries || []).filter(e => eq(e.category) || eq(e.type) || eq(e.item) || inMentalCat(q.key, sub, e)).length }
     return 0
   }
+  // Points come from real entries only: a quick log (✓ DONE / quick-log tap) still marks the question done,
+  // but scores nothing until it has real data (a note added to it counts as real)
+  function realOnly(sl) {
+    if (!sl) return sl
+    const isReal = e => !e?.quickLogged || !!String(e?.note || '').trim()
+    const out = { ...sl }
+    if (Array.isArray(sl.techniques)) out.techniques = sl.techniques.filter(isReal)
+    if (Array.isArray(sl.tactical)) out.tactical = sl.tactical.filter(isReal)
+    if (sl.mentality_log) {
+      out.mentality_log = {}
+      for (const [k, v] of Object.entries(sl.mentality_log)) {
+        if (!v || typeof v !== 'object') { out.mentality_log[k] = v; continue }
+        const n = { ...v }
+        if (Array.isArray(v.entries)) n.entries = v.entries.filter(isReal)
+        if (v.count != null) n.count = Math.max(0, (Number(v.count) || 0) - (Number(v.quick) || 0))
+        out.mentality_log[k] = n
+      }
+    }
+    if (sl.wellbeing) {
+      out.wellbeing = {}
+      for (const [k, v] of Object.entries(sl.wellbeing)) if (!(v && typeof v === 'object' && v.quickLogged)) out.wellbeing[k] = v
+    }
+    return out
+  }
   function checkF2fQuestionPoints(oldSessionLike, newSessionLike, affected) {
+    oldSessionLike = realOnly(oldSessionLike); newSessionLike = realOnly(newSessionLike)
     affected.forEach(({ sectionKey, questionLabel }) => {
       if (sectionKey === 'physical') {
         const wasLogged = questionLogged(sectionKey, questionLabel, oldSessionLike)
@@ -3496,7 +3523,7 @@ export default function AthleteApp() {
           creative: w => ({ ...w, count: (w.count || 0) + 1 }),
           productivity: w => ({ ...w, count: (w.count || 0) + 1 }),
         }
-        if (q && defaults[q.key]) await saveWellbeingField(q.key, defaults[q.key])
+        if (q && defaults[q.key]) await saveWellbeingField(q.key, w => ({ ...defaults[q.key](w), quickLogged: true, __q: 1 }))
       } else if (sectionKey === 'mentality' && /^video analysis$/i.test(questionLabel)) {
         await saveMentalityField('videoAnalysis', m => ({ ...m, entries: [...(m?.entries || []), { quickLogged: true }] }))
       } else if (sectionKey === 'mentality') {
@@ -3504,13 +3531,13 @@ export default function AthleteApp() {
         const defaults = {
           meditation: m => ({ ...m, entries: [...(m.entries || []), { category: 'general', type: MEDITATION_TYPE_OPTIONS[0], quickLogged: true }] }),
           visualisation: m => ({ ...m, entries: [...(m.entries || []), { type: VISUALISATION_OPTIONS[0], quickLogged: true }] }),
-          chess: m => ({ ...m, count: (m.count || 0) + 1 }),
-          reading: m => ({ ...m, count: (m.count || 0) + 1 }),
-          gaming: m => ({ ...m, count: (m.count || 0) + 1 }),
-          eyeTracking: m => ({ ...m, count: (m.count || 0) + 1 }),
-          coldWater: m => ({ ...m, count: (m.count || 0) + 1 }),
+          chess: m => ({ ...m, count: (m.count || 0) + 1, quick: (m.quick || 0) + 1 }),
+          reading: m => ({ ...m, count: (m.count || 0) + 1, quick: (m.quick || 0) + 1 }),
+          gaming: m => ({ ...m, count: (m.count || 0) + 1, quick: (m.quick || 0) + 1 }),
+          eyeTracking: m => ({ ...m, count: (m.count || 0) + 1, quick: (m.quick || 0) + 1 }),
+          coldWater: m => ({ ...m, count: (m.count || 0) + 1, quick: (m.quick || 0) + 1 }),
           activeRecovery: m => ({ ...m, entries: [...(m.entries || []), { quickLogged: true }] }),
-          gratitude: m => ({ ...m, count: (m.count || 0) + 1 }),
+          gratitude: m => ({ ...m, count: (m.count || 0) + 1, quick: (m.quick || 0) + 1 }),
           coachability: m => ({ ...m, quickLogged: true }),
         }
         if (q && defaults[q.key]) await saveMentalityField(q.key, defaults[q.key])
