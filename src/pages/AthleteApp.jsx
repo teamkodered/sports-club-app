@@ -324,10 +324,10 @@ function OnOffInput({ onAdd }) {
 // than passing value/onChange, so the parent doesn't need its own
 // piece of draft state for every single field -- there are dozens of
 // these across the PDP.
-function SavableField({ defaultValue, placeholder, onSave, type = 'text', rows, style, inputStyle }) {
+function SavableField({ defaultValue, placeholder, onSave, type = 'text', rows, style, inputStyle, stack }) {
   const ref = useRef(null)
   return (
-    <div style={{ display: 'flex', gap: 4, alignItems: rows ? 'flex-start' : 'center', ...style }}>
+    <div style={{ display: 'flex', flexDirection: stack ? 'column' : 'row', gap: stack ? 8 : 4, alignItems: stack ? 'stretch' : rows ? 'flex-start' : 'center', ...style }}>
       {rows ? (
         <textarea ref={ref} defaultValue={defaultValue || ''} placeholder={placeholder} rows={rows}
           style={{ flex: 1, resize: 'vertical', ...inputStyle }} />
@@ -335,8 +335,8 @@ function SavableField({ defaultValue, placeholder, onSave, type = 'text', rows, 
         <input ref={ref} type={type} defaultValue={defaultValue || ''} placeholder={placeholder}
           style={{ flex: 1, ...inputStyle }} />
       )}
-      <button type="button" className="btn btn-sm" style={{ fontSize: 11, flexShrink: 0 }}
-        onClick={() => onSave(ref.current?.value ?? '')}>Save</button>
+      <button type="button" className="btn btn-sm" style={stack ? { width: '100%', justifyContent: 'center' } : { fontSize: 11, flexShrink: 0 }}
+        onClick={() => { onSave(ref.current?.value ?? ''); if (stack && ref.current) ref.current.value = '' }}>{stack ? 'Save entry' : 'Save'}</button>
     </div>
   )
 }
@@ -4145,7 +4145,13 @@ export default function AthleteApp() {
       if (!el) { if (tries < 12) setTimeout(() => goQ(tries + 1), 150); return }
       const sw = el.closest('.q-swipe'); if (sw && !el.offsetParent) sw.classList.add('kc-show-all')   // a folded (non-focus) question
       if (!el.classList.contains('is-active')) (el.querySelector('.neon-module-main, button') && el.classList.contains('neon-module') ? el.querySelector('.neon-module-main, button') : el).click()
-      setTimeout(() => (document.querySelector('.neon-home .neon-q.is-active, .neon-home .neon-qpanel') || el).scrollIntoView({ behavior: 'smooth', block: 'center' }), 350)
+      const toPanel = () => {
+        const vis = x => x && x.offsetParent && x.getBoundingClientRect().height > 0
+        const tgt = [...document.querySelectorAll('.neon-home .neon-qpanel')].find(vis) || [...document.querySelectorAll('.neon-home .neon-q.is-active')].find(vis) || el
+        const top = window.scrollY + tgt.getBoundingClientRect().top - 70
+        if (Math.abs(top - window.scrollY) > 20) window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+      }
+      setTimeout(toPanel, 450); setTimeout(toPanel, 1300)
     }
     const sq = document.querySelector(`.kc-bh-rail .kc-bh-sq[aria-label="${secLabel}"]`)
     const isOpen = sq?.classList.contains('on')
@@ -4173,8 +4179,11 @@ export default function AthleteApp() {
       add(`wb:${q.key}`, `wellbeing:${q.key}`, q.icon || '🌱', unconf ? 'Confirm last night’s sleep' : q.key === 'sleep' ? 'Log last night’s sleep' : `Log today’s ${q.label.toLowerCase()}`, { wb: q.key, q: q.label }, unconf ? 1 : 5)
     }
     // Mentality -- the focus first, then every other question not done today
+    const mOpen = MENTALITY_QUESTIONS.filter(q => !qHidden(qcfg, 'mentality', q.label))
+    const mPick = new Set(mOpen.filter(q => (myFocus.mentality && sameQ(myFocus.mentality, q.label)) || pdpInfo('mentality', q.key).links.length > 0).map(q => q.key))
+    { const rest = mOpen.filter(q => !mPick.has(q.key)); if (rest.length && mPick.size < 3) { const seed = [...today].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) + String(student?.id || '').length; mPick.add(rest[Math.abs(seed) % rest.length].key) } }
     for (const q of MENTALITY_QUESTIONS) {
-      if (qHidden(qcfg, 'mentality', q.label) || isMentalityQComplete(q.key, todaysMentalityLog)) continue
+      if (!mPick.has(q.key) || isMentalityQComplete(q.key, todaysMentalityLog)) continue
       const isF = myFocus.mentality && sameQ(myFocus.mentality, q.label)
       add(`m:${q.key}`, `mentality:${q.key}`, isF ? '🎯' : (q.icon || '🧠'), isF ? `Got 3 minutes? ${mySub('mentality', q.label) || q.label} -- your focus` : q.label, { mental: q.key, q: q.label }, isF ? 1 : 6)
     }
@@ -5069,6 +5078,32 @@ export default function AthleteApp() {
             ▶ Start guided session · {sel.name}
           </button>
         )}
+      </div>
+    )
+  }
+
+  // − total + (tap the number to type it): hydration, outdoors, screen free
+  function TotalStepper({ id, value = 0, unit = '', step = 1, max = Infinity, decimals = 0, onSet, colour = '#C93BFF' }) {
+    const editing = pickDraft[`step:${id}`] != null
+    const fmt = v => Number(v || 0).toFixed(decimals)
+    const set = v => { const n = Math.max(0, Math.min(max, Math.round((Number(v) || 0) * 100) / 100)); onSet(n) }
+    const done = () => { const raw = pickDraft[`step:${id}`]; setPickDraft(p => { const n = { ...p }; delete n[`step:${id}`]; return n }); if (raw !== '' && raw != null && !isNaN(parseFloat(raw))) set(parseFloat(raw)) }
+    const big = { width: 64, height: 56, fontSize: 30, fontWeight: 800, justifyContent: 'center', borderColor: colour, color: colour, flexShrink: 0 }
+    return (
+      <div className="kc-stepper" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <button type="button" className="btn" style={big} aria-label="Less" onClick={() => set(value - step)}>−</button>
+        {editing ? (
+          <input type="number" inputMode={decimals ? 'decimal' : 'numeric'} autoFocus min="0" step={step} value={pickDraft[`step:${id}`]}
+            onChange={e => setPickDraft(p => ({ ...p, [`step:${id}`]: e.target.value }))} onBlur={done} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }}
+            style={{ flex: 1, minWidth: 0, height: 56, textAlign: 'center', fontSize: 26, fontWeight: 800, borderRadius: 8, border: `1px solid ${colour}`, background: 'var(--bg-primary)', color: 'var(--text)' }} />
+        ) : (
+          <button type="button" className="kc-stepper-val" aria-label="Type an amount" onClick={() => setPickDraft(p => ({ ...p, [`step:${id}`]: value ? fmt(value) : '' }))}
+            style={{ all: 'unset', cursor: 'pointer', flex: 1, textAlign: 'center', fontSize: 30, fontWeight: 800, color: 'var(--text)', fontFamily: 'Orbitron, sans-serif' }}>
+            {fmt(value)}{unit && <small style={{ fontSize: 14, marginLeft: 4 }}>{unit}</small>}
+            <small style={{ display: 'block', fontSize: 10, fontWeight: 400, color: 'var(--text-tertiary)', fontFamily: 'var(--font-sans)' }}>today · tap to type</small>
+          </button>
+        )}
+        <button type="button" className="btn" style={big} aria-label="More" onClick={() => set(value + step)}>+</button>
       </div>
     )
   }
@@ -8025,8 +8060,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                         )}
                         {expandedHomeWb === 'hydration' && (
                           <>
-                            <div className="neon-q-count" style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>{(todaysWellbeing.hydration?.total || 0).toFixed(2)}L <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary)' }}>today</span></div>
-                            {AmountPicker({ draftKey: 'HomeWb:hydration', presets: HYDRATION_ADD_OPTIONS, unit: 'L', step: 0.05, colour: '#C93BFF', onAdd: n => saveWellbeingField('hydration', cur => ({ total: +((cur.total || 0) + n).toFixed(2) })) })}
+                            {TotalStepper({ id: 'hydration', value: todaysWellbeing.hydration?.total || 0, unit: 'L', step: 0.25, max: 15, decimals: 2, onSet: v => saveWellbeingField('hydration', () => ({ total: +v.toFixed(2) })) })}
                             {todaysWellbeing.hydration?.total > 0 && (
                               <button type="button" className="btn btn-sm" onClick={() => saveWellbeingField('hydration', () => ({ total: 0 }))}>Reset today's total</button>
                             )}
@@ -8034,7 +8068,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                         )}
                         {expandedHomeWb === 'outdoors' && (
                           <>
-                            <div className="neon-q-count" style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>{todaysWellbeing.outdoors?.totalMinutes || 0} mins <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary)' }}>today (target 20+)</span></div>
+
                             {/* Step count from a connected wearable, when it provides one (Whoop doesn't; Fitbit / Garmin / phone health apps do) */}
                             {(() => {
                               const todaysDate = new Date().toISOString().split('T')[0]
@@ -8053,7 +8087,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                                 </div>
                               )
                             })()}
-                            {AmountPicker({ draftKey: 'HomeWb:outdoors', presets: OUTDOORS_ADD_OPTIONS, unit: 'mins', step: 1, colour: '#C93BFF', onAdd: n => saveWellbeingField('outdoors', cur => ({ totalMinutes: (cur.totalMinutes || 0) + n })) })}
+                            {TotalStepper({ id: 'outdoors', value: todaysWellbeing.outdoors?.totalMinutes || 0, unit: 'mins', step: 10, max: 1440, onSet: v => saveWellbeingField('outdoors', cur => ({ ...cur, totalMinutes: Math.round(v) })) })}
                             {todaysWellbeing.outdoors?.totalMinutes > 0 && (
                               <button type="button" className="btn btn-sm" onClick={() => saveWellbeingField('outdoors', () => ({ totalMinutes: 0 }))}>Reset today's total</button>
                             )}
@@ -8072,13 +8106,9 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                           <>
                             <div className="field"><label>Time off screen</label>
                               {(() => {
-                                const cur = parseFloat(String(todaysWellbeing.screenFree?.hours || todaysWellbeing.screenFree?.custom || '').replace(/[^0-9.]/g, '')) || 0
-                                return (
-                                  <button type="button" className="btn" style={{ width: '100%', justifyContent: 'center', marginBottom: 8, borderColor: '#C93BFF', color: '#E6B3FF', fontWeight: 800 }}
-                                    onClick={() => saveWellbeingField('screenFree', () => ({ hours: '', custom: `${Math.min(24, cur + 1)} hours` }))}>
-                                    ➕ 1 hour{cur ? ` · ${cur} so far` : ''}
-                                  </button>
-                                )
+                                const raw = String(todaysWellbeing.screenFree?.hours || todaysWellbeing.screenFree?.custom || '')
+                                const cur = (parseFloat(raw.replace(/[^0-9.]/g, '')) || 0) / (/min/i.test(raw) ? 60 : 1)
+                                return TotalStepper({ id: 'screenFree', value: cur, unit: 'hrs', step: 1, max: 24, decimals: Number.isInteger(cur) ? 0 : 1, onSet: v => saveWellbeingField('screenFree', () => v > 0 ? ({ hours: '', custom: `${v} hours` }) : ({})) })
                               })()}
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                                 {SCREEN_FREE_OPTIONS.map(v => {
@@ -8094,10 +8124,6 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                                   )
                                 })}
                               </div>
-                            </div>
-                            <div className="field" style={{ marginBottom: 0 }}><label>Or write your own</label>
-                              <SavableField key={todaysWellbeing.screenFree ? 'loaded' : 'empty'} defaultValue={todaysWellbeing.screenFree?.custom ?? lastWellbeing.screenFree?.custom} placeholder="e.g. 18 hours"
-                                onSave={val => saveWellbeingField('screenFree', () => ({ hours: '', custom: val }))} />
                             </div>
                           </>
                         )}
@@ -8126,16 +8152,18 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                           <>
                             <div className="neon-q-count" style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>{todaysWellbeing.creative?.count || 0} <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary)' }}>task{(todaysWellbeing.creative?.count || 0) === 1 ? '' : 's'} today</span></div>
                             {AmountPicker({ draftKey: 'HomeWb:creative', presets: [1, 2, 3, 4, 5], unit: '', step: 1, colour: '#C93BFF', onAdd: n => saveWellbeingField('creative', cur => ({ ...cur, count: (cur.count || 0) + n })) })}
-                            <SavableField key={todaysWellbeing.creative ? 'loaded' : 'empty'} defaultValue={todaysWellbeing.creative?.notes ?? lastWellbeing.creative?.notes} placeholder="Optional — what did you do?"
-                              onSave={val => saveWellbeingField('creative', cur => ({ ...cur, notes: val }))} />
+                            <SavableField key={todaysWellbeing.creative ? 'loaded' : 'empty'} defaultValue="" placeholder="Optional — what did you do?" rows={6} stack
+                              inputStyle={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 14, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)' }}
+                              onSave={val => String(val || '').trim() && saveWellbeingField('creative', cur => ({ ...cur, notes: cur.notes ? `${cur.notes}\n\n${val}` : val, count: (cur.count || 0) + (String(val || '').trim() ? 1 : 0) }))} />
                           </>
                         )}
                         {expandedHomeWb === 'productivity' && (
                           <>
                             <div className="neon-q-count" style={{ fontSize: 22, fontWeight: 700, marginBottom: 8 }}>{todaysWellbeing.productivity?.count || 0} <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-secondary)' }}>task{(todaysWellbeing.productivity?.count || 0) === 1 ? '' : 's'} today</span></div>
                             {AmountPicker({ draftKey: 'HomeWb:productivity', presets: [1, 2, 3, 4, 5], unit: '', step: 1, colour: '#C93BFF', onAdd: n => saveWellbeingField('productivity', cur => ({ ...cur, count: (cur.count || 0) + n })) })}
-                            <SavableField key={todaysWellbeing.productivity ? 'loaded' : 'empty'} defaultValue={todaysWellbeing.productivity?.notes ?? lastWellbeing.productivity?.notes} placeholder="Optional — what did you do?"
-                              onSave={val => saveWellbeingField('productivity', cur => ({ ...cur, notes: val }))} />
+                            <SavableField key={todaysWellbeing.productivity ? 'loaded' : 'empty'} defaultValue="" placeholder="Optional — what did you do?" rows={6} stack
+                              inputStyle={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 14, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)' }}
+                              onSave={val => String(val || '').trim() && saveWellbeingField('productivity', cur => ({ ...cur, notes: cur.notes ? `${cur.notes}\n\n${val}` : val, count: (cur.count || 0) + (String(val || '').trim() ? 1 : 0) }))} />
                           </>
                         )}
                         {savingWellbeing && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 8 }}>Saving…</p>}

@@ -159,8 +159,11 @@ Deno.serve(async (req) => {
         if (k === 'sleep' && sleep?.unconfirmed) { add('wb:sleep', 'wellbeing:sleep', 'Confirm last night’s sleep', 1); continue }
         if (!wbDone(k, today.wellbeing)) add(`wb:${k}`, `wellbeing:${k}`, k === 'sleep' ? 'Log last night’s sleep' : label, 5)
       }
+      // Mentality: the focus plus one question picked for the day (like the app's card -- at most a few, not all of them)
+      const mPick = new Set(MENTALITY.filter(([, l]) => focus.mentality && sameQ(focus.mentality, l)).map(([k]) => k))
+      { const rest = MENTALITY.filter(([k]) => !mPick.has(k)); const seed = [...now.date].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) + String(s.id).length; if (rest.length) mPick.add(rest[Math.abs(seed) % rest.length][0]) }
       for (const [k, label] of MENTALITY) {
-        if (mDone(k, today.mentality_log)) continue
+        if (!mPick.has(k) || mDone(k, today.mentality_log)) continue
         const f = focus.mentality && sameQ(focus.mentality, label)
         add(`m:${k}`, `mentality:${k}`, f ? `🎯 ${focus.mentality__sub || label}` : label, f ? 1 : 6)
       }
