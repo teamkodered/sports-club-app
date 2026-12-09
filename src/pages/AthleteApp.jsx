@@ -18,7 +18,7 @@ import StatHeader, { rememberStat } from '../components/shared/StatHeader.jsx'
 import SwipeHint from '../components/shared/SwipeHint.jsx'
 import BodyHome from '../components/shared/BodyHome.jsx'
 import ActivityTimer from '../components/shared/ActivityTimer.jsx'
-import { SLOTS, SLOT_OF, slotPrefs, currentSlot, toMin } from '../lib/slots.js'
+import { SLOTS, SLOT_OF, slotPrefs, currentSlot, toMin, dailyMentalPick } from '../lib/slots.js'
 import { subscribePush, pushPermission as devicePushPermission } from '../lib/pushSubscribe.js'
 import HrrEntry from '../components/shared/HrrEntry.jsx'
 import { wearableVitals, latestTest, hrrResults, confirmWeight } from '../lib/vitals.js'
@@ -836,7 +836,7 @@ function isMentalityQComplete(key, m) {
     case 'coldWater': return !!(m.coldWater?.count > 0)
     case 'activeRecovery': return !!(m.activeRecovery?.entries?.length > 0)
     case 'gratitude': return !!(m.gratitude?.count > 0)
-    case 'coachability': return !!(m.coachability && Object.keys(m.coachability).length > 0)
+    case 'coachability': return !!m.coachability && Object.values(m.coachability).filter(v => typeof v === 'boolean').length >= COACHABILITY_PROMPTS.length   // done (and scored) once every question is answered
     default: return false
   }
 }
@@ -3683,6 +3683,11 @@ export default function AthleteApp() {
     if (sectionKey === 'technique') return (s.techniques || []).filter(t => t.style === questionLabel || (t.category && t.category !== 'Quick log' && sameQ(t.category, questionLabel))).length
     if (/^video analysis$/i.test(questionLabel || '')) return (s?.mentality_log?.videoAnalysis?.entries || []).length
     if (sectionKey === 'tactical') return (s.tactical || []).filter(t => t.category === questionLabel).length
+    if (sectionKey === 'mentality') {
+      const q = MENTALITY_QUESTIONS.find(x => sameQ(x.label, questionLabel)); const v = q ? s?.mentality_log?.[q.key] : null
+      if (!v || !isMentalityQComplete(q.key, s.mentality_log)) return 0
+      return Array.isArray(v.entries) ? v.entries.length : (Number(v.count) > 0 ? Math.ceil(Number(v.count)) : 1)
+    }
     if (sectionKey === 'physical' && RUN_CATEGORY_TARGET_LABELS[questionLabel]) {
       return toEntries(s.running).filter(e => e.category === RUN_CATEGORY_TARGET_LABELS[questionLabel] && physHasData(e)).length
     }
@@ -4180,8 +4185,10 @@ export default function AthleteApp() {
     }
     // Mentality -- the focus first, then every other question not done today
     const mOpen = MENTALITY_QUESTIONS.filter(q => !qHidden(qcfg, 'mentality', q.label))
-    const mPick = new Set(mOpen.filter(q => (myFocus.mentality && sameQ(myFocus.mentality, q.label)) || pdpInfo('mentality', q.key).links.length > 0).map(q => q.key))
-    { const rest = mOpen.filter(q => !mPick.has(q.key)); if (rest.length && mPick.size < 3) { const seed = [...today].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) + String(student?.id || '').length; mPick.add(rest[Math.abs(seed) % rest.length].key) } }
+    // the focus + the day's pick (same as the phone notification) + PDP-linked questions, 3 at most
+    const mFocusKey = mOpen.find(q => myFocus.mentality && sameQ(myFocus.mentality, q.label))?.key
+    const mPick = new Set([mFocusKey, dailyMentalPick(today, student?.id, mFocusKey)].filter(Boolean))
+    for (const q of mOpen) if (mPick.size < 3 && pdpInfo('mentality', q.key).links.length > 0) mPick.add(q.key)
     for (const q of MENTALITY_QUESTIONS) {
       if (!mPick.has(q.key) || isMentalityQComplete(q.key, todaysMentalityLog)) continue
       const isF = myFocus.mentality && sameQ(myFocus.mentality, q.label)

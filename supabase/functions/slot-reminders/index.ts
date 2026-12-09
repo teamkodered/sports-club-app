@@ -36,6 +36,13 @@ const MENTALITY = [['meditation', 'Meditation'], ['visualisation', 'Visualisatio
 const RUN_CATS: Record<string, string> = { 'Running: Timed Sprints': 'Timed Sprints', 'Running: Timed Distance Run': 'Timed Distance Run', 'Running: Interval': 'Interval' }
 const PHYS_FIELDS: Record<string, string> = { 'Running': 'running', 'Watt Bike': 'watt_bike', 'Bodyweight': 'bodyweight', 'Stretch flows': 'stretch_flows', 'SnC': 'snc', 'Other session': 'other_session' }
 
+// keep in step with src/lib/slots.js
+const MENTAL_DAILY_POOL = ['meditation', 'visualisation', 'chess', 'reading', 'gaming', 'eyeTracking', 'coldWater', 'activeRecovery', 'gratitude', 'coachability']
+function dailyMentalPick(dateStr: string, studentId: string, skipKey?: string) {
+  const pool = MENTAL_DAILY_POOL.filter(k => k !== skipKey)
+  let h = 7; for (const c of `${dateStr}|${studentId || ''}`) h = (h * 31 + c.charCodeAt(0)) % 1000003
+  return pool[h % pool.length]
+}
 const toMin = (t: string) => { const [h, m] = String(t || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0) }
 const toEntries = (v: any) => Array.isArray(v) ? v : (v && typeof v === 'object' && Object.keys(v).length ? [v] : [])
 const sameQ = (a: any, b: any) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
@@ -54,7 +61,7 @@ function wbDone(key: string, w: any) {
 function mDone(key: string, m: any) {
   const q = m?.[key]; if (!q) return false
   if (['meditation', 'visualisation', 'activeRecovery', 'videoAnalysis'].includes(key)) return (q.entries || []).length > 0
-  if (key === 'coachability') return Object.keys(q).length > 0
+  if (key === 'coachability') return Object.values(q).filter(v => typeof v === 'boolean').length >= 10
   return (q.count || 0) > 0
 }
 function physCount(label: string, s: any) {
@@ -160,8 +167,8 @@ Deno.serve(async (req) => {
         if (!wbDone(k, today.wellbeing)) add(`wb:${k}`, `wellbeing:${k}`, k === 'sleep' ? 'Log last night’s sleep' : label, 5)
       }
       // Mentality: the focus plus one question picked for the day (like the app's card -- at most a few, not all of them)
-      const mPick = new Set(MENTALITY.filter(([, l]) => focus.mentality && sameQ(focus.mentality, l)).map(([k]) => k))
-      { const rest = MENTALITY.filter(([k]) => !mPick.has(k)); const seed = [...now.date].reduce((n, c) => n * 31 + c.charCodeAt(0), 7) + String(s.id).length; if (rest.length) mPick.add(rest[Math.abs(seed) % rest.length][0]) }
+      const fKey = MENTALITY.find(([, l]) => focus.mentality && sameQ(focus.mentality, l))?.[0]
+      const mPick = new Set([fKey, dailyMentalPick(now.date, s.id, fKey)].filter(Boolean))
       for (const [k, label] of MENTALITY) {
         if (!mPick.has(k) || mDone(k, today.mentality_log)) continue
         const f = focus.mentality && sameQ(focus.mentality, label)

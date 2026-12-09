@@ -39,3 +39,12 @@ export function currentSlot(prefs, now = new Date()) {
   for (const s of on) if (toMin(prefs.times[s.key]) <= m) cur = s.key
   return cur
 }
+
+// One extra Mentality question a day (same pick in the app card and the phone notification):
+// from this fixed list, skipping the athlete's focus question.
+export const MENTAL_DAILY_POOL = ['meditation', 'visualisation', 'chess', 'reading', 'gaming', 'eyeTracking', 'coldWater', 'activeRecovery', 'gratitude', 'coachability']
+export function dailyMentalPick(dateStr, studentId, skipKey) {
+  const pool = MENTAL_DAILY_POOL.filter(k => k !== skipKey)
+  let h = 7; for (const c of `${dateStr}|${studentId || ''}`) h = (h * 31 + c.charCodeAt(0)) % 1000003
+  return pool[h % pool.length]
+}
