@@ -4125,17 +4125,32 @@ export default function AthleteApp() {
   const [slotMoveFor, setSlotMoveFor] = useState(null)
   const [slotShowAll, setSlotShowAll] = useState(false)
   const [slotOpenSec, setSlotOpenSec] = useState(null)
+  // ✓ Do it: open the section the same way its side button does, then open the question itself and bring it on screen
   function openSlotTask(t) {
-    openSection(null); setShowWellbeingSection(false); setTab('home')
     const o = t.open || {}
-    if (o.wb) { setShowWellbeingSection(true); setExpandedHomeWb(o.wb) }
-    else if (o.mental) { setShowMentalitySection(true); setExpandedHomeMentality(o.mental) }
-    else if (o.tech) { const st = TECHNIQUE_STYLES.find(x => x.categories?.[o.tech]); setShowTechniqueSection(true); if (st) setExpandedTechniqueCategory(`${st.style}::${o.tech}`) }
-    else if (o.tac) { setShowTacticalSection(true); setExpandedTacticalCategory(o.tac) }
-    else if (o.phys) { setShowPhysicalSection(true); setActivePhysicalCategory(o.phys); setExpandedHomeRun(null); setExpandedHomeWatt(null); setExpandedHomeBodyweight(null); setExpandedHomeStretch(o.phys === 'stretch' ? true : null) }
-    else if (o.tests) setTestSessionOpen(true)
-    else if (o.tab) setTab(o.tab)
-    setTimeout(() => { const tiles = document.querySelector('.neon-stat'); if (tiles) window.scrollTo({ top: Math.max(0, window.scrollY + tiles.getBoundingClientRect().top - 12), behavior: 'smooth' }) }, 120)
+    if (o.tests) { setTestSessionOpen(true); return }
+    if (o.tab) { setTab(o.tab); return }
+    setTab('home')
+    const secLabel = o.wb ? 'Foundation' : o.mental ? 'Mentality' : o.tech ? 'Technical' : o.tac ? 'Tactical' : o.phys ? 'Physical' : null
+    if (!secLabel) return
+    const norm = x => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase()
+    const findQ = () => {
+      const want = norm(o.q)
+      const cards = [...document.querySelectorAll('.neon-home .neon-q, .neon-home .neon-module')].filter(el => !el.closest('.kc-bh-rail'))
+      return cards.find(el => norm(el.querySelector('.neon-title-text, .neon-q-title, b, span')?.textContent) === want)
+        || cards.find(el => norm(el.textContent).startsWith(want)) || cards.find(el => want && norm(el.textContent).includes(want))
+    }
+    const goQ = (tries = 0) => {
+      const el = findQ()
+      if (!el) { if (tries < 12) setTimeout(() => goQ(tries + 1), 150); return }
+      const sw = el.closest('.q-swipe'); if (sw && !el.offsetParent) sw.classList.add('kc-show-all')   // a folded (non-focus) question
+      if (!el.classList.contains('is-active')) (el.querySelector('.neon-module-main, button') && el.classList.contains('neon-module') ? el.querySelector('.neon-module-main, button') : el).click()
+      setTimeout(() => (document.querySelector('.neon-home .neon-q.is-active, .neon-home .neon-qpanel') || el).scrollIntoView({ behavior: 'smooth', block: 'center' }), 350)
+    }
+    const sq = document.querySelector(`.kc-bh-rail .kc-bh-sq[aria-label="${secLabel}"]`)
+    const isOpen = sq?.classList.contains('on')
+    if (sq && !isOpen) sq.click()
+    setTimeout(() => goQ(), isOpen ? 0 : 500)
   }
   function buildSlotTasks() {
     const out = [], today = new Date().toISOString().split('T')[0], monthName = new Date().toLocaleDateString('en-GB', { month: 'long' })
@@ -4146,30 +4161,30 @@ export default function AthleteApp() {
       const labels = [...new Set((sectionTargets || []).filter(t => t.section_key === 'physical' && t.question_label).map(t => t.question_label))]
       for (const l of labels) { const r = getQuestionProgressByPeriod('physical', l); const left = r?.week?.target > r?.week?.done ? r.week.target - r.week.done : 0
         if (left && !((sessions || []).find(x => x.session_date === today) && questionLogged('physical', l, (sessions || []).find(x => x.session_date === today))))
-          add(`phys:${l}`, 'physical', '🏃', `${left} ${l} left this week -- do one today?`, { phys: PANEL[l.toLowerCase()] || 'bodyweight' }, 2) }
+          add(`phys:${l}`, 'physical', '🏃', `${left} ${l} left this week -- do one today?`, { phys: PANEL[l.toLowerCase()] || 'bodyweight', q: l }, 2) }
     } catch { /* */ }
-    if (myFocus.physical) { const todayS = (sessions || []).find(x => x.session_date === today); if (!(todayS && questionLogged('physical', myFocus.physical, todayS))) add('focus:physical', 'physical', '🎯', `${myFocus.physical__sub || myFocus.physical} -- your ${monthName} focus`, { phys: PANEL[String(myFocus.physical).toLowerCase()] || 'bodyweight' }, 1) }
+    if (myFocus.physical) { const todayS = (sessions || []).find(x => x.session_date === today); if (!(todayS && questionLogged('physical', myFocus.physical, todayS))) add('focus:physical', 'physical', '🎯', `${myFocus.physical__sub || myFocus.physical} -- your ${monthName} focus`, { phys: PANEL[String(myFocus.physical).toLowerCase()] || 'bodyweight', q: myFocus.physical }, 1) }
     try { const t2 = getSectionProgressByPeriod('test'); if (t2?.month?.target > t2?.month?.done) add('tests', 'tests', '📋', `${t2.month.target - t2.month.done} test${t2.month.target - t2.month.done > 1 ? 's' : ''} left this month`, { tests: true }, 4) } catch { /* */ }
     // Foundation -- every question not done today
     for (const q of WELLBEING_QUESTIONS) {
       if (qHidden(qcfg, 'wellbeing', q.label)) continue
       const unconf = q.key === 'sleep' && todaysWellbeing?.sleep?.unconfirmed
       if (isWellbeingQComplete(q.key, todaysWellbeing) && !unconf) continue
-      add(`wb:${q.key}`, `wellbeing:${q.key}`, q.icon || '🌱', unconf ? 'Confirm last night’s sleep' : q.key === 'sleep' ? 'Log last night’s sleep' : `Log today’s ${q.label.toLowerCase()}`, { wb: q.key }, unconf ? 1 : 5)
+      add(`wb:${q.key}`, `wellbeing:${q.key}`, q.icon || '🌱', unconf ? 'Confirm last night’s sleep' : q.key === 'sleep' ? 'Log last night’s sleep' : `Log today’s ${q.label.toLowerCase()}`, { wb: q.key, q: q.label }, unconf ? 1 : 5)
     }
     // Mentality -- the focus first, then every other question not done today
     for (const q of MENTALITY_QUESTIONS) {
       if (qHidden(qcfg, 'mentality', q.label) || isMentalityQComplete(q.key, todaysMentalityLog)) continue
       const isF = myFocus.mentality && sameQ(myFocus.mentality, q.label)
-      add(`m:${q.key}`, `mentality:${q.key}`, isF ? '🎯' : (q.icon || '🧠'), isF ? `Got 3 minutes? ${mySub('mentality', q.label) || q.label} -- your focus` : q.label, { mental: q.key }, isF ? 1 : 6)
+      add(`m:${q.key}`, `mentality:${q.key}`, isF ? '🎯' : (q.icon || '🧠'), isF ? `Got 3 minutes? ${mySub('mentality', q.label) || q.label} -- your focus` : q.label, { mental: q.key, q: q.label }, isF ? 1 : 6)
     }
     // Technical / Tactical focus (from the focus and its option) -- in the day
     if (myFocus.technique && !(todaysTechniques || []).some(t => sameQ(t.category, myFocus.technique)))
-      add('focus:technique', 'technique', '🎯', `Got 3 minutes? ${mySub('technique', myFocus.technique) || myFocus.technique} (${myFocus.technique})`, { tech: myFocus.technique }, 1)
+      add('focus:technique', 'technique', '🎯', `Got 3 minutes? ${mySub('technique', myFocus.technique) || myFocus.technique} (${myFocus.technique})`, { tech: myFocus.technique, q: myFocus.technique }, 1)
     if (myFocus.tactical) {
       const va = /^video analysis$/i.test(myFocus.tactical)
       const done = va ? isMentalityQComplete('videoAnalysis', todaysMentalityLog) : (todaysTactical || []).some(t => sameQ(t.category, myFocus.tactical))
-      if (!done) add('focus:tactical', 'tactical', '🎯', `Got 3 minutes on tactics? ${mySub('tactical', myFocus.tactical) || myFocus.tactical}`, { tac: va ? '__videoAnalysis__' : myFocus.tactical }, 1)
+      if (!done) add('focus:tactical', 'tactical', '🎯', `Got 3 minutes on tactics? ${mySub('tactical', myFocus.tactical) || myFocus.tactical}`, { tac: va ? '__videoAnalysis__' : myFocus.tactical, q: va ? 'Video analysis' : myFocus.tactical }, 1)
     }
     // PDP set for today, MTP this month
     try { const dayName = new Date().toLocaleDateString('en-GB', { weekday: 'long' }); for (const it of getScheduledItemsForDay(dayName).filter(x => !x.completed).slice(0, 3)) add(`pdp:${it.item || it.text}`, 'pdp', '📝', `PDP: ${it.text || it.note_text || it.label || ''}`, { tab: 'pdp' }, 2) } catch { /* */ }
