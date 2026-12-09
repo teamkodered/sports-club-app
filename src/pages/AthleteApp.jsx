@@ -4316,14 +4316,15 @@ export default function AthleteApp() {
     const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString()
     const lab = {}
     const add = (sec, l) => { if (l) lab[String(l).toLowerCase()] = sec }
-    WELLBEING_QUESTIONS.forEach(q => add('wellbeing', q.label)); MENTALITY_QUESTIONS.forEach(q => add('mentality', q.label))
+    // tactical first so the Mentality question 'Visualisation' (same name as a tactical category) counts as Mentality
     Object.keys(TACTICAL_CATEGORIES).forEach(l => add('tactical', l)); add('tactical', 'Video analysis')
+    WELLBEING_QUESTIONS.forEach(q => add('wellbeing', q.label)); MENTALITY_QUESTIONS.forEach(q => add('mentality', q.label))
     TECHNIQUE_STYLES.forEach(st => Object.keys(st.categories || {}).forEach(l => add('technique', l)))
-    BODYWEIGHT_GROUPS.forEach(g => add('physical', g.label)); ['Watt bike', 'Running', 'Stretch', 'Stretch flows', 'Bodyweight', 'S&C', 'Other session'].forEach(l => add('physical', l))
+    BODYWEIGHT_GROUPS.forEach(g => add('physical', g.label)); ['Watt bike', 'Running', 'Stretch', 'Stretch flows', 'Bodyweight', 'S&C', 'SnC', 'Other session', 'Tests'].forEach(l => add('physical', l))
     supabase.from('points_log').select('point_type, points_awarded').eq('student_id', student.id).gte('awarded_at', monthStart).then(({ data }) => {
       const out = {}
       for (const r of data || []) {
-        const t = String(r.point_type || ''), detail = (t.split(': ').slice(1).join(': ') || '').toLowerCase().replace(/\s#\d+$/, '')
+        const t = String(r.point_type || ''), detail = (t.split(': ').slice(1).join(': ') || '').toLowerCase().replace(/\s#\d+$/, '').replace(/^monthly focus set: /, '')
         let sec = lab[detail] || null
         if (!sec) { const lt = t.toLowerCase(); sec = /mentalit/.test(lt) ? 'mentality' : /tactic/.test(lt) ? 'tactical' : /techni/.test(lt) ? 'technique' : /physical|watt|run|bodyweight|stretch/.test(lt) ? 'physical' : /foundation|wellbeing|sleep|hydration|nutrition/.test(lt) ? 'wellbeing' : null }
         if (sec) out[sec] = (out[sec] || 0) + (r.points_awarded || 0)
