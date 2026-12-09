@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabase.js'
+import { footageUrl } from '../../lib/footageUrl.js'
 import FightFootagePlayer from './FightFootagePlayer.jsx'
 
 // Shows an athlete the fight footage a coach has shared with them
@@ -43,14 +44,7 @@ export default function AthleteFightFootage({ studentId }) {
   async function open(item) {
     // Study links (Media > 📚 Study) open the web page; videos play here as before
     if (item.link_url) { window.open(item.link_url, '_blank', 'noopener'); return }
-    const { data: sessionData } = await supabase.auth.getSession()
-    const accessToken = sessionData?.session?.access_token
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/fight-footage-url`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ mode: 'read', footage_id: item.id }),
-    })
-    const data = await res.json()
+    const data = await footageUrl(item)
     if (data.error) { alert("Couldn't open this video: " + data.error); return }
     setPlayingUrl(data.url)
     setPlayingTitle(item.title)

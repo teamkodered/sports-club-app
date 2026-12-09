@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
+import BoutsMatcher, { linkBout, PickAthlete } from './BoutsMatcher.jsx'
 
 // 📚 Media library: the club's Dropbox photos and videos, browsed and checked here.
 // Nothing is copied or changed in Dropbox -- previews come from Dropbox when you look.
@@ -20,7 +21,7 @@ async function dbx(action, body = {}) {
 const PAGE = 60
 const DISCIPLINES = [['KR', 'KR kickboxing', '#FF3B3B'], ['KRBA', 'KRBA boxing', '#2F9BFF'], ['PKA', 'PKA', '#FFD400'], ['F2F', 'F2F', '#39FF88']]
 const CATEGORIES = [['fight', '🥊 Fights / comps'], ['grading', '🥋 Gradings'], ['training', '💪 Training'], ['event', '🎉 Events'], ['promo', '📣 Promo'], ['other', 'Other']]
-const FILTERS = [['events', '📂 By event'], ['unchecked', 'Not checked'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates']]
+const FILTERS = [['events', '📂 By event'], ['unchecked', 'Not checked'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
 const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0, -1).join('/') || '/' }
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown')
@@ -45,6 +46,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   const [selected, setSelected] = useState(new Set())
   const [viewing, setViewing] = useState(null)
   const [tagFor, setTagFor] = useState(null)       // array of item ids to tag
+  const [boutFor, setBoutFor] = useState(null)     // video being added to an athlete's 🥊 Fights
   const thumbAsked = useRef(new Set())
 
   const usable = it => it.status === 'checked' && it.consent_ok && (it.student_ids || []).every(id => students[id]?.media_restriction === 'Yes')
@@ -56,7 +58,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   }
   async function loadItems(p = page) {
     setItems(null)
-    if (filter === 'dupes' || filter === 'events') { setItems([]); setTotal(0); return }
+    if (filter === 'dupes' || filter === 'events' || filter === 'bouts') { setItems([]); setTotal(0); return }
     let q = supabase.from('media_items').select('*', { count: 'exact' }).eq('missing', false).eq('is_duplicate', false)   // each photo / video once
     if (filter === 'unchecked') q = q.eq('status', 'unchecked')
     if (filter === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true)
@@ -217,7 +219,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       )}
 
       {filter === 'events' && !eventName ? <EventsView year={year} disc={disc} cat={cat} onOpen={name => { setEventName(name); setFilter('all') }} />
-        : filter === 'dupes' ? <DuplicatesReport /> : items === null ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading…</div>
+        : filter === 'dupes' ? <DuplicatesReport /> : filter === 'bouts' ? <BoutsMatcher students={students} onOpen={openItem} /> : items === null ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading…</div>
         : items.length === 0 ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing here.</div>
         : groups.map(([name, list]) => (
           <div key={name + list[0].id} style={{ marginBottom: 12 }}>
@@ -284,6 +286,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                 <button className="btn btn-sm btn-primary" onClick={() => { onUseInGraphic(viewing.big, (viewing.student_ids || []).map(id => students[id]).filter(Boolean).map(postName)); setViewing(null) }}>🎨 Use in graphic</button>
               )}
               {usable(viewing) && <button className="btn btn-sm" onClick={async () => { try { window.open((await dbx('link', { path: viewing.path })).url, '_blank') } catch (e) { alert(e.message) } }}>⬇ Original</button>}
+              {viewing.kind === 'video' && <button className="btn btn-sm" onClick={() => setBoutFor(viewing)}>🥊 Add to athlete’s Fights</button>}
               <button className="btn btn-sm" onClick={() => { bin([viewing.id], viewing.status !== 'binned'); setViewing(null) }}>{viewing.status === 'binned' ? 'Restore' : '🗑 Bin'}</button>
             </div>
           </div>
@@ -294,6 +297,10 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
         onSave={patch => { patchItems(sortFor, () => ({ ...patch, sorted_by_hand: true })); setSortFor(null) }} />}
       {tagFor && <TagPeople students={students} count={tagFor.length} onClose={() => setTagFor(null)}
         onSave={ids => { addPeople(tagFor, ids); setTagFor(null) }} />}
+      {boutFor && <PickAthlete students={students} title="Add this video to whose 🥊 Fights?" onClose={() => setBoutFor(null)}
+        onPick={async id => { const it = boutFor; setBoutFor(null)
+          try { await linkBout(it, [id]); alert('✓ Added. They can watch it in their 🥊 Fights (played from Dropbox, nothing copied).') }
+          catch (e) { alert(/duplicate|unique/i.test(e.message) ? 'This video is already in someone’s Fights -- add more athletes in 🥊 Bouts → athletes.' : 'Not added: ' + e.message) } }} />}
       {choosing && <FolderChooser folders={folders} onClose={() => { setChoosing(false); loadStatus() }} />}
     </div>
   )

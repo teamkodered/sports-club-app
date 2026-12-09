@@ -12,6 +12,9 @@
 //   thumbs   {paths}  -> small previews (up to 25), as data URLs
 //   image    {path}   -> large version (2048px) for the graphic maker, as a data URL
 //   link     {path}   -> 4-hour link to play / download the original (videos)
+//   footage_link {footage_id} -> 4-hour link to play a 🥊 Fights video that is a link to Dropbox.
+//            NOT admin-only: anyone the fight_footage security rules let see that row
+//            (e.g. the athlete in the bout) gets the link; everyone else gets 403.
 const API = 'https://api.dropboxapi.com/2'
 const CONTENT = 'https://content.dropboxapi.com/2'
 const PHOTO = /\.(jpe?g|png|heic|heif|webp|gif|tiff?)$/i
@@ -138,6 +141,20 @@ async function isAdmin(event) {
   const rows = await db(`members?auth_id=eq.${user.id}&select=role`)
   return rows?.some(r => r.role === 'admin')
 }
+// 🥊 a Fights video stored as a link to Dropbox: the row is read with the CALLER's own
+// session, so the database security rules decide who may watch it (staff, or the athlete in it)
+async function footageLink(event, footageId) {
+  const e = env()
+  const authHeader = event.headers.authorization || event.headers.Authorization
+  if (!authHeader || !footageId) throw Object.assign(new Error('Not signed in'), { code: 401 })
+  const r = await fetch(`${e.url}/rest/v1/fight_footage?id=eq.${encodeURIComponent(footageId)}&select=id,source,source_ref`, { headers: { apikey: e.anon, Authorization: authHeader } })
+  const row = r.ok ? (await r.json())?.[0] : null
+  if (!row) throw Object.assign(new Error('You can’t watch this video'), { code: 403 })
+  if (row.source !== 'dropbox' || !row.source_ref) throw Object.assign(new Error('Not a Dropbox video'), { code: 400 })
+  const dbx = await client()
+  const t = await dbx.rpc('files/get_temporary_link', { path: row.source_ref })
+  return { url: t.link }
+}
 const json = (status, body) => ({ statusCode: status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 exports.handler = async (event) => {
@@ -145,8 +162,9 @@ exports.handler = async (event) => {
   const e = env()
   if (!e.key || !e.secret) return json(500, { error: 'DROPBOX_APP_KEY / DROPBOX_APP_SECRET are not set in Netlify yet' })
   try {
-    if (!(await isAdmin(event))) return json(403, { error: 'Admins only' })
     const body = JSON.parse(event.body || '{}')
+    if (body.action === 'footage_link') return json(200, await footageLink(event, body.footage_id))
+    if (!(await isAdmin(event))) return json(403, { error: 'Admins only' })
     switch (body.action) {
       case 'status': {
         const a = await getAuth()

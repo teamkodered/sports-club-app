@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase.js'
+import { footageUrl } from '../lib/footageUrl.js'
 import { EVENT_TYPES, FOOTAGE_ACCESS_MODES, footageAccessLabel, eventLabel } from '../lib/mediaConstants.js'
 import { saveFootageAthletes } from '../lib/fightFootageTags.js'
 import AthletePicker from '../components/shared/AthletePicker.jsx'
@@ -26,14 +27,7 @@ export default function ViewIt({ visibleFootage, footage, events, students, stud
   const [savingGroup, setSavingGroup] = useState(false)
 
   async function openFootage(item) {
-    const { data: sessionData } = await supabase.auth.getSession()
-    const accessToken = sessionData?.session?.access_token
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/fight-footage-url`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ mode: 'read', footage_id: item.id }),
-    })
-    const data = await res.json()
+    const data = await footageUrl(item)
     if (data.error) { alert('Could not open this video: ' + data.error); return }
     setPlayingUrl(data.url)
     setPlayingTitle(item.title)

@@ -3,6 +3,7 @@ import { captureFrames } from '../lib/videoThumbs.js'
 import TagVideosStepper from '../components/shared/TagVideosStepper.jsx'
 import { unusedCalendarItems, eventIdForCalendarItem } from '../lib/footageEvents.js'
 import { supabase } from '../lib/supabase.js'
+import { footageUrl } from '../lib/footageUrl.js'
 import { ALL_GRADES, EVENT_TYPES, FOOTAGE_ACCESS_MODES, footageAccessLabel, eventLabel } from '../lib/mediaConstants.js'
 import { saveFootageAthletes, guessAthletesFromFilename } from '../lib/fightFootageTags.js'
 import AthletePicker from '../components/shared/AthletePicker.jsx'
@@ -244,14 +245,7 @@ export default function Uploads({
     setExpandedPreviewId(item.id)
     setPreviewUrl(null)
     setPreviewLoading(true)
-    const { data: sessionData } = await supabase.auth.getSession()
-    const accessToken = sessionData?.session?.access_token
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/fight-footage-url`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-      body: JSON.stringify({ mode: 'read', footage_id: item.id }),
-    })
-    const data = await res.json()
+    const data = await footageUrl(item)
     setPreviewLoading(false)
     if (data.error) { alert('Could not load preview: ' + data.error); setExpandedPreviewId(null); return }
     setPreviewUrl(data.url)

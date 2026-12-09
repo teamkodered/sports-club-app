@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
+import { footageUrl } from '../../lib/footageUrl.js'
 import SessionFootage from '../shared/SessionFootage.jsx'
 import FightFootagePlayer from '../shared/FightFootagePlayer.jsx'
 import MediaViewer from '../shared/MediaViewer.jsx'
@@ -79,11 +80,7 @@ function AthleteFolders({ student }) {
   }, [student.id])
 
   async function playFight(f) {
-    const { data: sess } = await supabase.auth.getSession()
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/fight-footage-url`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sess?.session?.access_token}` }, body: JSON.stringify({ mode: 'read', footage_id: f.id }),
-    })
-    const d = await res.json()
+    const d = await footageUrl(f)
     if (d.error) { alert('Could not open this video: ' + d.error); return }
     setPlaying({ url: d.url, item: f })
   }

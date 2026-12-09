@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { keepMedia } from '../lib/filePick.js'
 import { supabase } from '../lib/supabase.js'
+import { footageUrl } from '../lib/footageUrl.js'
 import { FOOTAGE_ACCESS_MODES, footageAccessLabel } from '../lib/mediaConstants.js'
 import { saveFootageAthletes } from '../lib/fightFootageTags.js'
 import AthletePicker from '../components/shared/AthletePicker.jsx'
@@ -71,12 +72,7 @@ export default function Study({ studyFootage = [], students = [], studentName, l
 
   async function open(item, autoPlay = false) {
     if (item.link_url) { window.open(item.link_url, '_blank', 'noopener'); return }
-    const { data: sessionData } = await supabase.auth.getSession()
-    const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/fight-footage-url`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionData?.session?.access_token}` },
-      body: JSON.stringify({ mode: 'read', footage_id: item.id }),
-    })
-    const data = await res.json()
+    const data = await footageUrl(item)
     if (data.error) { alert("Couldn't open this video: " + data.error); return }
     setPlaying({ url: data.url, item, autoPlay })
   }
