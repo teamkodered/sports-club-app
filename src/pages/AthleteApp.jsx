@@ -816,6 +816,13 @@ const VISUALISATION_CATEGORIES = [
 ]
 const ACTIVE_RECOVERY_OPTIONS = ['Swimming', 'Walking', 'Yoga']
 
+// a mentality focus option is a category (e.g. Meditation -> Recovery); entries store the type (Recovery breathing)
+function inMentalCat(key, sub, e) {
+  const cats = key === 'meditation' ? MEDITATION_CATEGORIES : key === 'visualisation' ? VISUALISATION_CATEGORIES : null
+  const c = cats?.find(x => String(x.label).toLowerCase() === String(sub || '').trim().toLowerCase())
+  const t = String(e?.type || e?.item || '').trim().toLowerCase()
+  return !!(c && t && c.types.some(x => String(x.name).toLowerCase() === t))
+}
 function isMentalityQComplete(key, m) {
   if (!m) return false
   switch (key) {
@@ -3352,7 +3359,7 @@ export default function AthleteApp() {
     if (/^video analysis$/i.test(label)) return (s.mentality_log?.videoAnalysis?.entries || []).filter(e => eq(e.type) || eq(e.item)).length
     if (sec === 'technique') return (s.techniques || []).filter(t => sameQ(t.category, label) && eq(t.technique)).length
     if (sec === 'tactical') return (s.tactical || []).filter(t => sameQ(t.category, label) && eq(t.item)).length
-    if (sec === 'mentality') { const q = MENTALITY_QUESTIONS.find(q => sameQ(q.label, label)); return ((q ? s.mentality_log?.[q.key] : null)?.entries || []).filter(e => eq(e.category) || eq(e.type) || eq(e.item)).length }
+    if (sec === 'mentality') { const q = MENTALITY_QUESTIONS.find(q => sameQ(q.label, label)); return ((q ? s.mentality_log?.[q.key] : null)?.entries || []).filter(e => eq(e.category) || eq(e.type) || eq(e.item) || inMentalCat(q.key, sub, e)).length }
     return 0
   }
   function checkF2fQuestionPoints(oldSessionLike, newSessionLike, affected) {
@@ -4091,7 +4098,7 @@ export default function AthleteApp() {
     if (sec === 'tactical') return (s.tactical || []).some(t => sameQ(t.category, label) && eq(t.item))
     if (sec === 'mentality') {
       const q = MENTALITY_QUESTIONS.find(q => sameQ(q.label, label)); const v = q ? s.mentality_log?.[q.key] : null
-      return !!(v?.entries || []).some(e => eq(e.category) || eq(e.type) || eq(e.item))
+      return !!(v?.entries || []).some(e => eq(e.category) || eq(e.type) || eq(e.item) || inMentalCat(q?.key, sub, e))
     }
     return false
   }

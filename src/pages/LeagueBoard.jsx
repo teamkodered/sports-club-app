@@ -330,7 +330,7 @@ export default function LeagueBoard({ embedded = false, student = null, onBack, 
       const top = list.slice(0, cfg.topBoard), me = list.find(r => r.student_id === meId)
       const col = a.key === 'all' ? '#FF2A2A' : a.colour
       return (
-        <Slide title={a.key === 'all' ? 'Most questions completed' : `${a.label} · most completed`} colour={col} icon={a.icon} sub={a.key === 'all' ? '🎯 focus questions + tests + notes · per day' : a.key === 'foundation' ? '🎯 focus question done · 1 per day' : a.key === 'physical' ? 'every physical session logged + 🎯 PDP focus · up to 2 per day' : '🎯 focus question + 🎯 PDP focus · up to 2 per day'}>
+        <Slide title={a.key === 'all' ? 'Most questions completed' : `${a.label} · most completed`} colour={col} icon={a.icon} sub={a.key === 'all' ? '🎯 focus questions + tests + notes · per day' : a.key === 'foundation' ? 'every question done · each once a day' : a.key === 'physical' ? 'every physical session logged + 🎯 PDP focus · up to 2 per day' : '🎯 focus question (your chosen option) up to 3 a day + 🎯 PDP focus'}>
           {top.map(r => <Row key={r.student_id} rank={r.rank} name={r.display_name} sub={r.house_name} subColour={HOUSE_COLOUR[r.house_name]} value={r.val} unit={a.key === 'all' ? 'QS' : 'DONE'} colour={col} me={r.student_id === meId} />)}
           {me && !top.includes(me) && <><div style={{ textAlign: 'center', color: '#666' }}>···</div><Row rank={me.rank} name={me.display_name} sub={me.house_name} value={me.val} unit="DONE" colour={col} me /></>}
         </Slide>
