@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams, useNavigate } from 'react-router-dom'
+import { prefillFromOther, doesBoth } from '../../lib/mtpShare.js'
 import { supabase } from '../../lib/supabase.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import FormLogo from '../../components/shared/FormLogo.jsx'
@@ -180,6 +181,10 @@ export default function KickboxingTPT() {
   const [loadingHistory, setLoadingHistory] = useState(false)
   const [compareId, setCompareId] = useState(null)
   const [students, setStudents] = useState([])
+  // ?self=1 (from the athlete app): a coach / admin filling in their OWN form -- no student picker
+  const selfMode = searchParams.get('self') === '1' || !isStaff
+  const [prefill, setPrefill] = useState(null)   // answers copied from the other discipline's form
+  const [both, setBoth] = useState(false)
   const [activeGroup, setActiveGroup] = useState('Mental')
 
   useEffect(() => {
@@ -193,13 +198,22 @@ export default function KickboxingTPT() {
     // assessing themselves -- their own linked student record is used
     // regardless of what's in the URL, so there's no way to submit an
     // assessment for someone else by editing the query string.
-    const studentId = isStaff ? searchParams.get('student_id') : profile?.student?.id
+    const studentId = selfMode ? profile?.student?.id : searchParams.get('student_id')
     if (!studentId) return
     supabase.from('students').select('id, members(first_name, last_name)').eq('id', studentId).maybeSingle()
       .then(({ data }) => {
         if (data) setStudent({ id: data.id, first_name: data.members?.first_name || '', last_name: data.members?.last_name || '' })
       })
   }, [searchParams, isStaff, profile])
+
+  // doing both Kickboxing and Boxing: fill in the matching answers from the other form, answer the rest
+  useEffect(() => {
+    if (!student?.id) { setPrefill(null); setBoth(false); return }
+    doesBoth(student.id).then(setBoth)
+    prefillFromOther({ studentId: student.id, otherTable: 'tpt_boxing', keys: ALL_KEYS }).then(r => {
+      setPrefill(r); if (r) setScores(s => ({ ...s, ...r.filled }))
+    })
+  }, [student?.id])
 
   async function loadStudents() {
     // Kickboxing (KR) athletes are identified by the is_kr flag, not a
@@ -294,8 +308,12 @@ export default function KickboxingTPT() {
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <button className="btn" style={{ flex: 1, justifyContent: 'center' }} onClick={() => { setSubmitted(null); setScores(emptyScores()); setStudent({ first_name: '', last_name: '' }); setNotes('') }}>New analysis</button>
-            {isStaff && <button className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setMode('history')}>View history</button>}
+            {isStaff && !selfMode && <button className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setMode('history')}>View history</button>}
           </div>
+          {both && submitted?.student_id && (
+            <a className="btn btn-primary" style={{ display: 'flex', justifyContent: 'center', marginTop: 10, padding: 12, textDecoration: 'none' }}
+              href={selfMode ? '/boxing-tpt?self=1' : `/boxing-tpt?student_id=${submitted.student_id}`}>📝 Now the Boxing MTP -- matching answers already filled in</a>
+          )}
         </div>
       </div>
     )
@@ -326,7 +344,7 @@ export default function KickboxingTPT() {
             {/* Student */}
             <div className="card" style={{ marginBottom: 12 }}>
               <h2 style={{ fontSize: 14, fontWeight: 600, marginBottom: 12 }}>Student</h2>
-              {isAdmin && students.length > 0 ? (
+              {isAdmin && students.length > 0 && !selfMode ? (
                 <div className="field">
                   <label>Select student</label>
                   <select onChange={e => {
@@ -335,11 +353,11 @@ export default function KickboxingTPT() {
                   }}>
                     <option value="">Select kickboxing student…</option>
                     {students.map(s => (
-                      <option key={s.id} value={s.id}>{s.members?.first_name} {s.members?.last_name} · {s.student_ref}</option>
+                      <option key={s.id} value={s.id}>{s.members?.first_name} {s.members?.last_name}</option>
                     ))}
                   </select>
                 </div>
-              ) : isStaff ? (
+              ) : isStaff && !selfMode ? (
                 <div className="field-row">
                   <div className="field"><label>First name</label><input value={student.first_name} onChange={e => setStudent(s => ({ ...s, first_name: e.target.value }))} placeholder="First name" /></div>
                   <div className="field"><label>Last name</label><input value={student.last_name} onChange={e => setStudent(s => ({ ...s, last_name: e.target.value }))} placeholder="Last name" /></div>
@@ -349,6 +367,14 @@ export default function KickboxingTPT() {
               )}
             </div>
 
+            {prefill && (
+              <div className="card" style={{ marginBottom: 12, borderColor: '#1D9E75' }}>
+                <b style={{ fontSize: 13 }}>✓ {Object.keys(prefill.filled).length} answers filled in from your Boxing MTP</b>
+                <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '4px 0 0' }}>
+                  {prefill.missing.length ? <>Just answer these {prefill.missing.length}: {prefill.missing.map(k => Object.values(CATEGORIES).flat().find(c => c.key === k)?.label || k).join(', ')}. Check the rest and change any that differ.</> : 'Check them and change any that differ.'}
+                </p>
+              </div>
+            )}
             {/* Live radar */}
             <div className="card" style={{ marginBottom: 12 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>

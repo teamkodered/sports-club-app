@@ -645,7 +645,7 @@ export default function FitToFight() {
                   }}>
                     <option value="">Select student…</option>
                     {students.map(s => (
-                      <option key={s.id} value={s.id}>{s.members?.first_name} {s.members?.last_name} · {s.student_ref}</option>
+                      <option key={s.id} value={s.id}>{s.members?.first_name} {s.members?.last_name}</option>
                     ))}
                   </select>
                 </div>

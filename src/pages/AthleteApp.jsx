@@ -4161,6 +4161,11 @@ export default function AthleteApp() {
   function openSlotTask(t) {
     const o = t.open || {}
     if (o.tests) { setTestSessionOpen(true); return }
+    if (o.mtp) {   // one discipline: straight to that form; both: the MTP card to choose Kickboxing / Boxing
+      const kb = !!student?.is_kr, bx = student?.discipline === 'KRBA' || !!student?.is_krba
+      if (kb !== bx || (!kb && !bx)) { window.location.href = bx ? '/boxing-tpt?self=1' : '/kickboxing-tpt?self=1'; return }
+      setTab('fit2fight'); setTimeout(() => { const c = [...document.querySelectorAll('.card h3')].find(h => /MTP/.test(h.textContent)); c?.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, 400); return
+    }
     if (o.tab) { setTab(o.tab); return }
     setTab('home')
     const secLabel = o.wb ? 'Foundation' : o.mental ? 'Mentality' : o.tech ? 'Technical' : o.tac ? 'Tactical' : o.phys ? 'Physical' : null
@@ -4231,7 +4236,7 @@ export default function AthleteApp() {
     }
     // PDP set for today, MTP this month
     try { const dayName = new Date().toLocaleDateString('en-GB', { weekday: 'long' }); for (const it of getScheduledItemsForDay(dayName).filter(x => !x.completed).slice(0, 3)) add(`pdp:${it.item || it.text}`, 'pdp', '📝', `PDP: ${it.text || it.note_text || it.label || ''}`, { tab: 'pdp' }, 2) } catch { /* */ }
-    try { const all = [...(tptData.kickboxing || []), ...(tptData.boxing || [])]; if (!all.some(r => String(r.assessed_at || '').slice(0, 7) === today.slice(0, 7))) add('mtp', 'mtp', '📋', 'Fill in your MTP form this month', { tab: 'fit2fight' }, 4) } catch { /* */ }
+    try { const all = [...(tptData.kickboxing || []), ...(tptData.boxing || [])]; if (!all.some(r => String(r.assessed_at || '').slice(0, 7) === today.slice(0, 7))) add('mtp', 'mtp', '📋', 'Fill in your MTP form this month', { mtp: true }, 4) } catch { /* */ }
     if (activeCheckIn?.attended_at && (Date.now() - new Date(activeCheckIn.attended_at)) > 150 * 60000) add('checkout', 'checkout', '⚖️', 'Check out of your class (weigh-out points)', {}, 1)
     return out
   }
@@ -9579,7 +9584,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
           {/* 📝 complete an MTP form yourself (same forms the coaches use; saved to your own record) */}
           {(() => {
             const boxer = student?.discipline === 'KRBA' || student?.is_krba
-            const forms = [['/kickboxing-tpt', '🥋 Kickboxing MTP form'], ['/boxing-tpt', '🥊 Boxing MTP form']]
+            const forms = [['/kickboxing-tpt?self=1', '🥋 Kickboxing MTP form'], ['/boxing-tpt?self=1', '🥊 Boxing MTP form']]
             if (boxer) forms.reverse()
             return (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
@@ -10588,7 +10593,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
             const rows = [...(tptData.kickboxing || []).map(r => ({ ...r, _d: 'Kickboxing' })), ...(tptData.boxing || []).map(r => ({ ...r, _d: 'Boxing' }))].filter(r => r.assessed_at)
               .sort((a, b) => String(a.assessed_at).localeCompare(String(b.assessed_at)))
             const boxer = student?.discipline === 'KRBA' || student?.is_krba
-            const forms = [['/kickboxing-tpt', '🥋 Kickboxing MTP form'], ['/boxing-tpt', '🥊 Boxing MTP form']]
+            const forms = [['/kickboxing-tpt?self=1', '🥋 Kickboxing MTP form'], ['/boxing-tpt?self=1', '🥊 Boxing MTP form']]
             if (boxer) forms.reverse()
             const buttons = (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
