@@ -22,7 +22,7 @@ import WinBackPanel from '../components/crm/WinBackPanel.jsx'
 import MarketingReport from '../components/crm/MarketingReport.jsx'
 import AdminPushToggle from '../components/shared/AdminPushToggle.jsx'
 import AwardsPanel from '../components/crm/AwardsPanel.jsx'
-import { INTEREST_GROUPS, interestOf, nextDateForDay, introOf } from '../lib/enquiryInterest.js'
+import { INTEREST_GROUPS, interestOf, nextDateForDay, introOf, interestClassOf, matchIntrosFromCalendar } from '../lib/enquiryInterest.js'
 import { viewAsVenueScope } from '../lib/viewAsScope.js'
 import ParentRequestsPanel from '../components/parent/ParentRequestsPanel.jsx'
 import EnquirySendTemplates, { DEFAULT_ENQUIRY_TEMPLATES, upgradeStarterTemplates, kindOf, whatsappHref, personaliseEnquiry, ACTIVE_TPL_KEY } from '../components/crm/EnquiryTemplates.jsx'
@@ -1557,8 +1557,9 @@ export default function CRM() {
     const booking = !web ? parseBookingEmail(body) : null
     if (booking) return {
       name: booking.name || booking.email?.split('@')[0] || 'Website booking', email: booking.email || msg.from, phone: booking.phone,
-      notes: booking.notes, status: 'trial_booked',   // they've booked a session -> straight to Trial booked
-      intro: booking.intro ? { intro_label: booking.intro.label, intro_date: nextDateForDay(booking.intro.day, msg.date ? new Date(msg.date) : new Date()) } : null,
+      notes: booking.notes,
+      // the class they picked = what they're interested in; the intro is arranged by conversation (then picked up from the calendar)
+      intro: booking.intro ? { intro_label: booking.intro.label } : null,
       oldEmail: msg.from && booking.email && msg.from.toLowerCase() !== booking.email ? msg.from : null,
     }
     if (web) return {
@@ -2557,7 +2558,51 @@ export default function CRM() {
         let rows = data || []
         if (viewAs) { const sc = await viewAsVenueScope(viewAs); rows = rows.filter(e => sc?.venues?.has(e.venue || 'kr-centre')) }
         setEnquiries(rows); setEnquiriesLoaded(true)
+        if (!calMatchRanRef.current) { calMatchRanRef.current = true; matchCalendarIntros(rows) }
       })
+  }
+
+  // 📅 Intros are arranged by conversation and put in the club's Google calendar. When an event there names an
+  // Enquiry / Contacted enquiry (first + last name, or their phone number), it's booked in: Trial booked with the
+  // intro date (and class, when the time matches one). Shown in a banner with Undo; an undone match never comes back.
+  const calMatchRanRef = useRef(false)
+  const [calMatches, setCalMatches] = useState([])   // [{ enq, ev, date, classId, before }]
+  const CAL_DISMISSED = 'kc_enq_cal_dismissed'
+  const calDismissed = () => { try { return new Set(JSON.parse(localStorage.getItem(CAL_DISMISSED) || '[]')) } catch { return new Set() } }
+  async function matchCalendarIntros(rows) {
+    if (viewAs) return
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) return
+      const iso = d => d.toISOString().slice(0, 10)
+      const res = await fetch(`/.netlify/functions/calendar-events?from=${iso(new Date(Date.now() - 14 * 864e5))}&to=${iso(new Date(Date.now() + 60 * 864e5))}`, { headers: { Authorization: `Bearer ${session.access_token}` } })
+      if (!res.ok) return
+      const { events } = await res.json()
+      const { data: cls } = await supabase.from('classes').select('id, name, day_of_week, start_time').eq('active', true)
+      const found = matchIntrosFromCalendar(rows, events || [], cls || [], calDismissed())
+      const done = []
+      for (const m of found) {
+        const before = { status: m.enq.status || 'not_started', intro_date: m.enq.intro_date || null, intro_class_id: m.enq.intro_class_id || null }
+        const patch = { status: 'trial_booked', intro_date: m.date, ...(m.classId && !m.enq.intro_class_id ? { intro_class_id: m.classId } : {}), updated_at: new Date().toISOString() }
+        const { data, error } = await supabase.from('enquiries').update(patch).eq('id', m.enq.id).in('status', ['not_started', 'contacted']).is('intro_date', null).select('id')
+        if (error || !data?.length) continue
+        logEnquiryEvent(m.enq.id, 'calendar_intro', `Intro found in the calendar: "${m.ev.title}" ${new Date(m.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} -> Trial booked`)
+        done.push({ ...m, before })
+      }
+      if (done.length) {
+        const byId = Object.fromEntries(done.map(m => [m.enq.id, m]))
+        setEnquiries(prev => prev.map(e => byId[e.id] ? { ...e, status: 'trial_booked', intro_date: byId[e.id].date, intro_class_id: e.intro_class_id || byId[e.id].classId } : e))
+        setCalMatches(done)
+      }
+    } catch { /* calendar not set up / offline: nothing to do */ }
+  }
+  async function undoCalMatch(m) {
+    try { const d = calDismissed(); d.add(`${m.enq.id}|${m.ev.uid}`); localStorage.setItem(CAL_DISMISSED, JSON.stringify([...d])) } catch { /* */ }
+    const { error } = await supabase.from('enquiries').update({ ...m.before, updated_at: new Date().toISOString() }).eq('id', m.enq.id)
+    if (error) { alert('Could not undo: ' + error.message); return }
+    logEnquiryEvent(m.enq.id, 'calendar_intro_undone', `Calendar match undone ("${m.ev.title}")`)
+    setEnquiries(prev => prev.map(e => e.id === m.enq.id ? { ...e, ...m.before } : e))
+    setCalMatches(list => list.filter(x => x.enq.id !== m.enq.id))
   }
 
   async function saveNewEnquiry() {
@@ -3646,6 +3691,23 @@ export default function CRM() {
 
       {tab === 'enquiries' && (
         <div>
+          {/* 📅 intros just picked up from the club calendar */}
+          {calMatches.length > 0 && (
+            <div className="card" style={{ marginBottom: 12, borderLeft: '3px solid #8B5CF6' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                <b style={{ fontSize: 14 }}>📅 Intros found in the calendar</b>
+                <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} aria-label="Dismiss" onClick={() => setCalMatches([])}>✕</button>
+              </div>
+              {calMatches.map(m => (
+                <div key={m.enq.id} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', padding: '6px 0', borderTop: '1px solid var(--border)', fontSize: 13 }}>
+                  <span style={{ flex: 1, minWidth: 180 }}><b>{m.enq.name}</b> → Trial booked · {new Date(m.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}
+                    {!m.ev.allDay && ` · ${new Date(m.ev.start).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit' })}`}
+                    <span style={{ display: 'block', fontSize: 11, color: 'var(--text-tertiary)' }}>from "{m.ev.title}"</span></span>
+                  <button type="button" className="btn btn-sm" onClick={() => undoCalMatch(m)}>↺ Not them</button>
+                </div>
+              ))}
+            </div>
+          )}
           {/* 📋 who to chase today + 📊 how enquiries are turning out */}
           <EnquiryToDo enquiries={isHeadCoach ? enquiries.filter(e => !e.venue || e.venue !== 'kr-centre') : enquiries} templates={enquiryTemplates} classes={enqClasses}
             onContact={contactEnquiry} onPatch={patchEnquiry} onNotInterested={e => updateEnquiryStatus(e.id, 'not_interested')} onWaitingList={e => updateEnquiryStatus(e.id, 'waiting_list')}
@@ -3765,7 +3827,7 @@ export default function CRM() {
                           <span style={{ marginLeft: 'auto', fontSize: 11, color: borderColour, border: `1px solid ${borderColour}88`, borderRadius: 8, padding: '1px 8px' }}>{sentTo ? `Sent to ${sentTo}` : enq.status === 'not_interested' ? 'Not interested' : enq.status === 'waiting_list' ? 'Waiting list' : (NAMES[enq.status] || enq.status)}</span>
                         </div>
                         <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                          {[enq.contact_phone, enq.enquiry_for?.names?.length ? `for ${enq.enquiry_for.names.join(', ')}` : null, intro ? `Intro ${intro.short}` : null,
+                          {[enq.contact_phone, enq.enquiry_for?.names?.length ? `for ${enq.enquiry_for.names.join(', ')}` : null, intro ? `Intro ${intro.short}` : interestClassOf(enq) ? `Interested in ${interestClassOf(enq)}` : null,
                             enq.next_follow_up && !['joined', 'not_interested'].includes(enq.status) ? `Follow up ${new Date(enq.next_follow_up + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : null,
                             enq.contact_count ? `${enq.contact_count} contact${enq.contact_count === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ')}
                         </div>
@@ -3873,6 +3935,7 @@ export default function CRM() {
                                     {INTEREST_GROUPS.map(g => <option key={g} value={g}>{g}</option>)}
                                   </select>
                                 </label>
+                                {!intro && interestClassOf(enq) && <span className="enq-chip" title="The class they picked on the website booking form">🥋 {interestClassOf(enq)}</span>}
                                 <button type="button" className={`enq-chip${intro ? '' : ' empty'}`} title="Their free intro session"
                                   onClick={() => setIntroPick({ enq, date: enq.intro_date || '', classId: enq.intro_class_id || '' })}>
                                   📅 {intro ? `Intro: ${intro.short}` : 'Intro session…'}

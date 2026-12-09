@@ -135,7 +135,8 @@ exports.handler = async () => {
             notes: web.subject ? `Website enquiry: ${web.subject}${web.message ? ` — ${web.message}` : ''}` : 'Website enquiry',
           } : {
             name: booking.name || booking.email?.split('@')[0] || 'Website booking', email: booking.email, phone: booking.phone,
-            notes: booking.notes, intro: booking.label ? { intro_label: booking.label, intro_date: nextDateForDay(booking.day, sentAt) } : null,
+            // the class they picked = what they're interested in; the intro itself is arranged by conversation (and picked up from the calendar)
+            notes: booking.notes, intro: booking.label ? { intro_label: booking.label } : null,
           }
           const oldEmail = sender && d.email && sender !== d.email && sender !== CLUB_EMAIL_ADDRESS ? sender : null
 
@@ -145,14 +146,14 @@ exports.handler = async () => {
           if (existing) {
             const badName = !existing.name || /^\|/.test(existing.name) || existing.name === 'Unknown'
             res = await db(`enquiries?id=eq.${existing.id}`, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
-              status: nextStatus(existing.status, booking ? 'trial_booked' : 'not_started'), updated_at: new Date().toISOString(), ...(d.email ? { contact_email: d.email } : {}),
+              status: nextStatus(existing.status), updated_at: new Date().toISOString(), ...(d.email ? { contact_email: d.email } : {}),
               contact_phone: existing.contact_phone || d.phone || null, ...(badName && d.name ? { name: d.name } : {}), ...(d.intro || {}),
             }) })
           } else {
             const notes = `${d.notes}${found ? `\nSame email as the enquiry for ${found.name}.` : ''}\n(Added automatically from the club email)`
             res = await db('enquiries', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify({
               name: d.name, contact_email: d.email || null, contact_phone: d.phone || null, contact_method: 'email',
-              enquiry_date: sentAt.toISOString().split('T')[0], notes, status: booking ? 'trial_booked' : 'not_started', ...(d.intro || {}),   // booked a session online -> Trial booked (same as the in-app button)
+              enquiry_date: sentAt.toISOString().split('T')[0], notes, status: 'not_started', ...(d.intro || {}),
             }) })
           }
           const saved = res.ok ? await res.json() : []
