@@ -4206,13 +4206,12 @@ export default function AthleteApp() {
     )
     return (
       <div className="card" style={{ marginBottom: 12, padding: 14, border: '1.5px solid #F5C542', boxShadow: '0 0 12px #F5C54233', background: '#14181C' }} data-tick={slotDismissTick}>
-        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
-          <b style={{ flex: 1, fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase', color: '#F5C542' }}>{S.icon} {S.label} · {tasks.length} to do</b>
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: slotShowAll ? 10 : 0 }}>
+          <b role="button" tabIndex={0} onClick={() => setSlotShowAll(v => !v)} style={{ cursor: 'pointer', flex: 1, fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase', color: '#F5C542' }}>{S.icon} {S.label} · {tasks.length} to do <span style={{ fontSize: 12, color: '#9A9A9A', fontStyle: 'normal' }}>{slotShowAll ? '▲' : '▼'}</span></b>
           <button type="button" className="btn btn-sm neon-opt" aria-label="Reminder times" onClick={() => { setAppSettingsOpen(true); setTimeout(() => document.querySelector('.kc-app-settings')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150) }}>⚙</button>
         </div>
-        {row(tasks[0], true)}
-        {tasks.length > 1 && <button type="button" onClick={() => setSlotShowAll(v => !v)} style={{ all: 'unset', cursor: 'pointer', display: 'block', marginTop: 10, fontSize: 12, color: '#9A9A9A' }}>{slotShowAll ? '▲ Hide the rest' : `▼ ${tasks.length - 1} more`}</button>}
-        {slotShowAll && tasks.slice(1).map(t => row(t, false))}
+        {/* starts folded: tap the title to see the tasks */}
+        {slotShowAll && tasks.map((t, i) => row(t, i === 0))}
       </div>
     )
   }
