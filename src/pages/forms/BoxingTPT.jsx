@@ -272,6 +272,7 @@ export default function BoxingTPT() {
     return (
       <div style={{ minHeight: '100vh', background: 'var(--bg-tertiary)', padding: '24px 16px' }}>
         <div style={{ maxWidth: 560, margin: '0 auto' }}>
+          {selfMode && <button type="button" className="btn btn-sm" style={{ marginBottom: 12 }} onClick={() => navigate('/athlete-app')}>← Back to the app</button>}
           <div style={{ textAlign: 'center', marginBottom: 20 }}>
             <FormLogo formKey="boxing_tpt" fallbackEmoji="🥊" />
             <h1 style={{ fontSize: 20, fontWeight: 600 }}>MTP Analysis saved</h1>
@@ -312,6 +313,7 @@ export default function BoxingTPT() {
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg-tertiary)', padding: '24px 16px' }}>
       <div style={{ maxWidth: 640, margin: '0 auto' }}>
+        {selfMode && <button type="button" className="btn btn-sm" style={{ marginBottom: 12 }} onClick={() => navigate('/athlete-app')}>← Back to the app</button>}
 
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
