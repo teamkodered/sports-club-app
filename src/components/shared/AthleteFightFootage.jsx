@@ -27,12 +27,18 @@ export default function AthleteFightFootage({ studentId }) {
 
   useEffect(() => {
     if (!studentId) return
-    supabase.from('fight_footage').select('*, fight_footage_athletes(student_id), fight_footage_featured(student_id)').order('uploaded_at', { ascending: false }).then(({ data }) => {
+    Promise.all([
+      supabase.from('fight_footage').select('*, fight_footage_athletes(student_id), fight_footage_featured(student_id)').order('uploaded_at', { ascending: false }),
+      supabase.from('students').select('is_kr, discipline').eq('id', studentId).maybeSingle(),
+    ]).then(([{ data }, { data: me }]) => {
+      const isKrba = me?.discipline === 'KRBA', isKrk = !!me?.is_kr && !isKrba
       // Mirrors the fight_footage_athlete_read policy exactly: published,
       // and either whole team, on the viewer list, or in the fight.
       const has = (rows) => (rows || []).some(a => a.student_id === studentId)
       const visible = (data || []).filter(item => item.published && (
         item.access_mode === 'all'
+        || (item.access_mode === 'team_kr' && isKrk)
+        || (item.access_mode === 'team_krba' && isKrba)
         || (item.access_mode === 'select_athletes' && has(item.fight_footage_athletes))
         || (item.access_mode === 'featured' && has(item.fight_footage_featured))
       ))

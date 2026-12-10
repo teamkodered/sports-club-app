@@ -24,6 +24,8 @@ export const FOOTAGE_ACCESS_MODES = [
   { value: 'coach_only', label: 'Coach only' },
   { value: 'featured', label: 'Athletes in this fight' },
   { value: 'select_athletes', label: 'Specific athletes' },
+  { value: 'team_kr', label: 'KRK' },     // KR kickboxers (KR group, not boxers)
+  { value: 'team_krba', label: 'KRBA' },  // KRBA boxers
   { value: 'all', label: 'Whole team' },
 ]
 
