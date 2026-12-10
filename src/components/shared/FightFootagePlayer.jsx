@@ -186,6 +186,14 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
     document.addEventListener('visibilitychange', onHide)
     return () => { gone = true; clearInterval(t); document.removeEventListener('visibilitychange', onHide) }
   }, [cctvClipId, viewerName]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Athletes (not coaches): a "don't record" notice before the clip plays -- once per app visit
+  const [recNotice, setRecNotice] = useState(() => { if (!cctvClipId || isCoach) return false; try { return sessionStorage.getItem('kc_cctv_rec_notice') !== '1' } catch { return true } })
+  const recNoticeRef = useRef(recNotice); recNoticeRef.current = recNotice
+  function ackRecNotice() {
+    try { sessionStorage.setItem('kc_cctv_rec_notice', '1') } catch { /* private mode */ }
+    setRecNotice(false)
+    if (autoPlay) videoRef.current?.play?.().catch(() => {})
+  }
   const wmText = wmName ? `${wmName} · ${wmNow.toLocaleDateString('en-GB')} ${wmNow.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}` : ''
   // onClipSwipe(dir, currentTime): with the controls hidden, swipe left/right = 'next'/'prev' file, up/down = 'camUp'/'camDown'
   // startAt: seconds into the video to start from (e.g. the class start inside a long CCTV recording)
@@ -1606,10 +1614,12 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
             crossOrigin="anonymous"
             onLoadedMetadata={e => {
               if (startAt > 0 && startAt < (e.currentTarget.duration || Infinity)) e.currentTarget.currentTime = startAt
-              if (autoPlay) e.currentTarget.play().catch(() => { /* browser blocked autoplay -- tap ▶ */ })
+              if (autoPlay && !recNoticeRef.current) e.currentTarget.play().catch(() => { /* browser blocked autoplay -- tap ▶ */ })
             }}
             // onNext (e.g. Study playlist): when a video finishes, the next one starts by itself
             onEnded={() => { if (onNext) onNext() }}
+            // not until the athlete has seen the "don't record" notice
+            onPlay={e => { if (recNoticeRef.current) e.currentTarget.pause() }}
             style={videoStyle}
             playsInline
             webkit-playsinline="true"
@@ -1628,6 +1638,13 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
                 {wmText}
               </div>
               <div style={{ position: 'absolute', right: 8, bottom: 8, fontSize: 10, color: 'rgba(255,255,255,0.35)', fontFamily: 'sans-serif' }}>{wmText}</div>
+              {/* athletes: extra diagonal rows across the whole picture (shift a little every 15 s) so no part is clear */}
+              {!isCoach && [0, 1, 2, 3, 4, 5].map(i => (
+                <div key={i} style={{ position: 'absolute', left: '-25%', width: '150%', top: `${4 + i * 17 + (wmPos[1] % 8)}%`, transform: 'rotate(-18deg)', whiteSpace: 'nowrap', overflow: 'hidden',
+                  fontSize: 'clamp(10px, 2vw, 14px)', fontWeight: 700, color: 'rgba(255,255,255,0.13)', textShadow: '0 0 2px rgba(0,0,0,0.35)', fontFamily: 'sans-serif', textIndent: `${(i * 23 + wmPos[0]) % 40}%`, transition: 'top 2s linear' }}>
+                  {Array.from({ length: 6 }, () => wmText).join('      ')}
+                </div>
+              ))}
             </div>
           )}
           {frozenPhoto && (
@@ -1961,6 +1978,20 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
           </div>
         )}
       </div>
+      )}
+
+      {recNotice && (
+        <div data-no-toggle role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 240, background: 'rgba(0,0,0,0.82)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}
+          onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
+          <div style={{ background: 'var(--bg-primary, #1b1d22)', color: 'var(--text-primary, #fff)', border: '1px solid var(--border, #333)', borderRadius: 14, padding: '18px 18px 14px', maxWidth: 380, textAlign: 'center' }}>
+            <div style={{ fontSize: 30, marginBottom: 6 }}>🚫📱</div>
+            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8 }}>Do not record CCTV footage</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary, #bbb)', lineHeight: 1.45, marginBottom: 14 }}>
+              This footage is for analysis in the app only. Screen recording, filming or sharing it can result in your Media footage section being disabled.
+            </div>
+            <button type="button" className="btn btn-primary" style={{ width: '100%' }} onClick={ackRecNotice}>I understand</button>
+          </div>
+        </div>
       )}
 
       {showMarkerChoice && (
