@@ -4199,7 +4199,10 @@ export default function AthleteApp() {
       if (!el.classList.contains('is-active')) (el.querySelector('.neon-module-main, button') && el.classList.contains('neon-module') ? el.querySelector('.neon-module-main, button') : el).click()
       const toPanel = () => {
         const vis = x => x && x.offsetParent && x.getBoundingClientRect().height > 0
-        const tgt = [...document.querySelectorAll('.neon-home .neon-qpanel')].find(vis) || [...document.querySelectorAll('.neon-home .neon-q.is-active')].find(vis) || el
+        // the card that was opened (its top, so the title and what opened under it show); if the card itself is hidden
+        // (Foundation shows the question page instead), the open question page
+        const live = el.isConnected ? el : findQ()   // re-rendered: find it again
+        const tgt = (live && vis(live) ? live : null) || [...document.querySelectorAll('.neon-home .neon-q.is-active')].find(vis) || [...document.querySelectorAll('.neon-home .neon-qpanel')].find(vis) || el
         const top = window.scrollY + tgt.getBoundingClientRect().top - 70
         if (Math.abs(top - window.scrollY) > 20) window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
       }
