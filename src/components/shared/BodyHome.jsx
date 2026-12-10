@@ -42,7 +42,9 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
   useEffect(() => {
     const onClick = e => {
       const b = e.target.closest?.('.neon-home button, .neon-home [role="button"], .neon-home .neon-module')
-      if (!b || !e.isTrusted || e.target.closest('.kc-bh-rail, .neon-q, .kc-bh-hd, input, textarea, select, .kc-bh-openwrap .neon-module')) return   // Physical cards: slid up by the panel's own handler
+      if (!b || !e.isTrusted || e.target.closest('.kc-bh-rail, .neon-q, .kc-bh-hd, input, textarea, select, .kc-bh-openwrap .neon-module, .kc-stepper, .kc-preset-row, [data-noscroll]')) return
+      if (Date.now() - (window.__kcNavAt || 0) < 1600) return   // the app is already scrolling somewhere (✓ Do it)
+      const bTop = b.getBoundingClientRect().top   // Physical cards: slid up by the panel's own handler
       const wrap = b.closest('.kc-bh-openwrap') || b.closest('.neon-pillar')?.parentElement
       if (!wrap) return
       const added = []
@@ -50,7 +52,8 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
       mo.observe(wrap, { childList: true, subtree: true })
       setTimeout(() => {
         mo.disconnect()
-        const vis = added.filter(n => n.isConnected && n.offsetHeight > 80)
+        // only something new that opened BELOW the pressed button (not toasts / pop-ups, not a list that just grew above it)
+        const vis = added.filter(n => n.isConnected && n.offsetHeight > 80 && getComputedStyle(n).position !== 'fixed' && !n.closest('[role="dialog"], [role="status"]') && n.getBoundingClientRect().top >= bTop - 4)
         if (!vis.length) return
         vis.sort((a, c) => a.getBoundingClientRect().top - c.getBoundingClientRect().top)
         const r = vis[0].getBoundingClientRect(), vh = window.innerHeight
@@ -101,6 +104,7 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
     const onClick = e => {
       const q = e.target.closest?.('.neon-home .neon-q, .neon-home .neon-run-btn')
       if (!q || e.target.closest('.kc-bh-rail')) return
+      if (Date.now() - (window.__kcNavAt || 0) < 1600) return   // ✓ Do it does its own (single) scroll
       setTimeout(() => {
         const el = q.isConnected ? q : document.querySelector('.neon-home .neon-q.is-active')
         if (!el || !(el.classList.contains('is-active') || el.classList.contains('on') || el.classList.contains('is-on') || el.getAttribute('aria-expanded') === 'true')) return   // only when it OPENED

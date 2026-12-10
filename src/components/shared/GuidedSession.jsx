@@ -106,7 +106,10 @@ export default function GuidedSession({ kind = 'meditation', type = '', colour =
   const phaseStart = phase === 'in' ? 0 : phase === 'hold' ? inS : phase === 'out' ? inS + h1 : inS + h1 + outS
   const phaseLen = phase === 'in' ? inS : phase === 'hold' ? h1 : phase === 'out' ? outS : h2
   const count = Math.floor(tc - phaseStart) + 1
-  const scale = phase === 'in' ? 0.55 + 0.45 * ((tc - phaseStart) / Math.max(1, inS)) : phase === 'hold' ? 1 : phase === 'out' ? 1 - 0.45 * ((tc - phaseStart) / Math.max(1, outS)) : 0.55
+  // the circle animates over each second (1s transition), so aim it at where it should be at the END of this second:
+  // it then reaches full / small exactly as the words change to 'Breathe out' / 'Breathe in'
+  const prog = len => Math.min(1, (tc - phaseStart + 1) / Math.max(1, len))
+  const scale = phase === 'in' ? 0.55 + 0.45 * prog(inS) : phase === 'hold' ? 1 : phase === 'out' ? 1 - 0.45 * prog(outS) : 0.55
   const label = phase === 'in' ? 'Breathe in' : phase === 'out' ? 'Breathe out' : 'Hold'
   const prompts = plan.mode === 'prompts' ? PROMPTS[plan.prompts] : null
   const [promptText, setPromptText] = useState(prompts ? prompts[0] : '')

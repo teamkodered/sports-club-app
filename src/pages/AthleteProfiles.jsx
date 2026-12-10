@@ -98,8 +98,14 @@ const SCREEN_FREE_OPTIONS = ['20 hours', '22 hours', '23 hours', '20 mins', '30 
 const NUTRITION_QUALITY_OPTIONS = ['Excellent', 'Good', 'Poor', 'Very Poor']
 const NUTRITION_MACRO_PRESETS = [
   { key: 'balanced', label: 'Balanced', carbs: 40, fat: 30, protein: 30 },
-  { key: 'high_protein', label: 'High protein', carbs: 30, fat: 30, protein: 40 },
-  { key: 'low_carb', label: 'Low carb', carbs: 20, fat: 40, protein: 40 },
+  // The Basic Diet (performance nutrition) plans -- press 📄 to see the plate guide and example menus.
+  // (pie = rough look of the plates, not exact macros)
+  { key: 'fat_burning', label: 'Fat burning', carbs: 15, fat: 25, protein: 60, tag: 'Protein + veg', sheets: ['/nutrition/fat-burning.jpg', '/nutrition/fat-burning-menu.jpg'] },
+  { key: 'hard_training', label: 'Hard training', carbs: 45, fat: 20, protein: 35, tag: 'Carbs around training', sheets: ['/nutrition/hard-training.jpg', '/nutrition/hard-training-menu.jpg'] },
+  { key: 'hypertrophy', label: 'Hypertrophy', carbs: 50, fat: 20, protein: 30, tag: 'Eat to grow', sheets: ['/nutrition/hypertrophy.jpg', '/nutrition/hypertrophy-menu.jpg'] },
+  // older choices -- kept so past days still show their name, no longer offered
+  { key: 'high_protein', label: 'High protein', carbs: 30, fat: 30, protein: 40, old: true },
+  { key: 'low_carb', label: 'Low carb', carbs: 20, fat: 40, protein: 40, old: true },
 ]
 
 function SetInput({ sets, onChange, placeholder = 'e.g. 12.3', inputType = 'text', label = '', unit = '' }) {
@@ -11545,7 +11551,7 @@ export default function AthleteProfiles() {
                           <div className="field">
                             <label>Which target did you follow today?</label>
                             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                              {NUTRITION_MACRO_PRESETS.map(preset => {
+                              {NUTRITION_MACRO_PRESETS.filter(p => !p.old || todaysWellbeing.nutrition?.targetPreset === p.key).map(preset => {
                                 const active = todaysWellbeing.nutrition?.targetPreset === preset.key
                                 return (
                                   <button key={preset.key} type="button"
@@ -11558,7 +11564,7 @@ export default function AthleteProfiles() {
                                     }}>
                                     <MacroPie carbs={preset.carbs} fat={preset.fat} protein={preset.protein} size={64} />
                                     <span style={{ fontSize: 11, fontWeight: 600 }}>{active ? '✓ ' : ''}{preset.label}</span>
-                                    <span style={{ fontSize: 9, color: 'var(--text-tertiary)' }}>{preset.carbs}/{preset.fat}/{preset.protein}</span>
+                                    <span style={{ fontSize: 9, color: 'var(--text-tertiary)' }}>{preset.tag || `${preset.carbs}/${preset.fat}/${preset.protein}`}</span>
                                   </button>
                                 )
                               })}

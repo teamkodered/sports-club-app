@@ -20,6 +20,7 @@ import BodyHome from '../components/shared/BodyHome.jsx'
 import ActivityTimer from '../components/shared/ActivityTimer.jsx'
 import { SLOTS, SLOT_OF, slotPrefs, currentSlot, toMin, dailyMentalPick } from '../lib/slots.js'
 import { subscribePush, pushPermission as devicePushPermission } from '../lib/pushSubscribe.js'
+import GI_INDEX from '../lib/giIndex.json'
 import HrrEntry from '../components/shared/HrrEntry.jsx'
 import { wearableVitals, latestTest, hrrResults, confirmWeight } from '../lib/vitals.js'
 import { RadarChart as BoxMtpRadar, CATEGORIES as BOX_MTP_CATS, GROUP_COLOURS as MTP_GROUP_COLOURS } from './forms/BoxingTPT.jsx'
@@ -130,8 +131,14 @@ const SCREEN_FREE_OPTIONS = ['20 hours', '22 hours', '23 hours', '20 mins', '30 
 const NUTRITION_QUALITY_OPTIONS = ['Excellent', 'Good', 'Poor', 'Very Poor']
 const NUTRITION_MACRO_PRESETS = [
   { key: 'balanced', label: 'Balanced', carbs: 40, fat: 30, protein: 30 },
-  { key: 'high_protein', label: 'High protein', carbs: 30, fat: 30, protein: 40 },
-  { key: 'low_carb', label: 'Low carb', carbs: 20, fat: 40, protein: 40 },
+  // The Basic Diet (performance nutrition) plans -- press 📄 to see the plate guide and example menus.
+  // (pie = rough look of the plates, not exact macros)
+  { key: 'fat_burning', label: 'Fat burning', carbs: 15, fat: 25, protein: 60, tag: 'Protein + veg', sheets: ['/nutrition/fat-burning.jpg', '/nutrition/fat-burning-menu.jpg'] },
+  { key: 'hard_training', label: 'Hard training', carbs: 45, fat: 20, protein: 35, tag: 'Carbs around training', sheets: ['/nutrition/hard-training.jpg', '/nutrition/hard-training-menu.jpg'] },
+  { key: 'hypertrophy', label: 'Hypertrophy', carbs: 50, fat: 20, protein: 30, tag: 'Eat to grow', sheets: ['/nutrition/hypertrophy.jpg', '/nutrition/hypertrophy-menu.jpg'] },
+  // older choices -- kept so past days still show their name, no longer offered
+  { key: 'high_protein', label: 'High protein', carbs: 30, fat: 30, protein: 40, old: true },
+  { key: 'low_carb', label: 'Low carb', carbs: 20, fat: 40, protein: 40, old: true },
 ]
 
 function SetInput({ sets, onChange, placeholder = 'e.g. 12.3', inputType = 'text', label = '', unit = '' }) {
@@ -4168,6 +4175,8 @@ export default function AthleteApp() {
     }
     if (o.tab) { setTab(o.tab); return }
     setTab('home')
+    setSlotShowAll(false); setSlotOpenSec(null)   // fold the to-do card so the page doesn't shift while scrolling
+    window.__kcNavAt = Date.now()
     const secLabel = o.wb ? 'Foundation' : o.mental ? 'Mentality' : o.tech ? 'Technical' : o.tac ? 'Tactical' : o.phys ? 'Physical' : null
     if (!secLabel) return
     const norm = x => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase()
@@ -4188,7 +4197,7 @@ export default function AthleteApp() {
         const top = window.scrollY + tgt.getBoundingClientRect().top - 70
         if (Math.abs(top - window.scrollY) > 20) window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
       }
-      setTimeout(toPanel, 450); setTimeout(toPanel, 1300)
+      setTimeout(toPanel, 700)   // one smooth scroll once everything has opened (two overlapping scrolls stutter)
     }
     const sq = document.querySelector(`.kc-bh-rail .kc-bh-sq[aria-label="${secLabel}"]`)
     const isOpen = sq?.classList.contains('on')
@@ -5196,6 +5205,40 @@ export default function AthleteApp() {
     )
   }
 
+  // 🔎 Glycemic index (low <= 55, medium 56-69, high 70+), by food group, with a search
+  function GiIndexList() {
+    const q = String(pickDraft['nutri:giq'] || '').trim().toLowerCase()
+    const col = n => n <= 55 ? '#22B14C' : n < 70 ? '#F5C542' : '#E24B4A'
+    const openCat = pickDraft['nutri:gicat']
+    return (
+      <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: 'var(--bg-secondary)', border: '1px solid var(--border)' }}>
+        <div style={{ display: 'flex', gap: 10, fontSize: 11, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ color: '#22B14C' }}>● Low 55 or less</span><span style={{ color: '#F5C542' }}>● Medium 56-69</span><span style={{ color: '#E24B4A' }}>● High 70+</span>
+        </div>
+        <input type="search" placeholder="Search a food…" value={pickDraft['nutri:giq'] || ''} onChange={e => setPickDraft(d => ({ ...d, 'nutri:giq': e.target.value }))}
+          style={{ width: '100%', padding: '8px 10px', borderRadius: 6, border: '1px solid var(--border-strong)', background: 'var(--bg-primary)', color: 'var(--text)', fontSize: 14, marginBottom: 8, boxSizing: 'border-box' }} />
+        {GI_INDEX.map(c => {
+          const foods = c.foods.filter(([n]) => !q || n.toLowerCase().includes(q))
+          if (!foods.length) return null
+          const open = !!q || openCat === c.name
+          return (
+            <div key={c.name} style={{ borderTop: '1px solid var(--border)', padding: '6px 0' }}>
+              <button type="button" onClick={() => setPickDraft(d => ({ ...d, 'nutri:gicat': d['nutri:gicat'] === c.name ? null : c.name }))}
+                style={{ all: 'unset', cursor: 'pointer', display: 'flex', width: '100%', fontSize: 13, fontWeight: 700 }}>
+                <span style={{ flex: 1 }}>{c.name} <span style={{ fontWeight: 400, color: 'var(--text-tertiary)' }}>· {foods.length}</span></span><span style={{ color: 'var(--text-tertiary)' }}>{open ? '▲' : '▼'}</span>
+              </button>
+              {open && [...foods].sort((a, b) => a[1] - b[1]).map(([n, gi]) => (
+                <div key={n} style={{ display: 'flex', fontSize: 12, padding: '3px 0' }}>
+                  <span style={{ flex: 1 }}>{n}</span><b style={{ color: col(gi), fontFamily: 'Orbitron, sans-serif', fontSize: 11 }}>{gi}</b>
+                </div>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
+
   // − total + (tap the number to type it): hydration, outdoors, screen free
   function TotalStepper({ id, value = 0, unit = '', step = 1, max = Infinity, decimals = 0, onSet, colour = '#C93BFF' }) {
     const editing = pickDraft[`step:${id}`] != null
@@ -5204,7 +5247,7 @@ export default function AthleteApp() {
     const done = () => { const raw = pickDraft[`step:${id}`]; setPickDraft(p => { const n = { ...p }; delete n[`step:${id}`]; return n }); if (raw !== '' && raw != null && !isNaN(parseFloat(raw))) set(parseFloat(raw)) }
     const big = { width: 64, height: 56, fontSize: 30, fontWeight: 800, justifyContent: 'center', borderColor: colour, color: colour, flexShrink: 0 }
     return (
-      <div className="kc-stepper" style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+      <div className="kc-stepper" data-noscroll style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, overflowAnchor: 'none' }}>
         <button type="button" className="btn" style={big} aria-label="Less" onClick={() => set(value - step)}>−</button>
         {editing ? (
           <input type="number" inputMode={decimals ? 'decimal' : 'numeric'} autoFocus min="0" step={step} value={pickDraft[`step:${id}`]}
@@ -8112,7 +8155,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             <div className="field">
                               <label>Which target did you follow today?</label>
                               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                                {NUTRITION_MACRO_PRESETS.map(preset => {
+                                {NUTRITION_MACRO_PRESETS.filter(p => !p.old || todaysWellbeing.nutrition?.targetPreset === p.key).map(preset => {
                                   const active = todaysWellbeing.nutrition?.targetPreset === preset.key
                                   const suggested = !todaysWellbeing.nutrition?.targetPreset && lastWellbeing.nutrition?.targetPreset === preset.key
                                   return (
@@ -8127,12 +8170,32 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                                       }}>
                                       <MacroPie carbs={preset.carbs} fat={preset.fat} protein={preset.protein} size={64} />
                                       <span style={{ fontSize: 11, fontWeight: 600 }}>{active ? '✓ ' : ''}{preset.label}</span>
-                                      <span style={{ fontSize: 9, color: 'var(--text-tertiary)' }}>{preset.carbs}/{preset.fat}/{preset.protein}</span>
+                                      <span style={{ fontSize: 9, color: 'var(--text-tertiary)' }}>{preset.tag || `${preset.carbs}/${preset.fat}/${preset.protein}`}</span>
                                       {suggested && !active && <span style={{ fontSize: 8, color: '#0E9F6E' }}>Same as last time</span>}
                                     </button>
                                   )
                                 })}
                               </div>
+                              {/* 📄 the plans (plate guide + example menus) and the 🔎 GI index -- both start hidden */}
+                              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                                {NUTRITION_MACRO_PRESETS.filter(p => p.sheets).map(p => (
+                                  <button key={p.key} type="button" className="btn btn-sm" aria-pressed={pickDraft['nutri:plan'] === p.key}
+                                    style={{ borderColor: pickDraft['nutri:plan'] === p.key ? '#C93BFF' : undefined }}
+                                    onClick={() => setPickDraft(d => ({ ...d, 'nutri:plan': d['nutri:plan'] === p.key ? null : p.key, 'nutri:gi': false }))}>📄 {p.label}</button>
+                                ))}
+                                <button type="button" className="btn btn-sm" aria-pressed={!!pickDraft['nutri:gi']} style={{ borderColor: pickDraft['nutri:gi'] ? '#C93BFF' : undefined }}
+                                  onClick={() => setPickDraft(d => ({ ...d, 'nutri:gi': !d['nutri:gi'], 'nutri:plan': null }))}>🔎 GI index {pickDraft['nutri:gi'] ? '▲' : '▼'}</button>
+                              </div>
+                              {pickDraft['nutri:plan'] && (() => {
+                                const p = NUTRITION_MACRO_PRESETS.find(x => x.key === pickDraft['nutri:plan'])
+                                return (
+                                  <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                                    {p.sheets.map(src => <a key={src} href={src} target="_blank" rel="noreferrer"><img src={src} alt={`${p.label} plan`} loading="lazy" style={{ width: '100%', borderRadius: 8, display: 'block', background: '#fff' }} /></a>)}
+                                    <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>Tap a page to open it full size.</span>
+                                  </div>
+                                )
+                              })()}
+                              {pickDraft['nutri:gi'] && GiIndexList()}
                             </div>
                             <div className="field" style={{ marginBottom: 0 }}><label>Quality</label>
                               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
