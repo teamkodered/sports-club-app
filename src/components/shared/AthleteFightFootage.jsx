@@ -18,7 +18,7 @@ import FightFootagePlayer from './FightFootagePlayer.jsx'
 // published clips that are whole-team, or that this exact student is on
 // the viewer list for / tagged as being in (depending on access_mode),
 // regardless of what the signed-in account's broader role can reach.
-export default function AthleteFightFootage({ studentId }) {
+export default function AthleteFightFootage({ studentId, onlyStudy = false, title }) {
   const [footage, setFootage] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [playingUrl, setPlayingUrl] = useState(null)
@@ -42,7 +42,7 @@ export default function AthleteFightFootage({ studentId }) {
         || (item.access_mode === 'select_athletes' && has(item.fight_footage_athletes))
         || (item.access_mode === 'featured' && has(item.fight_footage_featured))
       ))
-      setFootage(visible)
+      setFootage(onlyStudy ? visible.filter(i => i.kind === 'study') : visible)
       setLoaded(true)
     })
   }, [studentId])
@@ -57,11 +57,12 @@ export default function AthleteFightFootage({ studentId }) {
     setPlayingItem(item)
   }
 
+  if (onlyStudy && loaded && footage.length === 0) return <div className="card" style={{ padding: 14, marginBottom: 10, fontSize: 13, color: 'var(--text-tertiary)' }}>No study videos shared with you yet.</div>
   if (!loaded || footage.length === 0) return null
 
   return (
     <div className="card" style={{ padding: 14, marginBottom: 10 }}>
-      <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>🥊 Fight footage from your coach</div>
+      <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>{title || '🥊 Fight footage from your coach'}</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {footage.map(item => (
           <div key={item.id} onClick={() => open(item)} style={{ cursor: 'pointer', padding: '8px 10px', background: 'var(--bg-secondary)', borderRadius: 8, display: 'flex', gap: 10, alignItems: 'center' }}>
