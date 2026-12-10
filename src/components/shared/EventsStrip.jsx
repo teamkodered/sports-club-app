@@ -34,8 +34,8 @@ export default function EventsStrip({ fixtures = [], canEdit = false, onChanged 
 
   async function loadAthletes() {
     if (athletes) return
-    const { data } = await fetchAll(() => supabase.from('students').select('id, discipline, is_kr, photo_url, members!inner(first_name, last_name, status)').order('id'))
-    setAthletes((data || []).filter(s => (s.is_kr || s.discipline === 'KRBA') && s.members?.status !== 'stopped')
+    const { data } = await fetchAll(() => supabase.from('students').select('id, discipline, is_kr, photo_url, league_hidden, members!inner(first_name, last_name, status)').order('id'))
+    setAthletes((data || []).filter(s => !s.league_hidden && (s.is_kr || s.discipline === 'KRBA') && s.members?.status !== 'stopped')
       .sort((a, b) => `${a.members.first_name} ${a.members.last_name}`.localeCompare(`${b.members.first_name} ${b.members.last_name}`)))
   }
   const nameOf = id => { const s = (athletes || []).find(a => a.id === id); return s ? `${s.members.first_name} ${s.members.last_name}` : '…' }
