@@ -4470,6 +4470,25 @@ export default function AthleteApp() {
     if (pillar === 'tactical') setExpandedTacticalCategory(link.q)
     if (pillar === 'technique') setExpandedTechniqueCategory(link.q)
   }
+  // A PDP action linked to a question ticks itself done once that question is logged today
+  // (DONE TODAY on a linked action takes you to the question to do it)
+  useEffect(() => {
+    if (!student || !apData) return
+    const today = new Date().toISOString().split('T')[0]
+    const s = (sessions || []).find(x => x.session_date === today); if (!s) return
+    const doneMap = apData?.pdp_done || {}
+    for (const pillar of ['mentality', 'tactical', 'technique']) {
+      for (const l of pillarPdpLines(pillar)) {
+        if (!l.link?.q) continue
+        if ((doneMap[pdpDoneKey(l.sectionKey, l.text)] || []).includes(today)) continue
+        const label = pillar === 'mentality' ? (MENTALITY_QUESTIONS.find(q => q.key === l.link.q)?.label || l.link.q)
+          : pillar === 'technique' ? String(l.link.q).split('::').pop() : l.link.q === '__videoAnalysis__' ? 'Video analysis' : l.link.q
+        const sec = pillar === 'tactical' && l.link.q === '__videoAnalysis__' ? 'mentality' : pillar
+        let logged = false; try { logged = questionLogged(sec, label, s) } catch { /* */ }
+        if (logged) { togglePdpDone(l.sectionKey, l.text); return }   // one at a time; the next runs after this saves
+      }
+    }
+  }, [sessions, apData?.pdp_done]) // eslint-disable-line react-hooks/exhaustive-deps
   function PillarTabs({ pillar, label, colour }) {
     return null // PDP items now sit in the same list as the questions (gold)
     const n = pillarPdpLines(pillar).length
@@ -4559,9 +4578,13 @@ export default function AthleteApp() {
               </div>
               <div style={{ fontSize: 14, lineHeight: 1.35, color: '#F2F2F2', marginBottom: 8 }}>{l.text}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" onClick={() => togglePdpDone(l.sectionKey, l.text)}
+                <button type="button" onClick={() => {
+                    // linked to a question: go and do it there (this ticks itself when it's logged)
+                    if (linkName && !doneToday) { openLinkedQuestion(pillar, l.link); setTimeout(() => document.querySelector('.neon-home .neon-q.is-active, .neon-home .neon-qpanel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400); return }
+                    togglePdpDone(l.sectionKey, l.text)
+                  }}
                   style={{ height: 32, padding: '0 14px', border: 'none', cursor: 'pointer', clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)', background: doneToday ? '#22B14C' : '#2A3138', color: doneToday ? '#0A0A0A' : '#F2F2F2', fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 14, letterSpacing: 1 }}>
-                  {doneToday ? '✓ DONE TODAY' : 'DONE TODAY'}{isFocus ? ` · +${athleteHousePoints.pdp_focus ?? 5}` : ''}
+                  {doneToday ? '✓ DONE TODAY' : linkName ? 'DO IT ›' : 'DONE TODAY'}{isFocus ? ` · +${athleteHousePoints.pdp_focus ?? 5}` : ''}
                 </button>
                 {(isFocus || !areaFocus) && <button type="button" onClick={() => setPdpFocus(l.sectionKey, l.text)} disabled={isFocus}
                   style={{ height: 32, padding: '0 12px', border: `1px solid ${PDP_GOLD}`, cursor: isFocus ? 'default' : 'pointer', clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)', background: isFocus ? PDP_GOLD : 'transparent', color: isFocus ? '#0A0A0A' : PDP_GOLD, fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 13, letterSpacing: 1 }}>
@@ -4615,6 +4638,46 @@ export default function AthleteApp() {
   // never writes anything.
   const [historyView, setHistoryView] = useState(null) // { sectionKey, q, label, colour }
   const [historyRange, setHistoryRange] = useState('month')
+  const [historyOpenDay, setHistoryOpenDay] = useState(null)
+
+  // press a day in VIEW -> exactly what was done: each entry, its option, note and time
+  function historyDetailForSession(view, s) {
+    const { sectionKey, q } = view
+    const out = []
+    const tm = e => { const t = e?.at || e?.logged_at || e?.time; if (!t) return ''; const d = new Date(t); return isNaN(d) ? '' : ' · ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }
+    const ql = e => e?.quickLogged && !String(e?.note || '').trim() ? ' · quick log' : ''
+    const push = (title, sub, note) => out.push({ title, sub, note })
+    if (sectionKey === 'technique') {
+      const [style, cat] = q ? q.split('::') : []
+      for (const t of (Array.isArray(s.techniques) ? s.techniques : [])) if (!q || (t.style === style && t.category === cat)) push(t.technique || 'Logged', `${t.style || ''}${t.category ? ` · ${t.category}` : ''}${tm(t)}${ql(t)}`, t.note)
+    } else if (sectionKey === 'tactical' && q !== '__videoAnalysis__') {
+      for (const t of (Array.isArray(s.tactical) ? s.tactical : [])) if (!q || t.category === q) push(t.item || 'Logged', `${t.category || ''}${tm(t)}${ql(t)}`, t.note)
+      if (!q) for (const e of (s.mentality_log?.videoAnalysis?.entries || [])) push(e.type || 'Video analysis', `Video analysis${e.duration ? ` · ${e.duration} min` : ''}${tm(e)}${ql(e)}`, e.note)
+    } else if (sectionKey === 'mentality' || (sectionKey === 'tactical' && q === '__videoAnalysis__')) {
+      const keys = q ? [q === '__videoAnalysis__' ? 'videoAnalysis' : q] : MENTALITY_QUESTIONS.map(x => x.key)
+      for (const k of keys) {
+        const d = s.mentality_log?.[k]; if (!d) continue
+        const label = MENTALITY_QUESTIONS.find(x => x.key === k)?.label || 'Video analysis'
+        if (Array.isArray(d.entries)) d.entries.forEach(e => push(e.type || e.item || label, `${label}${e.duration ? ` · ${e.duration} min` : ''}${tm(e)}${ql(e)}`, e.note))
+        else if (k === 'coachability') { const yes = Object.values(d).filter(v => v === true).length, no = Object.values(d).filter(v => v === false).length; if (yes + no) push(label, `${yes} yes · ${no} no`) }
+        else if (d.count) push(label, `${d.count}×${d.quick ? ` (${d.quick} quick log)` : ''}`, d.notes)
+      }
+    } else if (sectionKey === 'wellbeing') {
+      for (const wq of WELLBEING_QUESTIONS) {
+        if (q && wq.key !== q) continue
+        const r = historyForSession({ sectionKey: 'wellbeing', q: wq.key }, s)
+        if (r.value) push(wq.label, `${r.lines.filter(l => l !== (s.wellbeing?.[wq.key]?.notes)).join(' · ')}${s.wellbeing?.[wq.key]?.quickLogged ? ' · quick log' : ''}`, s.wellbeing?.[wq.key]?.privateJournal ? '' : s.wellbeing?.[wq.key]?.notes)
+      }
+    } else if (sectionKey === 'physical') {
+      for (const e of toEntries(s.running)) push(`Run · ${e.category || ''}`, [e.distance && `${e.distance}${/km|m$/.test(e.distance) ? '' : ' km'}`, e.time, e.rounds && `${e.rounds} rounds`, e.hrr && `HRR ${e.hrr}`].filter(Boolean).join(' · ') + tm(e), e.note)
+      for (const e of toEntries(s.watt_bike)) push(`Watt bike${e.type ? ` · ${e.type}` : ''}`, [e.watts && `${e.watts} W`, e.distance, e.time].filter(Boolean).join(' · ') + tm(e), e.note)
+      for (const e of toEntries(s.bodyweight)) push(e.exercise || e.group || 'Bodyweight', [e.reps && `${e.reps} reps`, e.sets && `${Array.isArray(e.sets) ? e.sets.length : e.sets} sets`, e.time].filter(Boolean).join(' · ') + tm(e), e.note)
+      for (const f of (Array.isArray(s.stretch_flows) ? s.stretch_flows : [s.stretch_flows]).filter(Boolean)) push('Stretch flow', typeof f === 'string' ? f : (f.label || f.name || ''))
+      for (const e of toEntries(s.snc)) push(`SnC${e.routine ? ` · ${e.routine}` : ''}`, Array.isArray(e.sets) ? `${e.sets.length} sets` : '', e.description)
+      if (s.other_session) push('Other session', typeof s.other_session === 'string' ? s.other_session : (s.other_session.type || s.other_session.name || ''), s.other_session.notes)
+    }
+    return out
+  }
 
   function historySessions() {
     const todayStr = new Date().toISOString().split('T')[0]
@@ -4772,15 +4835,27 @@ export default function AthleteApp() {
             <p style={{ fontSize: 13, color: '#9A9A9A' }}>Nothing logged in this period.</p>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {entries.map(r => (
-                <div key={r.date} style={{ padding: '8px 10px', borderRadius: 6, background: '#1A1F24', borderLeft: `3px solid ${colour}` }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span style={{ fontSize: 13, fontWeight: 700 }}>{new Date(r.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
-                    <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 11, color: colour }}>{Math.round(r.value * 100) / 100}</span>
+              {entries.map(r => {
+                const open = historyOpenDay === r.date
+                const detail = open ? historyDetailForSession(historyView, historySessions().find(x => x.session_date === r.date) || {}) : []
+                return (
+                  <div key={r.date} role="button" tabIndex={0} onClick={() => setHistoryOpenDay(d => d === r.date ? null : r.date)}
+                    style={{ padding: '8px 10px', borderRadius: 6, background: '#1A1F24', borderLeft: `3px solid ${colour}`, cursor: 'pointer' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <span style={{ fontSize: 13, fontWeight: 700 }}>{new Date(r.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                      <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 11, color: colour }}>{Math.round(r.value * 100) / 100} <span style={{ color: '#9A9A9A' }}>{open ? '▲' : '▼'}</span></span>
+                    </div>
+                    {!open && r.lines.map((l, i) => <div key={i} style={{ fontSize: 12, color: '#CFCFCF', lineHeight: 1.4 }}>{l}</div>)}
+                    {open && (detail.length ? detail.map((d, i) => (
+                      <div key={i} style={{ padding: '6px 0', borderTop: i ? '1px solid #2A3138' : 'none' }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: '#F2F2F2' }}>{d.title}</div>
+                        {d.sub && <div style={{ fontSize: 11, color: '#9A9A9A' }}>{d.sub}</div>}
+                        {d.note && <div style={{ fontSize: 12, color: '#CFCFCF', whiteSpace: 'pre-wrap', marginTop: 2 }}>📝 {d.note}</div>}
+                      </div>
+                    )) : r.lines.map((l, i) => <div key={i} style={{ fontSize: 12, color: '#CFCFCF', lineHeight: 1.4 }}>{l}</div>))}
                   </div>
-                  {r.lines.map((l, i) => <div key={i} style={{ fontSize: 12, color: '#CFCFCF', lineHeight: 1.4 }}>{l}</div>)}
-                </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
@@ -9233,7 +9308,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                   side), separate from the coach-authored PDP sections
                   above which are read-only for the athlete. */}
               <div className="card" style={{ borderLeft: '3px solid #E24B4A' }}>
-                <h3 style={{ fontSize: 13, fontWeight: 600, color: '#E24B4A', margin: '0 0 10px' }}>🥊 Ready</h3>
+                <h3 style={{ fontSize: 13, fontWeight: 600, color: '#E24B4A', margin: '0 0 10px' }}>🥊 Fight ready</h3>
                 {[
                   { key: 'dayBefore', label: 'Day before', placeholder: 'e.g. early night, kit packed, weigh-in plan…' },
                   { key: 'morningPrep', label: 'Morning prep', placeholder: 'e.g. food, water, electrolytes…' },
@@ -10360,22 +10435,23 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
             // (some kickboxing fields like run times are "lower is
             // better", so those get an inverted ratio rather than being
             // averaged the wrong way round).
+            // Uses the athlete's newest MTP of either form. With a coach benchmark for that form: score vs benchmark;
+            // without one (e.g. no Kickboxing benchmark yet, or a PKA athlete): the form's own score out of 10.
             let ttpPct = null
-            if (student.discipline === 'KRBA' && ttpBenchmark) {
-              const latest = tptData.boxing?.[0]
-              if (latest) {
-                const ratios = MTP_BENCHMARK_FIELDS
-                  .filter(f => latest[f] != null && ttpBenchmark[f] != null && ttpBenchmark[f] > 0)
-                  .map(f => latest[f] / ttpBenchmark[f])
+            {
+              const kb = tptData.kickboxing?.[0], bx = tptData.boxing?.[0]
+              const useBx = bx && (!kb || String(bx.assessed_at) >= String(kb.assessed_at))
+              const latest = useBx ? bx : kb
+              const fields = useBx ? MTP_BENCHMARK_FIELDS : KB_MTP_FIELDS
+              const bench = useBx ? ttpBenchmark : ttpBenchmarkKB
+              if (latest && bench) {
+                const ratios = fields.filter(f => latest[f] != null && bench[f] != null && bench[f] > 0 && latest[f] > 0)
+                  .map(f => !useBx && KB_LOWER_IS_BETTER.includes(f) ? bench[f] / latest[f] : latest[f] / bench[f])
                 if (ratios.length) ttpPct = Math.round((ratios.reduce((a, b) => a + b, 0) / ratios.length) * 100)
               }
-            } else if (student.is_kr && ttpBenchmarkKB) {
-              const latest = tptData.kickboxing?.[0]
-              if (latest) {
-                const ratios = KB_MTP_FIELDS
-                  .filter(f => latest[f] != null && ttpBenchmarkKB[f] != null && ttpBenchmarkKB[f] > 0 && latest[f] > 0)
-                  .map(f => KB_LOWER_IS_BETTER.includes(f) ? ttpBenchmarkKB[f] / latest[f] : latest[f] / ttpBenchmarkKB[f])
-                if (ratios.length) ttpPct = Math.round((ratios.reduce((a, b) => a + b, 0) / ratios.length) * 100)
+              if (latest && ttpPct == null) {
+                const vals = Object.entries(latest).filter(([k, v]) => typeof v === 'number' && v >= 0 && v <= 10 && !/(_kg|_cm|_s|_secs|time|count|reps)$/i.test(k)).map(([, v]) => v)
+                if (vals.length) ttpPct = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 10)
               }
             }
 

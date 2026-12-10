@@ -2229,6 +2229,20 @@ function PDPTab({ apData, setApData, student, isAdmin, opponentNotes, onAddOppon
   const isEmpty = !pdp || Object.keys(pdp).every(k => !Array.isArray(pdp[k]) || pdp[k].length === 0)
 
 
+  // 👁 the athlete can see this line · 🔒 coach only (tap to switch). Seen = shared (or a To do) and not hidden.
+  const pdpSeen = (key, item) => (isToDoSectionKey(key) || (shared[key] || []).includes(item)) && !((pdp.__coach_only || {})[key] || []).includes(item)
+  async function togglePdpSeen(key, item) {
+    const seen = pdpSeen(key, item)
+    const notes = { ...pdp }, co = { ...(notes.__coach_only || {}) }, list = co[key] || []
+    const sh = { ...shared }
+    if (seen) co[key] = [...list.filter(x => x !== item), item]
+    else { co[key] = list.filter(x => x !== item); if (!isToDoSectionKey(key)) sh[key] = [...new Set([...(sh[key] || []), item])] }
+    notes.__coach_only = co
+    const { error } = await supabase.from('athlete_profiles').upsert({ student_id: student.id, pdp_notes: notes, pdp_shared: sh }, { onConflict: 'student_id' })
+    if (error) { alert('Could not change: ' + error.message); return }
+    setApData(a => ({ ...(a || {}), pdp_notes: notes, pdp_shared: sh }))
+  }
+
   function renderPDPSectionCard(section) {
     const meta = pdp[`__meta_${section.key}`]
     const sectionLabel = meta?.label || section.label
@@ -2313,7 +2327,7 @@ function PDPTab({ apData, setApData, student, isAdmin, opponentNotes, onAddOppon
                 const byAthlete = (pdp.__athlete_added?.[section.key] || []).includes(item)
                 return (
                   <span key={i} onClick={() => toggleHighlight(section.key, item)} title={byAthlete ? 'Added by the athlete · click to highlight' : 'Click to highlight'}
-                    style={notePillStyle(sectionColour, section.key, item, { border: `1px solid ${section.colour}30`, padding: '4px 10px', fontSize: 12, cursor: 'pointer' })}>{item}{byAthlete ? ' 👤' : ''}</span>
+                    style={notePillStyle(sectionColour, section.key, item, { border: `1px solid ${section.colour}30`, padding: '4px 10px', fontSize: 12, cursor: 'pointer' })}><button type="button" onClick={e => { e.stopPropagation(); togglePdpSeen(section.key, item) }} title={pdpSeen(section.key, item) ? 'The athlete can see this -- tap to make it coach only' : 'Coach only -- tap to let the athlete see it'} style={{ background: 'none', border: 'none', padding: '0 6px 0 0', cursor: 'pointer', fontSize: 13, opacity: pdpSeen(section.key, item) ? 1 : 0.6 }}>{pdpSeen(section.key, item) ? '👁' : '🔒'}</button>{item}{byAthlete ? ' 👤' : ''}</span>
                 )
               })}
               {!items.length && <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontStyle: 'italic' }}>Nothing yet</span>}
@@ -2358,6 +2372,9 @@ function PDPTab({ apData, setApData, student, isAdmin, opponentNotes, onAddOppon
                       ...(sent ? { background: sectionColour + '40', fontWeight: 600 } : {}),
                     }}>
                     {(checkable || isMaintain) && <button type="button" aria-label="Edit or move" title="Edit / move" onClick={e => { e.stopPropagation(); openItemEditor(section.key, item) }} style={{ background: 'none', border: 'none', padding: '0 4px 0 0', cursor: 'pointer', fontSize: 11, opacity: 0.7 }}>✎</button>}
+                    <button type="button" onClick={e => { e.stopPropagation(); togglePdpSeen(section.key, item) }}
+                      title={pdpSeen(section.key, item) ? 'The athlete can see this -- tap to make it coach only' : 'Coach only -- tap to let the athlete see it'}
+                      style={{ background: 'none', border: 'none', padding: '0 6px 0 0', cursor: 'pointer', fontSize: 13, opacity: pdpSeen(section.key, item) ? 1 : 0.6 }}>{pdpSeen(section.key, item) ? '👁' : '🔒'}</button>
                     {isMaintain && <span style={{ marginRight: 6 }}>☐</span>}
                     {checkable && sent && <span style={{ marginRight: 6 }}>{done ? '☑' : '☐'}</span>}
                     {item}
@@ -2755,7 +2772,7 @@ function PDPTab({ apData, setApData, student, isAdmin, opponentNotes, onAddOppon
           {/* Ready -- athlete's own competition-prep notes (they write
               it themselves; coach can view/edit here too). */}
           <div className="card" style={{ borderLeft: '3px solid #E24B4A', marginBottom: 10 }}>
-            <h3 style={{ fontSize: 13, fontWeight: 600, color: '#E24B4A', margin: '0 0 10px' }}>🥊 Ready</h3>
+            <h3 style={{ fontSize: 13, fontWeight: 600, color: '#E24B4A', margin: '0 0 10px' }}>🥊 Fight ready</h3>
             {[
               { key: 'dayBefore', label: 'Day before', placeholder: 'e.g. early night, kit packed, weigh-in plan…' },
               { key: 'morningPrep', label: 'Morning prep', placeholder: 'e.g. food, water, electrolytes…' },
@@ -4293,7 +4310,7 @@ export default function AthleteProfiles() {
                 style={{ fontSize: 14, lineHeight: 1.35, color: '#F2F2F2', marginBottom: 8, cursor: 'pointer' }}>
                 {(() => {
                   // 👁 the athlete can see this · 🔒 coach only -- tap to switch
-                  const hidden = ((apData?.pdp_notes?.__coach_only || {})[l.sectionKey] || []).includes(l.text)
+                  const hidden = l.coachOnly || ((apData?.pdp_notes?.__coach_only || {})[l.sectionKey] || []).includes(l.text)
                   return (
                     <button type="button" title={hidden ? 'Coach only -- tap to let the athlete see it' : 'The athlete can see this -- tap to make it coach only'}
                       onClick={async e => {
@@ -4301,9 +4318,11 @@ export default function AthleteProfiles() {
                         const notes = { ...(apData?.pdp_notes || {}) }, co = { ...(notes.__coach_only || {}) }, list = co[l.sectionKey] || []
                         co[l.sectionKey] = hidden ? list.filter(x => x !== l.text) : [...list, l.text]
                         notes.__coach_only = co
-                        const { error } = await supabase.from('athlete_profiles').upsert({ student_id: selected.id, pdp_notes: notes }, { onConflict: 'student_id' })
+                        const sh = { ...(apData?.pdp_shared || {}) }
+                        if (hidden && !isToDoSectionKey(l.sectionKey)) sh[l.sectionKey] = [...new Set([...(sh[l.sectionKey] || []), l.text])]   // un-hiding also shares it
+                        const { error } = await supabase.from('athlete_profiles').upsert({ student_id: selected.id, pdp_notes: notes, pdp_shared: sh }, { onConflict: 'student_id' })
                         if (error) { alert('Could not change: ' + error.message); return }
-                        setApData(a => ({ ...(a || {}), pdp_notes: notes }))
+                        setApData(a => ({ ...(a || {}), pdp_notes: notes, pdp_shared: sh }))
                       }}
                       style={{ background: 'none', border: 'none', padding: '0 6px 0 0', cursor: 'pointer', fontSize: 14, opacity: hidden ? 0.6 : 1 }}>{hidden ? '🔒' : '👁'}</button>
                   )
@@ -4854,20 +4873,8 @@ export default function AthleteProfiles() {
       <div className="neon-qbars" style={{ display: 'flex', flexDirection: 'column', gap: 3, width: '100%', flexShrink: 0 }}>
         <span role="button" tabIndex={0} className="kc-q-viewpill" aria-label="View history"
           onClick={e => { e.stopPropagation(); const w = e.currentTarget.closest('.kc-bh-openwrap, .neon-pillar-quad > div, .neon-foundation-wrap') || document; w.querySelector('.neon-qpanel .neon-view-btn')?.click() }}>📈 VIEW</span>
-        {periods.map(([key, letter]) => {
-          const { done, target } = byPeriod[key]
-          const hasTarget = target > 0
-          const pct = hasTarget ? Math.min(100, Math.round((done / target) * 100)) : (done > 0 ? 100 : 0) // no target: completed still shows
-          return (
-            <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 8, width: 8, color: '#9A9A9A' }}>{letter}</span>
-              <div style={{ flex: 1, height: 3, borderRadius: 2, background: 'rgba(255,255,255,0.08)' }}>
-                <div style={{ width: `${pct}%`, height: '100%', background: accent, boxShadow: pct ? `0 0 3px ${accent}` : 'none', borderRadius: 2, transition: 'width 0.3s' }} />
-              </div>
-              <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 8, minWidth: 22, textAlign: 'right', color: (hasTarget || done > 0) ? accent : '#666' }}>{hasTarget ? `${done}/${target}` : (done > 0 ? done : '0/0')}</span>
-            </div>
-          )
-        })}
+        {/* D / W / M charge lines removed (as in the athlete app): just what was done today */}
+        {byPeriod.day.done > 0 && <span className="neon-q-done" style={{ '--qa': accent, cursor: 'default' }}>✓ {byPeriod.day.done} today</span>}
       </div>
     )
   }
