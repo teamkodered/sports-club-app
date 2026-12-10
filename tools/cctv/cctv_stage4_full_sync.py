@@ -34,6 +34,7 @@ Version 3 (01/10/2026):
     uploaded, just noted in cctv_skipped_clips.
 
 Version 5 (10/12/2026):
+  - ACTIVITY_ONLY switched on (needs supabase_cctv_skipped_clips.sql run first).
   - Fills gaps: every run looks back GAP_FILL_DAYS (3) and uploads any hour
     that's missing, not only clips newer than the last saved one -- so a
     failed / skipped hour no longer disappears for good.
@@ -87,7 +88,7 @@ MAX_BACKLOG_DAYS = 2
 # again. Clips where the check fails or finds activity are always kept.
 # Quiet clips are NOT recoverable later once the DVR overwrites them.
 # Needs supabase_cctv_skipped_clips.sql run first.
-ACTIVITY_ONLY = False
+ACTIVITY_ONLY = True
 
 # Version 5: each run looks back this many days and uploads any hour that's
 # missing (failed / skipped earlier), not just what's newer than the last clip.
