@@ -176,10 +176,10 @@ function Picker({ cat, current, year, profile, allowed, already = [], myNoms = [
           const { data: asg } = await supabase.from('student_class_assignments').select('*').in('class_id', cat.class_ids?.length ? cat.class_ids : [cat.class_id])
           ids = [...new Set((asg || []).filter(a => (!a.start_date || a.start_date <= today) && (!a.end_date || a.end_date >= today)).map(a => a.student_id))]
         }
-        let qs = supabase.from('students').select('id, is_kr, is_leader, discipline, house_points, photo_url, members(first_name, last_name, joined_date, status)')
+        let qs = supabase.from('students').select('id, is_kr, is_leader, discipline, house_points, photo_url, league_hidden, members(first_name, last_name, joined_date, status)')
         if (ids) qs = qs.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000'])
         const { data: st } = await qs
-        let rows = (st || []).filter(s => (s.members?.status || 'active') === 'active' && (!allowed || allowed.includes(s.id)))   // coaches: their classes only
+        let rows = (st || []).filter(s => !s.league_hidden && (s.members?.status || 'active') === 'active' && (!allowed || allowed.includes(s.id)))   // coaches: their classes only
         if (cat.squad === 'KR') rows = rows.filter(s => s.is_kr)
         if (cat.squad === 'KRBA') rows = rows.filter(s => s.discipline === 'KRBA')
         if (/leader/i.test(cat.name)) rows = rows.filter(s => s.is_leader)   // Junior / Tinys leader: leaders only

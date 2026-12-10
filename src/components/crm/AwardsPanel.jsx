@@ -32,8 +32,8 @@ export default function AwardsPanel() {
   const [athOpen, setAthOpen] = useState(false), [ath, setAth] = useState(null)   // 🥊 athlete league winners
   // the athlete league = KR / KRBA athletes with an app login (left out of the club league / houses top 3)
   async function loadAthletes() {
-    const { data: st } = await supabase.from('students').select('id, house_points, house_name, is_kr, discipline, members(first_name, last_name, status, auth_id, houses(name))')
-    const list = (st || []).filter(s => (s.members?.status || 'active') === 'active' && (s.is_kr || s.discipline === 'KRBA') && s.members?.auth_id)
+    const { data: st } = await supabase.from('students').select('id, house_points, house_name, is_kr, discipline, league_hidden, members(first_name, last_name, status, auth_id, houses(name))')
+    const list = (st || []).filter(s => !s.league_hidden && (s.members?.status || 'active') === 'active' && (s.is_kr || s.discipline === 'KRBA') && s.members?.auth_id)
       .map(s => ({ student_id: s.id, name: `${s.members?.first_name || ''} ${s.members?.last_name || ''}`.trim(), pts: s.house_points || 0,
         house: s.members?.houses?.name || s.house_name || '', squad: s.discipline === 'KRBA' ? 'KRBA' : 'KR' }))
       .sort((a, b) => b.pts - a.pts)
@@ -143,7 +143,7 @@ export default function AwardsPanel() {
   async function loadHouses() {
     const [{ data: hs }, { data: st }] = await Promise.all([
       supabase.from('houses').select('name, points').order('points', { ascending: false }),
-      supabase.from('students').select('id, house_points, house_name, is_kr, discipline, members(first_name, last_name, status, auth_id, houses(name))'),
+      supabase.from('students').select('id, house_points, house_name, is_kr, discipline, league_hidden, members(first_name, last_name, status, auth_id, houses(name))'),
     ])
     const by = {}
     // same as the club league: KR / KRBA athletes with an app login are left out (they're in the athlete league)
