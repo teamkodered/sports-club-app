@@ -21,3 +21,4 @@ npm-debug.log*
 # Netlify
 .netlify/
 supabase/.temp/
+__pycache__/
