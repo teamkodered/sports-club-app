@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import AppBackBar from '../components/shared/AppBackBar.jsx'
 import { useBackableTab } from '../hooks/useBackableTab.js'
 import { supabasePublic as supabase } from '../lib/supabasePublic.js'
+import { leagueHiddenIds, dropHidden } from '../lib/leagueHidden.js'
 
 // Supabase/PostgREST caps any query with no explicit range at 1000
 // rows -- a date range spanning a long period (or a growing club) can
@@ -104,7 +105,8 @@ export default function LeaguePublic() {
 
       // Build student lookup map (separate query avoids unreliable nested joins)
       const studentMap = {}
-      for (const s of (studentsData || [])) {
+      const hidL = await leagueHiddenIds()
+      for (const s of dropHidden(studentsData || [], hidL)) {
         studentMap[s.id] = {
           first: s.first_name || '',
           last:  s.last_name  || '',

@@ -29,9 +29,9 @@ export default function AthleteFightFootage({ studentId, onlyStudy = false, titl
     if (!studentId) return
     Promise.all([
       supabase.from('fight_footage').select('*, fight_footage_athletes(student_id), fight_footage_featured(student_id)').order('uploaded_at', { ascending: false }),
-      supabase.from('students').select('is_kr, discipline').eq('id', studentId).maybeSingle(),
+      supabase.from('students').select('is_kr, discipline, discipline_codes').eq('id', studentId).maybeSingle(),
     ]).then(([{ data }, { data: me }]) => {
-      const isKrba = me?.discipline === 'KRBA', isKrk = !!me?.is_kr && !isKrba
+      const isKrba = me?.discipline === 'KRBA' || /(^|\/)\s*KRBA\s*(\/|$)/i.test(String(me?.discipline_codes || '')), isKrk = !!me?.is_kr
       // Mirrors the fight_footage_athlete_read policy exactly: published,
       // and either whole team, on the viewer list, or in the fight.
       const has = (rows) => (rows || []).some(a => a.student_id === studentId)

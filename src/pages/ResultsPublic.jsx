@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabasePublic as supabase } from '../lib/supabasePublic.js'
+import { leagueHiddenIds, dropHidden } from '../lib/leagueHidden.js'
 
 export function maskName(first, last) {
   if (!first) return '—'
@@ -151,7 +152,7 @@ export default function ResultsPublic() {
       const sm = Object.fromEntries((settings || []).map(r => [r.key, r.value]))
       if (sm.club_name) setClubName(sm.club_name)
       if (sm.club_emoji) setClubEmoji(sm.club_emoji)
-      setRows(leaderboardRows || [])
+      setRows(dropHidden(leaderboardRows || [], await leagueHiddenIds()))
       setNotesRows(notesData || [])
       setLoading(false)
     }

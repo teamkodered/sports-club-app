@@ -14,7 +14,7 @@ export default function AwardsVote({ student }) {
     ;(async () => {
       const cur = await loadAwardsCurrent()
       if (!nominationsOpen(cur)) return
-      const squads = [student.is_kr && 'KR', student.discipline === 'KRBA' && 'KRBA'].filter(Boolean)
+      const squads = [student.is_kr && 'KR', (student.discipline === 'KRBA' || /(^|\/)\s*KRBA\s*(\/|$)/i.test(String(student.discipline_codes || ''))) && 'KRBA'].filter(Boolean)
       if (!squads.length) return
       const { data: cs } = await supabase.from('awards_categories').select('*').eq('year', cur.year).eq('vote', true).in('squad', squads)
       const out = []

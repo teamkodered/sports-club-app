@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
+import { leagueHiddenIds, dropHidden } from '../../lib/leagueHidden.js'
 
 // FIIF League -- a fresh, read-only league for KR + KRBA athletes in the
 // athlete app. Uses the same league period (settings league_date_from /
@@ -79,7 +80,7 @@ export default function F2FLeague({ student, onBack }) {
         if (hs.error) throw hs.error
         if (cancelled) return
         setRange({ from, to })
-        setRows(lg.data || [])
+        setRows(dropHidden(lg.data || [], await leagueHiddenIds()))
         const byHouse = Object.fromEntries((hs.data || []).map(h => [h.house_name, Number(h.house_points) || 0]))
         setHouses(Object.keys(HOUSE).map(n => ({ name: n, points: byHouse[n] || 0 }))
           .concat((hs.data || []).filter(h => !HOUSE[h.house_name]).map(h => ({ name: h.house_name, points: Number(h.house_points) || 0 })))

@@ -1383,6 +1383,8 @@ function HoldToDelete({ onDelete, children }) {
 })()
 
 // PDP notes a coach marked 🔒 coach only (pdp_notes.__coach_only[section] = [text]) are hidden from the athlete
+// boxing (KRBA) as the main discipline, or added in Discipline codes (e.g. 'KRBA' for someone who does both)
+const isKrbaToo = s => s?.discipline === 'KRBA' || /(^|\/)\s*KRBA\s*(\/|$)/i.test(String(s?.discipline_codes || ''))
 const pdpForAthlete = notes => {
   const hide = notes?.__coach_only
   if (!notes || !hide) return notes || {}
@@ -2289,7 +2291,7 @@ export default function AthleteApp() {
             const relevant = (data || []).filter(ev => {
               if (ev.target_type === 'individual') return ev.target_student_id === s.id
               if (ev.target_type === 'kr') return !!s.is_kr
-              if (ev.target_type === 'krba') return s.discipline === 'KRBA'
+              if (ev.target_type === 'krba') return isKrbaToo(s)
               return true // 'all' or unset (older events)
             })
             setClubEvents(relevant)
@@ -2300,10 +2302,14 @@ export default function AthleteApp() {
 
         // Ranks come from kc_athlete_rank_points (totals + house only -- no names or
         // contact details). Falls back to the old direct reads if that function isn't there yet.
-        const [{ data: houseData }, rankRpc] = await Promise.all([
+        const [{ data: houseData }, rankRpc0, hidRpc] = await Promise.all([
           supabase.from('houses').select('id, name, points').order('points', { ascending: false }),
           supabase.rpc('kc_athlete_rank_points'),
+          supabase.rpc('public_league_hidden'),
         ])
+        // people kept off the leagues don't count in anyone else's rank
+        const hidSet = new Set((hidRpc?.data || []).map(r => r.student_id))
+        const rankRpc = rankRpc0?.data ? { ...rankRpc0, data: rankRpc0.data.filter(r => !hidSet.has(r.student_id)) } : rankRpc0
         setHouses(houseData || [])
         let rankData = null
         if (!rankRpc.error && rankRpc.data) {
@@ -4169,7 +4175,7 @@ export default function AthleteApp() {
     const o = t.open || {}
     if (o.tests) { setTestSessionOpen(true); return }
     if (o.mtp) {   // one discipline: straight to that form; both: the MTP card to choose Kickboxing / Boxing
-      const kb = !!student?.is_kr, bx = student?.discipline === 'KRBA' || !!student?.is_krba
+      const kb = !!student?.is_kr, bx = isKrbaToo(student)
       if (kb !== bx || (!kb && !bx)) { window.location.href = bx ? '/boxing-tpt?self=1' : '/kickboxing-tpt?self=1'; return }
       setTab('fit2fight'); setTimeout(() => { const c = [...document.querySelectorAll('.card h3')].find(h => /MTP/.test(h.textContent)); c?.closest('.card')?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, 400); return
     }
@@ -7571,12 +7577,13 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                     }}>
                       {PillarTabs({ pillar: 'technique', label: 'Technical', colour: '#2F6BFF' })}
                       {PillarPdpList({ pillar: 'technique', pillarLabel: 'Technical' })}
-                      {FocusPicker({ sec: 'technique', colour: '#2F6BFF', options: [...new Set(TECHNIQUE_STYLES.filter(({ style }) => student?.discipline === 'KRBA' ? style === 'Boxing' : student?.is_kr ? style === 'Kickboxing' : true).flatMap(({ categories }) => Object.keys(categories)))] })}
+                      {FocusPicker({ sec: 'technique', colour: '#2F6BFF', options: [...new Set(TECHNIQUE_STYLES.filter(({ style }) => (student?.is_kr && isKrbaToo(student)) ? true : student?.discipline === 'KRBA' ? style === 'Boxing' : student?.is_kr ? style === 'Kickboxing' : true).flatMap(({ categories }) => Object.keys(categories)))] })}
                       {AddedQuestions({ sec: 'technique' })}
                     {TECHNIQUE_STYLES.filter(({ style }) => {
                       // KRBA athletes only need Boxing questions, KR
                       // Kickboxing athletes only need Kickboxing ones --
                       // any other discipline still sees both, unchanged.
+                      if (student.is_kr && isKrbaToo(student)) return true   // does both: sees both
                       if (student.discipline === 'KRBA') return style === 'Boxing'
                       if (student.is_kr) return style === 'Kickboxing'
                       return true
@@ -9727,7 +9734,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
           <button onClick={goBackTab} className="btn btn-sm" style={{ marginBottom: 12 }}>← Back</button>
           {/* 📝 complete an MTP form yourself (same forms the coaches use; saved to your own record) */}
           {(() => {
-            const boxer = student?.discipline === 'KRBA' || student?.is_krba
+            const boxer = student?.discipline === 'KRBA'
             const forms = [['/kickboxing-tpt?self=1', '🥋 Kickboxing MTP form'], ['/boxing-tpt?self=1', '🥊 Boxing MTP form']]
             if (boxer) forms.reverse()
             return (
@@ -10737,7 +10744,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
           {(() => {
             const rows = [...(tptData.kickboxing || []).map(r => ({ ...r, _d: 'Kickboxing' })), ...(tptData.boxing || []).map(r => ({ ...r, _d: 'Boxing' }))].filter(r => r.assessed_at)
               .sort((a, b) => String(a.assessed_at).localeCompare(String(b.assessed_at)))
-            const boxer = student?.discipline === 'KRBA' || student?.is_krba
+            const boxer = student?.discipline === 'KRBA'
             const forms = [['/kickboxing-tpt?self=1', '🥋 Kickboxing MTP form'], ['/boxing-tpt?self=1', '🥊 Boxing MTP form']]
             if (boxer) forms.reverse()
             const buttons = (

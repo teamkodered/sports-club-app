@@ -43,7 +43,13 @@ async function fetchAllRows(build) {
   return out
 }
 
+// people kept off every board (e.g. a coach with KR / KRBA on their profile for the full app view)
+let hiddenP = null
+const hiddenIds = () => (hiddenP ||= supabase.rpc('public_league_hidden').then(({ data, error }) => new Set(error ? [] : (data || []).map(r => r.student_id)), () => new Set()))
+const keep = (rows, hid) => Array.isArray(rows) ? rows.filter(r => !hid.has(r.student_id || r.id)) : rows
+
 async function loadPeriod(from, to) {
+  const hid = await hiddenIds()
   const args = { p_from: from, p_to: to + 'T23:59:59' }
   let pts = []
   const probe = await supabase.rpc('kc_public_league_points', args).range(0, 0)
@@ -53,7 +59,7 @@ async function loadPeriod(from, to) {
     try { pts = await fetchAllRows(() => supabase.from('points_log').select('points_awarded, point_scope, student_id').gte('awarded_at', from).lte('awarded_at', to + 'T23:59:59')) } catch { pts = [] }
   }
   const { data: studs } = await supabase.rpc('public_league_students')
-  const sm = Object.fromEntries((studs || []).map(s => [s.id, s]))
+  const sm = Object.fromEntries(keep(studs || [], hid).map(s => [s.id, s]))
   const indiv = {}, houses = {}
   for (const r of pts) {
     const s = sm[r.student_id]; if (!s) continue
@@ -62,7 +68,8 @@ async function loadPeriod(from, to) {
     if (r.point_scope === 'house' || r.point_scope === 'both') indiv[r.student_id].housePts += r.points_awarded || 0
     if (s.house_name && (r.point_scope === 'house' || r.point_scope === 'both')) houses[s.house_name] = (houses[s.house_name] || 0) + (r.points_awarded || 0)
   }
-  const { data: tasks, error: tErr } = await supabase.rpc('public_f2f_tasks', { p_from: from, p_to: to })
+  const { data: tasksAll, error: tErr } = await supabase.rpc('public_f2f_tasks', { p_from: from, p_to: to })
+  const tasks = keep(tasksAll, hid)
   const krIds = new Set((tErr ? [] : tasks || []).map(t => t.student_id))
   const { data: notesP, error: nErr } = await supabase.rpc('public_notes_period', { p_from: from, p_to: to })
   const { data: hrP, error: hErr } = await supabase.rpc('public_hr_sessions', { p_from: from, p_to: to })
@@ -77,10 +84,10 @@ async function loadPeriod(from, to) {
     individuals: Object.values(indiv).filter(x => x.total > 0 && (krIds.size === 0 || krIds.has(x.id))).sort((a, b) => b.total - a.total),
     tasks: tErr ? [] : (tasks || []),
     notes: nErr ? null : (notesP || []), // null = function not set up yet -> all-time notes
-    hr: hErr ? [] : (hrP || []), // best heart rate per checked-in session
-    workrate: wErr ? [] : (wrP || []).filter(r => r.sessions >= 2), // avg % of max + above club average (2+ sessions)
-    pdp: pErr ? [] : (pdpP || []), // PDP actions done + tasks completed
-    grip: gErr ? null : (gripP || []), // grip as % of body weight (null = SQL not run yet -> old grip board)
+    hr: hErr ? [] : keep(hrP || [], hid), // best heart rate per checked-in session
+    workrate: wErr ? [] : keep(wrP || [], hid).filter(r => r.sessions >= 2), // avg % of max + above club average (2+ sessions)
+    pdp: pErr ? [] : keep(pdpP || [], hid), // PDP actions done + tasks completed
+    grip: gErr ? null : keep(gripP || [], hid), // grip as % of body weight (null = SQL not run yet -> old grip board)
   }
 }
 
@@ -141,7 +148,8 @@ export default function LeagueBoard({ embedded = false, student = null, onBack, 
         supabase.from('public_results_leaderboard').select('*'), supabase.rpc('public_notes_leaderboard'),
       ])
       if (cancelled) return
-      setCfg(c); setData({ league, month }); setExRows(ex.data || []); setNotesRows(notes.data || []); setLoading(false)
+      const hid = await hiddenIds()
+      setCfg(c); setData({ league, month }); setExRows(keep(ex.data || [], hid)); setNotesRows(notes.data || []); setLoading(false)
     }
     load().catch(() => setLoading(false))
     const refresh = !embedded ? setInterval(() => load().catch(() => {}), 5 * 60000) : null

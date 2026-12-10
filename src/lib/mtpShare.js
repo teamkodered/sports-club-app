@@ -21,6 +21,6 @@ export async function prefillFromOther({ studentId, otherTable, keys }) {
 // does this student do the other discipline too?
 export async function doesBoth(studentId) {
   if (!studentId) return false
-  const { data } = await supabase.from('students').select('is_kr, discipline').eq('id', studentId).maybeSingle()
-  return !!data && !!data.is_kr && data.discipline === 'KRBA'
+  const { data } = await supabase.from('students').select('is_kr, discipline, discipline_codes').eq('id', studentId).maybeSingle()
+  return !!data && !!data.is_kr && (data.discipline === 'KRBA' || /(^|\/)\s*KRBA\s*(\/|$)/i.test(String(data.discipline_codes || '')))
 }
