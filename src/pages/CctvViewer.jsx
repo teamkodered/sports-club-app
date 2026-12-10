@@ -165,6 +165,8 @@ export default function CctvViewer({ embedded = false }) {
     const { data: taggedRows } = await supabase.from('cctv_clip_athletes').select('student_id').eq('clip_id', clip.id)
     setTaggedIds((taggedRows || []).map(r => r.student_id))
 
+    // over 90 days old: moved to the backup drive at the centre (cctv_archive.py)
+    if (clip.archived_at) { setPlaybackLoading(false); setPlaybackError(`Archived -- this clip is on the CCTV backup drive at the centre: KR CCTV Backup\\${clip.backup_path || clip.storage_path}`); return }
     const { data: { session } } = await supabase.auth.getSession()
     const { data, error } = await supabase.functions.invoke('cctv-presigned-url', {
       body: { storage_path: clip.storage_path },
@@ -361,7 +363,7 @@ export default function CctvViewer({ embedded = false }) {
                                   aria-label="Select clip" style={{ position: 'absolute', top: 5, left: 5, margin: 0 }} />
                                 <span style={{ fontSize: 16 }}>▶</span>
                                 <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 13, fontWeight: 700 }}>{wall(clip.recorded_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
-                                {clip.duration_seconds ? <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{Math.round(clip.duration_seconds / 60)} min</span> : null}
+                                {clip.archived_at ? <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>🗄 on backup drive</span> : clip.duration_seconds ? <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{Math.round(clip.duration_seconds / 60)} min</span> : null}
                                 {(clip.flagged_reason || clip.allow_download) && (
                                   <span style={{ position: 'absolute', top: 4, right: 5, fontSize: 9, display: 'flex', gap: 2 }}>
                                     {clip.flagged_reason && <span title="Flagged">🚩</span>}

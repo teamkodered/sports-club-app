@@ -34,6 +34,9 @@ Version 3 (01/10/2026):
     uploaded, just noted in cctv_skipped_clips.
 
 Version 5 (10/12/2026):
+  - Each uploaded clip is also copied to the backup drive (a USB drive with a
+    'KR CCTV Backup' folder). cctv_archive.py then clears clips over 90 days
+    old from R2 once the drive copy is checked.
   - ACTIVITY_ONLY switched on (needs supabase_cctv_skipped_clips.sql run first).
   - Fills gaps: every run looks back GAP_FILL_DAYS (3) and uploads any hour
     that's missing, not only clips newer than the last saved one -- so a
@@ -89,6 +92,13 @@ MAX_BACKLOG_DAYS = 2
 # Quiet clips are NOT recoverable later once the DVR overwrites them.
 # Needs supabase_cctv_skipped_clips.sql run first.
 ACTIVITY_ONLY = True
+
+# Backup drive: every clip that's uploaded is also copied to a USB drive at the
+# centre (no extra internet). The drive is found by a folder with this name in
+# its top level, on any drive letter -- so swapping in a new drive just means
+# creating the folder on it. No drive plugged in = no copy (the sync carries on).
+BACKUP_FOLDER = "KR CCTV Backup"
+BACKUP_MIN_FREE_GB = 20
 
 # Version 5: each run looks back this many days and uploads any hour that's
 # missing (failed / skipped earlier), not just what's newer than the last clip.
@@ -344,10 +354,42 @@ def detect_motion(video_path, scene_threshold=0.10, sample_fps=1):
     return event_count > 0, event_count
 
 
+def find_backup_root():
+    """The 'KR CCTV Backup' folder on whichever drive has it, or None."""
+    import string
+    for letter in string.ascii_uppercase[3:]:   # D: onwards
+        root = f"{letter}:\\{BACKUP_FOLDER}"
+        if os.path.isdir(root):
+            return root
+    return None
+
+
+def backup_copy(storage_path, local_path):
+    """Copy a clip to the backup drive at the same path as in R2. Never fails the sync."""
+    import shutil
+    try:
+        root = find_backup_root()
+        if not root:
+            return
+        dest = os.path.join(root, *storage_path.split("/"))
+        if os.path.exists(dest) and os.path.getsize(dest) == os.path.getsize(local_path):
+            return
+        if shutil.disk_usage(root).free < BACKUP_MIN_FREE_GB * 1024 ** 3:
+            print(f"    Backup drive nearly full -- not copied. Swap in a new drive (create a '{BACKUP_FOLDER}' folder on it).")
+            return
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.copyfile(local_path, dest + ".part")
+        os.replace(dest + ".part", dest)
+        print(f"    Copied to backup drive: {dest}")
+    except Exception as e:
+        print(f"    Backup copy failed ({e}) -- the archive step will fetch it from R2 later.")
+
+
 def upload_and_record(camera_name, start_iso, end_iso, local_path, record_type=None, motion_detected=None, motion_event_count=None, max_retries=3):
     file_size = os.path.getsize(local_path)
     duration = (datetime.fromisoformat(end_iso.replace("Z", "+00:00")) - datetime.fromisoformat(start_iso.replace("Z", "+00:00"))).total_seconds()
     storage_path = f"{camera_name.replace(' ', '_')}/{start_iso.replace(':', '-')}.mp4"
+    backup_copy(storage_path, local_path)
 
     # Camera 01's clips are large enough that the R2 multipart upload
     # was seeing the connection drop partway through (EndpointConnectionError

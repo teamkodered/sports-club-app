@@ -68,8 +68,11 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
       }).filter(x => x && x.cls)
       if (!list.length) { setSessions([]); return }
       const minDate = list[list.length - 1].date, maxDate = list[0].date
-      const { data: clips } = await supabase.from('cctv_clips').select('id, camera_name, recorded_at, duration_seconds, storage_path')
+      // archived clips (on the centre backup drive) can't be played; works before the archive SQL is run too
+      const q = () => supabase.from('cctv_clips').select('id, camera_name, recorded_at, duration_seconds, storage_path')
         .gte('recorded_at', minDate + 'T00:00:00').lte('recorded_at', maxDate + 'T23:59:59').order('recorded_at')
+      let { data: clips, error: ce } = await q().is('archived_at', null)
+      if (ce) clips = (await q()).data
       setSessions(list.map(s => {
         const sm = mins(s.cls.start_time), em = mins(s.cls.end_time) ?? (sm != null ? sm + 60 : null)
         const start = at(s.date, (sm ?? 0) - 10), end = at(s.date, (em ?? 1440) + 10)   // 10 min either side

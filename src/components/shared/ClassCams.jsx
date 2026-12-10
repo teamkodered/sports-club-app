@@ -38,9 +38,10 @@ export default function ClassCams({ date, startTime, endTime }) {
     let gone = false
     setClips(null)
     // CCTV times are the recorder's local clock saved as if UTC -- same day window as the CCTV pages
-    supabase.from('cctv_clips').select('id, camera_name, recorded_at, duration_seconds, storage_path')
+    // archived clips (on the centre backup drive) are left out; falls back if the archive SQL isn't run yet
+    const q = () => supabase.from('cctv_clips').select('id, camera_name, recorded_at, duration_seconds, storage_path')
       .gte('recorded_at', date + 'T00:00:00').lte('recorded_at', date + 'T23:59:59').order('recorded_at')
-      .then(({ data }) => { if (!gone) setClips(data || []) })
+    q().is('archived_at', null).then(async ({ data, error }) => { if (error) data = (await q()).data; if (!gone) setClips(data || []) })
     return () => { gone = true }
   }, [date])
 
