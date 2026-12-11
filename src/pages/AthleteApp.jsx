@@ -3844,7 +3844,7 @@ export default function AthleteApp() {
     }
     if (sectionKey === 'physical') {
       if (!s) return 0
-      return [toEntries(s.running).length > 0, toEntries(s.watt_bike).length > 0, toEntries(s.bodyweight).length > 0, !!s.stretch_flows && (!Array.isArray(s.stretch_flows) || s.stretch_flows.length > 0), !!s.snc, !!s.other_session].filter(Boolean).length
+      return [toEntries(s.running).length > 0, toEntries(s.watt_bike).length > 0, toEntries(s.bodyweight).length > 0, !!s.stretch_flows && (!Array.isArray(s.stretch_flows) || s.stretch_flows.length > 0), !!s.snc, !!s.other_session, toEntries(s.test).length > 0].filter(Boolean).length   // Tests are in Physical too
     }
     if (sectionKey === 'wellbeing') {
       const wb = isToday ? todaysWellbeing : (s?.wellbeing || {})

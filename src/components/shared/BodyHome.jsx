@@ -19,6 +19,16 @@ const SECS = [
     regions: [[0, 20, 25.5, 42], [74.5, 20, 25.5, 42]] },
 ]
 const has = v => Array.isArray(v) ? v.length > 0 : (v && typeof v === 'object' ? Object.values(v).some(x => x !== '' && x != null && x !== false && !(Array.isArray(x) && !x.length)) : !!v)
+// Did this day's log have something for this section? Matches the sections in the app:
+// Video analysis is a Tactical question (saved with the mentality answers), Tests are Physical,
+// and sleep pulled in from a wearable only counts once the athlete confirms it.
+const secHas = (s, w) => {
+  if (s.key === 'mentality') return Object.entries(w.mentality_log || {}).some(([k, v]) => k !== 'videoAnalysis' && has(v))
+  if (s.key === 'tactical') return has(w.tactical) || has(w.mentality_log?.videoAnalysis?.entries)
+  if (s.key === 'wellbeing') return Object.entries(w.wellbeing || {}).some(([k, v]) => !(k === 'sleep' && v?.unconfirmed) && has(v))
+  if (s.key === 'physical') return [...s.fields, 'test'].some(f => has(w[f]))
+  return s.fields.some(f => has(w[f]))
+}
 const tileEl = s => document.querySelector(`.neon-pillar.${s.tile}`)
 
 export default function BodyHome({ sessions = [], gender, openKey }) {
@@ -137,7 +147,7 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
     const week = (sessions || []).filter(s => s.session_date >= from)
     const out = {}, days = {}
     for (const s of SECS) {
-      const hit = week.filter(w => s.fields.some(f => has(w[f])))
+      const hit = week.filter(w => secHas(s, w))
       out[s.key] = Math.min(1, hit.length / 5)
       days[s.key] = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = new Date(mon); d.setDate(mon.getDate() + i); const k = d.toISOString().split('T')[0]; return hit.some(w => w.session_date === k) })
     }
@@ -155,7 +165,7 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
     const now = new Date(), curKey = now.toISOString().slice(0, 7)
     for (const s of SECS) {
       const byMonth = {}
-      ;(sessions || []).forEach(w => { if (s.fields.some(f => has(w[f]))) (byMonth[String(w.session_date).slice(0, 7)] ||= new Set()).add(w.session_date) })
+      ;(sessions || []).forEach(w => { if (secHas(s, w)) (byMonth[String(w.session_date).slice(0, 7)] ||= new Set()).add(w.session_date) })
       const pctOf = mk => { const [y, m] = mk.split('-').map(Number), dim = new Date(y, m, 0).getDate(); return Math.min(100, Math.round(((byMonth[mk]?.size || 0) / (dim / 7 * 5)) * 100)) }
       // streak: completed months back from last month, plus this month once it's reached the mark
       let streak = 0
