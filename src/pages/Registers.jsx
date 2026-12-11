@@ -86,6 +86,30 @@ import StudentProfile from '../components/students/StudentProfile.jsx'
 import { useSyncedPreference } from '../hooks/useSyncedPreference.js'
 import { studentProfileLink } from '../lib/studentLinks.js'
 import AttendanceCalendarModal from '../components/shared/AttendanceCalendarModal.jsx'
+// ⚡ the last register loaded for each type + date, kept while the app is open: opening Registers again
+// shows it straight away while it refreshes underneath (instead of a blank "Loading…")
+const REG_CACHE = new Map()
+// 🕒 the class for "now": the one running, else one starting within 30 minutes, else the next one
+// today, else -- up to 2 hours after the last one -- the last one (to finish marking). Only for today's date.
+function classForNow(classes, dateISO) {
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  if (dateISO !== today) return null
+  const mm = t => (t ? Number(String(t).slice(0, 2)) * 60 + Number(String(t).slice(3, 5)) : null)
+  const mins = now.getHours() * 60 + now.getMinutes()
+  const list = classes.filter(c => c.start_time && !/register/i.test(c.name || ''))   // not the PTs / Leader registers
+    .sort((a, b) => mm(a.start_time) - mm(b.start_time))
+  const endOf = c => mm(c.end_time) ?? mm(c.start_time) + 60
+  // running now (the latest to start), else one starting within 30 minutes
+  const running = list.filter(c => mins >= mm(c.start_time) && mins < endOf(c))
+  if (running.length) return running[running.length - 1]
+  const soon = list.find(c => mm(c.start_time) > mins && mm(c.start_time) - mins <= 30)
+  if (soon) return soon
+  const next = list.find(c => mm(c.start_time) > mins)
+  if (next) return next
+  const last = list[list.length - 1]
+  return last && mins <= endOf(last) + 120 ? last : null
+}
 import ClassCams from '../components/shared/ClassCams.jsx'
 import { ownAttendanceRate, isAttendedType, toLocalISO as toLocalISODate } from '../lib/attendanceDays.js'
 
@@ -414,7 +438,8 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
   const toLocalISO = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   const [attStatsDateFrom, setAttStatsDateFrom] = useState(() => { const d = new Date(); d.setDate(d.getDate() - 28); return toLocalISO(d) })
   const [attStatsDateTo, setAttStatsDateTo] = useState(() => toLocalISO(new Date()))
-  useEffect(() => { loadAttendanceStats() }, [attStatsDateFrom, attStatsDateTo])
+  // the attendance % / last-seen columns: a moment after the register itself, so the two don't queue up together
+  useEffect(() => { const t = setTimeout(loadAttendanceStats, 700); return () => clearTimeout(t) }, [attStatsDateFrom, attStatsDateTo])
   useEffect(() => { loadStudents() }, [regType, date])
   useEffect(() => { oneOffStudentsRef.current = [] }, [date]) // one-off additions are "for this session only" -- shouldn't carry over to a genuinely different day
   // Clear the double-session undo banner when switching date/class --
@@ -679,8 +704,30 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
     const isMonFri = dow === 'Mon' || dow === 'Fri'
     const isTueThu = dow === 'Tue' || dow === 'Thu'
 
-    const { data: allClasses } = await supabase
-      .from('classes').select('*').eq('discipline', disc).eq('active', true).eq('is_custom', false).order('start_time')
+    const cacheKey = `${regType}|${date}`
+    const cached = REG_CACHE.get(cacheKey)
+    const pickClass = (today, dm, mw) => {
+      const all = [...today, ...dm, ...mw].filter(classAllowed)
+      const fromUrl = searchParams.get('class_id')
+      if (fromUrl && all.some(c => c.id === fromUrl)) return fromUrl
+      return classForNow(all, date)?.id || 'all'
+    }
+    if (cached) {
+      // show the last copy straight away; the fresh one below replaces it quietly
+      setTodayClasses(cached.today); setDerbyMooreClasses(cached.dm); setMoorwaysClasses(cached.mw)
+      setClassFilter(pickClass(cached.today, cached.dm, cached.mw))
+      setAttendance({}); setAttSortSnap({}); setSelectedStudents([])
+      setStudents([...cached.students, ...oneOffStudentsRef.current.filter(s => !cached.students.find(x => x.id === s.id))])
+      setExplicitAssignments(cached.assignments)
+      setLoading(false)
+    }
+
+    // classes and students at the same time (they don't depend on each other)
+    const studentsQuery = query.order('id')
+    const [{ data: allClasses }, studentsResult] = await Promise.all([
+      supabase.from('classes').select('*').eq('discipline', disc).eq('active', true).eq('is_custom', false).order('start_time'),
+      fetchAll(() => studentsQuery),   // all of them, in batches of 1,000
+    ])
 
     // Match classes for today by actual day_of_week (handles Mon/Fri, Tue/Thu groups too)
     const fullDayMap = { Sun:'Sunday',Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday' }
@@ -704,13 +751,15 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
     setTodayClasses([...todayFiltered].sort((a, b) => specialRank(a) - specialRank(b) || String(a.start_time).localeCompare(String(b.start_time))))
     setDerbyMooreClasses(derbyMoore)
     setMoorwaysClasses(moorways)
-    setClassFilter('all')
-    setAttendance({})
-    setAttSortSnap({})
-    setSelectedStudents([])
+    const todaySorted = [...todayFiltered].sort((a, b) => specialRank(a) - specialRank(b) || String(a.start_time).localeCompare(String(b.start_time)))
+    if (!cached) {
+      setClassFilter(pickClass(todaySorted, derbyMoore, moorways))   // 🕒 the class on now
+      setAttendance({})
+      setAttSortSnap({})
+      setSelectedStudents([])
+    }
 
-    query = query.order('id')
-    const { data, error } = await fetchAll(() => query)   // all of them, in batches of 1,000
+    const { data } = studentsResult
     const filteredStudents = (data || []).filter(s => s.members?.status !== 'stopped' && s.members?.status !== 'not_started')
     // Re-merges any one-off students added this session back in, since
     // they're not part of the official query above (they're not
@@ -727,6 +776,8 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
     // sessions' weight_before/weight_after, and athlete_profiles'
     // free-text weight_division for comp weight), computed here per
     // student for the whole visible list at once.
+    // weights (only for the weight columns) load in the background -- the register shows without waiting
+    const loadWeights = async () => {
     if (regType === 'kr' || regType === 'krba' || regType === 'allath' || regType === 'class') {
       const allStudentIds = [...filteredStudents, ...stillMissing].map(s => s.id)
       if (allStudentIds.length > 0) {
@@ -792,6 +843,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
     } else {
       setWeightDataByStudent({})
     }
+    }
 
     // Also fetch explicit class assignments (student_class_assignments)
     // for these students -- this is a second, independent source of
@@ -802,16 +854,18 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
     if (filteredStudents.length) {
       // in batches -- one request with every student's id was too long and could fail, leaving
       // nobody matched to their class
-      const ids = filteredStudents.map(s => s.id), assignments = []
-      for (let i = 0; i < ids.length; i += 100) {
-        const { data } = await supabase.from('student_class_assignments').select('*').in('student_id', ids.slice(i, i + 100))
-        assignments.push(...(data || []))
-      }
+      const ids = filteredStudents.map(s => s.id), batches = []
+      for (let i = 0; i < ids.length; i += 100) batches.push(ids.slice(i, i + 100))
+      const results = await Promise.all(batches.map(b => supabase.from('student_class_assignments').select('*').in('student_id', b)))
+      const assignments = results.flatMap(r => r.data || [])
       // only assignments running on the register's date count towards who's in this class
-      setExplicitAssignments((assignments || []).filter(a => assignmentActiveOn(a, date || todayISO())))
+      const active = assignments.filter(a => assignmentActiveOn(a, date || todayISO()))
+      setExplicitAssignments(active)
+      REG_CACHE.set(cacheKey, { today: todaySorted, dm: derbyMoore, mw: moorways, students: filteredStudents, assignments: active })
     } else {
       setExplicitAssignments([])
     }
+    loadWeights()
 
     // Load today's check-ins from attendance table -- scoped to the
     // currently selected class where one is selected, so a mark from
@@ -883,6 +937,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
   // either way.
   useEffect(() => {
     if (regType === 'adhoc') return // no date-scoped live data to sync for the adhoc register
+    syncLiveData()   // this class's marks straight away (e.g. after the class for now is picked)
     const channel = supabase
       .channel(`register-live-${date}-${classFilter}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance', filter: `session_date=eq.${date}` }, () => syncLiveData())
