@@ -7018,8 +7018,7 @@ export default function AthleteApp() {
 
                 return (
                   <>
-                    {/* My session footage moved to the Media page */}
-                    <AthleteFightFootage studentId={student?.id} />
+                    {/* My session footage + fight footage from the coach are on the Media page */}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginBottom: 8 }}>
                       <TopStatCard onNavigate={() => setTab('sessions')} iconImg="/logos/neon/sessions.png" value={sessionsValue} pctValue={`${sessionsPct}%`}
                         hasPct label="Sessions" colour={colour} />
@@ -9510,6 +9509,8 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
           <button onClick={goBackTab} className="btn btn-sm" style={{ marginBottom: 12 }}>← Back</button>
           {/* 🎥 My session footage (moved here from Home) */}
           <MySessionFootage viewerName={`${student?.members?.first_name || ''} ${student?.members?.last_name || ''}`.trim() || null} />
+          {/* 🥊 fight footage the coach shared (moved here from Home) */}
+          <AthleteFightFootage studentId={student?.id} noStudy />
           {/* 📚 Study videos (Media > Study from the coach) -- press to show */}
           <button type="button" className="card" onClick={() => setPickDraft(d => ({ ...d, 'media:study': !d['media:study'] }))}
             style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: 16, marginBottom: 12, cursor: 'pointer', textAlign: 'left', color: 'var(--text)', fontSize: 16, fontWeight: 700 }}>

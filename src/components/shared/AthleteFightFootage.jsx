@@ -18,7 +18,7 @@ import FightFootagePlayer from './FightFootagePlayer.jsx'
 // published clips that are whole-team, or that this exact student is on
 // the viewer list for / tagged as being in (depending on access_mode),
 // regardless of what the signed-in account's broader role can reach.
-export default function AthleteFightFootage({ studentId, onlyStudy = false, title }) {
+export default function AthleteFightFootage({ studentId, onlyStudy = false, noStudy = false, title }) {
   const [footage, setFootage] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [playingUrl, setPlayingUrl] = useState(null)
@@ -42,7 +42,7 @@ export default function AthleteFightFootage({ studentId, onlyStudy = false, titl
         || (item.access_mode === 'select_athletes' && has(item.fight_footage_athletes))
         || (item.access_mode === 'featured' && has(item.fight_footage_featured))
       ))
-      setFootage(onlyStudy ? visible.filter(i => i.kind === 'study') : visible)
+      setFootage(onlyStudy ? visible.filter(i => i.kind === 'study') : noStudy ? visible.filter(i => i.kind !== 'study') : visible)
       setLoaded(true)
     })
   }, [studentId])
