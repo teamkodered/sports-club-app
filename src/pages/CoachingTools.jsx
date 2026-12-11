@@ -1,3 +1,4 @@
+import CoachSessions from '../components/shared/CoachSessions.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import FocusAndFormat from '../components/dashboard/FocusAndFormat.jsx'
 import { keepMedia } from '../lib/filePick.js'
@@ -33,7 +34,7 @@ function inAppVideo(url) {
 const KIND = { doc: { icon: '📄', label: 'Document' }, video: { icon: '🎬', label: 'Video' }, link: { icon: '🔗', label: 'Link' }, page: { icon: '📖', label: 'Handbook / page' } }
 
 export default function CoachingTools() {
-  const { isAdmin, profile } = useAuth()
+  const { isAdmin, profile, pageAccess } = useAuth()
   const [items, setItems] = useState(null)
   const [err, setErr] = useState('')
   const [q, setQ] = useState('')
@@ -113,6 +114,8 @@ export default function CoachingTools() {
       </div>
 
       <SituationCards canEdit={isAdmin} />
+      {/* 🎥 coaches -> their sessions -> watch (only people allowed to see CCTV) */}
+      {(isAdmin || (pageAccess?.('cctv') || 'none') !== 'none') && <CoachSessions />}
       {err && <div className="card" style={{ color: '#E24B4A', marginBottom: 12 }}>{err}</div>}
 
       {/* Current focus + Format (moved from the Dashboard): PKA + KR coaches the original, KRBA coaches KRBA's own, admins both */}

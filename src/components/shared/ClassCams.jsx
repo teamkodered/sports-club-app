@@ -28,8 +28,8 @@ function CamIcon({ dim }) {
   )
 }
 
-export default function ClassCams({ date, startTime, endTime }) {
-  const [open, setOpen] = useState(false) // always opens folded away
+export default function ClassCams({ date, startTime, endTime, startOpen = false }) {
+  const [open, setOpen] = useState(startOpen) // folded away (the register); open straight away when asked (Coaches' sessions)
   const [clips, setClips] = useState(null)
   const [player, setPlayer] = useState(null) // { url, clip, startAt }
   const [busy, setBusy] = useState(null)
