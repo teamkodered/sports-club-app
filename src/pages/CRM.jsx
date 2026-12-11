@@ -555,6 +555,7 @@ export default function CRM() {
   const [expandedEnquiryId, setExpandedEnquiryId] = useState(null)
   const [contactPopupFor, setContactPopupFor] = useState(null)
   const [standingOrderCheckMonth, setStandingOrderCheckMonth] = useState(null)
+  const [krbaSoCheckMonth, setKrbaSoCheckMonth] = useState(undefined)   // 🥊 KRBA's own monthly check (its own statements)
   const [enquiryDraft, setEnquiryDraft] = useState(null)
   const [savingEnquiry, setSavingEnquiry] = useState(false)
   const [linkingEnquiryId, setLinkingEnquiryId] = useState(null)
@@ -1180,14 +1181,19 @@ export default function CRM() {
   }, [students.length])
 
   useEffect(() => {
-    supabase.from('settings').select('value').eq('key', 'standing_order_check_last_done').maybeSingle()
-      .then(({ data }) => setStandingOrderCheckMonth(data?.value || null))
+    supabase.from('settings').select('key, value').in('key', ['standing_order_check_last_done', 'standing_order_check_last_done_krba'])
+      .then(({ data }) => {
+        const m = Object.fromEntries((data || []).map(r => [r.key, r.value]))
+        setStandingOrderCheckMonth(m.standing_order_check_last_done || null)
+        setKrbaSoCheckMonth(m.standing_order_check_last_done_krba || null)
+      })
   }, [])
 
-  async function markStandingOrderCheckDone() {
+  async function markStandingOrderCheckDone(which = 'main') {
     const thisMonth = new Date().toISOString().slice(0, 7) // 'YYYY-MM'
-    await supabase.from('settings').upsert({ key: 'standing_order_check_last_done', value: thisMonth }, { onConflict: 'key' })
-    setStandingOrderCheckMonth(thisMonth)
+    const key = which === 'krba' ? 'standing_order_check_last_done_krba' : 'standing_order_check_last_done'
+    await supabase.from('settings').upsert({ key, value: thisMonth }, { onConflict: 'key' })
+    if (which === 'krba') setKrbaSoCheckMonth(thisMonth); else setStandingOrderCheckMonth(thisMonth)
   }
 
   async function saveAdhocKeywords(next) {
@@ -3445,16 +3451,19 @@ export default function CRM() {
         const thisMonth = new Date().toISOString().slice(0, 7)
         const standingOrderDue = standingOrderCheckMonth !== null && standingOrderCheckMonth !== thisMonth
         const standingOrderNeverChecked = standingOrderCheckMonth === null
+        const krbaSoDue = krbaSoCheckMonth !== undefined && krbaSoCheckMonth !== thisMonth   // 🥊 KRBA statements, checked separately
         const birthdaysToday = birthdays.filter(b => b.daysUntil === 0)
         const birthdaysThisWeek = birthdays.filter(b => b.daysUntil > 0 && b.daysUntil <= 7)
-        const hasAnyReminder = !isHeadCoach && (enqToContact.count > 0 || standingOrderDue || standingOrderNeverChecked || missedActiveCount > 0 || birthdaysToday.length > 0 || birthdaysThisWeek.length > 0)
+        const hasAnyReminder = !isHeadCoach && (enqToContact.count > 0 || standingOrderDue || standingOrderNeverChecked || krbaSoDue || missedActiveCount > 0 || birthdaysToday.length > 0 || birthdaysThisWeek.length > 0)
         if (!hasAnyReminder) return null
         // small tiles side by side: emoji + number + a word -- tap one to go to it (hold / hover for the detail)
         const tiles = [
           enqToContact.count > 0 && { k: 'enq', icon: 'inbox', n: enqToContact.count, label: enqToContact.today > 0 ? `to contact · ${enqToContact.today} new` : 'to contact', colour: '#1D9E75', tab: 'enquiries',
             title: `${enqToContact.today ? `${enqToContact.today} new today. ` : ''}${enqToContact.count} enquiries to contact` },
-          (standingOrderDue || standingOrderNeverChecked) && { k: 'so', icon: 'clipboard', n: '!', label: 'S/O check', colour: '#EF9F27', tab: 'standing_orders',
-            title: `Standing order check ${standingOrderNeverChecked ? 'never marked done' : `not done for ${new Date().toLocaleDateString('en-GB', { month: 'long' })}`} -- press and hold to mark done`, hold: markStandingOrderCheckDone },
+          (standingOrderDue || standingOrderNeverChecked) && { k: 'so', icon: 'clipboard', n: '!', label: 'S/O check', colour: '#EF9F27', tab: 'standing_orders', venue: 'kr-centre',
+            title: `Standing order check (PKA) ${standingOrderNeverChecked ? 'never marked done' : `not done for ${new Date().toLocaleDateString('en-GB', { month: 'long' })}`} -- press and hold to mark done`, hold: () => markStandingOrderCheckDone('main'), holdAsk: 'Mark the standing order check done for this month?' },
+          krbaSoDue && { k: 'so_krba', icon: 'clipboard', n: '!', label: 'KRBA S/O check', colour: '#E24B4A', tab: 'standing_orders', venue: 'krba',
+            title: `KRBA (boxing) standing order check ${krbaSoCheckMonth === null ? 'never marked done' : `not done for ${new Date().toLocaleDateString('en-GB', { month: 'long' })}`} -- press and hold to mark done`, hold: () => markStandingOrderCheckDone('krba'), holdAsk: 'Mark the KRBA standing order check done for this month?' },
           missedActiveCount > 0 && (() => {
             // follows the Missed training filter (group / class) so the number matches the list
             const filtered = mtGroup !== 'all' || mtClass !== 'all'
@@ -3468,8 +3477,8 @@ export default function CRM() {
         return (
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(tiles.length, 4)}, minmax(0, 1fr))`, gap: 8, marginBottom: 20 }}>
             {tiles.map(t => (
-              <button key={t.k} type="button" title={t.title} onClick={() => { if (t.tab === 'birthdays') { setMsgList('birthdays'); setTab('messages'); if (!birthdaysLoaded) loadBirthdays() } else setTab(t.tab) }}
-                onContextMenu={t.hold ? e => { e.preventDefault(); if (confirm('Mark the standing order check done for this month?')) t.hold() } : undefined}
+              <button key={t.k} type="button" title={t.title} onClick={() => { if (t.tab === 'birthdays') { setMsgList('birthdays'); setTab('messages'); if (!birthdaysLoaded) loadBirthdays() } else { if (t.venue) { setSoVenue(t.venue); setVenueFilter(t.venue === 'krba' ? 'krba' : 'krcentre_pka') } setTab(t.tab) } }}
+                onContextMenu={t.hold ? e => { e.preventDefault(); if (confirm(t.holdAsk || 'Mark this done for this month?')) t.hold() } : undefined}
                 style={{ background: t.colour + '18', border: `1px solid ${t.colour}55`, borderRadius: 12, padding: '10px 6px', cursor: 'pointer', fontFamily: 'var(--font-sans)', color: 'var(--text)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minWidth: 0 }}>
                 <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name={t.icon} size={22} color={t.colour} /><b style={{ fontSize: 22, color: t.colour, lineHeight: 1 }}>{t.n}</b></span>
                 <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.25 }}>{t.label}</span>
@@ -4318,7 +4327,8 @@ export default function CRM() {
         <div>
           {/* one pill: the venue -- its bank statements AND its students (press for the next venue) */}
           {(() => {
-            const VENUES = [['kr-centre', 'KR Centre', 'krcentre'], ['derby-moore', 'Derby Moore', 'derbymoore'], ['moorways', 'Moorways', 'moorways']]
+            // KR Centre = PKA only; KRBA (boxing) has its own statements, students and check
+            const VENUES = [['kr-centre', 'KR Centre PKA', 'krcentre_pka'], ['krba', 'KRBA boxing', 'krba'], ['derby-moore', 'Derby Moore', 'derbymoore'], ['moorways', 'Moorways', 'moorways']]
             const pill = { minHeight: 42, width: 280, maxWidth: '100%', padding: '0 16px', borderRadius: 21, fontSize: 14, cursor: 'pointer', fontFamily: 'var(--font-sans)', fontWeight: 700,
               border: '1px solid #378ADD', background: '#378ADD22', color: '#378ADD', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }
             if (isHeadCoach) return null   // their venue is fixed

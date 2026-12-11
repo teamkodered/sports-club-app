@@ -6,17 +6,30 @@ import { createPortal } from 'react-dom'
 // old section tiles did (the section's own tile button is pressed), so every question, graph, result,
 // PDP list and focus picker is unchanged -- the open section slides out of the square, then down;
 // closing plays it backwards. Tiles for closed sections are hidden while this is on (CSS: .kc-bh).
+// Where the arms (and gloves) end and the torso / shorts start, worked out from both figures -- the arms
+// curve in and the shorts sit partly under the gloves, so straight lines coloured bits of the wrong section
+// (e.g. the shorts' sides in Physical yellow). [y, distance in from that side's edge], in % of the figure.
+const EDGE_L = [[20, 28], [30, 28], [32, 26.8], [34, 25], [36, 25.5], [38, 25], [39, 27], [44, 27], [50, 25.5], [52, 25.3], [55, 24], [57, 22.3], [59, 20.5], [62, 20.5]]
+const EDGE_R = [[20, 28.5], [30, 28.5], [32, 27], [34, 25.5], [36, 26.8], [38, 26.2], [39, 27], [44, 27], [50, 25.5], [52, 26.4], [55, 25.1], [57, 23.7], [59, 21.7], [62, 21.7]]
+const L = EDGE_L.map(([y, d]) => [d, y]), R = EDGE_R.map(([y, d]) => [100 - d, y])
+const upTo = (pts, a, b) => pts.filter(([, y]) => y >= a && y <= b)
+const ARM_L = [[0, 20], ...L, [0, 62]]
+const ARM_R = [[100, 20], ...R, [100, 62]]
+const TORSO = [[25.5, 17], [74.5, 17], [74.5, 20], ...upTo(R, 20, 39), ...upTo(L, 20, 39).reverse(), [25.5, 20]]
+const SHORTS = [...upTo(L, 39, 62), ...upTo(R, 39, 62).reverse()]
+// a region's shape as a CSS clip-path, in the region's own box
+const clipOf = ([x, y, w, h, pts]) => pts ? `polygon(${pts.map(([px, py]) => `${((px - x) / w * 100).toFixed(2)}% ${((py - y) / h * 100).toFixed(2)}%`).join(', ')})` : undefined
 const SECS = [
   { key: 'technique', tile: 'neon-bl',     label: 'Technical',  colour: '#2F6BFF', icon: '/logos/neon/technical.png',  fields: ['techniques'],
-    regions: [[25.5, 39, 49, 23], [18, 62, 64, 34]] },
+    regions: [[20.5, 39, 57.8, 23, SHORTS], [18, 62, 64, 34]] },
   { key: 'mentality', tile: 'neon-tl',     label: 'Mentality',  colour: '#22B14C', icon: '/logos/neon/mentality.png',  fields: ['mentality_log'],
     regions: [[34, 0, 16, 17]] },
   { key: 'tactical',  tile: 'neon-tr',     label: 'Tactical',   colour: '#FF2A2A', icon: '/logos/neon/tactical.png',   fields: ['tactical'],
     regions: [[50, 0, 16, 17]] },
   { key: 'wellbeing', tile: 'neon-bottom', label: 'Foundation', colour: '#C93BFF', icon: '/logos/neon/foundation.png', fields: ['wellbeing'],
-    regions: [[25.5, 17, 49, 22]] },   // torso only (no strip along the feet)
+    regions: [[25, 17, 50, 22, TORSO]] },   // torso only (no strip along the feet)
   { key: 'physical',  tile: 'neon-br',     label: 'Physical',   colour: '#E6B800', icon: '/logos/neon/physical.png',   fields: ['running', 'watt_bike', 'bodyweight', 'stretch_flows', 'snc', 'other_session'],
-    regions: [[0, 20, 25.5, 42], [74.5, 20, 25.5, 42]] },
+    regions: [[0, 20, 28, 42, ARM_L], [71.5, 20, 28.5, 42, ARM_R]] },
 ]
 const has = v => Array.isArray(v) ? v.length > 0 : (v && typeof v === 'object' ? Object.values(v).some(x => x !== '' && x != null && x !== false && !(Array.isArray(x) && !x.length)) : !!v)
 // Did this day's log have something for this section? Matches the sections in the app:
@@ -363,13 +376,13 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
           <div className="kc-bh-fig" style={{ filter: openKey ? 'none' : `drop-shadow(0 0 6px ${glow}88) drop-shadow(0 0 14px ${glow}44)` }}>
             <div className="kc-bh-mask" style={{ WebkitMaskImage: `url(${fig})`, maskImage: `url(${fig})` }}>
               {SECS.map(s => s.regions.map(([x, y, w, h], i) => (
-                <div key={s.key + i} style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`,
+                <div key={s.key + i} style={{ position: 'absolute', left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, clipPath: clipOf(s.regions[i]),
                   background: `linear-gradient(to top, ${s.colour} ${prog[s.key] * 100}%, #4a4a4a ${prog[s.key] * 100}%)` }} />
               )))}
             </div>
             {SECS.map(s => s.regions.map(([x, y, w, h], i) => (
               <button key={'h' + s.key + i} type="button" aria-label={s.label} onPointerDown={press} onClick={() => open(s)}
-                style={{ all: 'unset', cursor: 'pointer', position: 'absolute', left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }} />
+                style={{ all: 'unset', cursor: 'pointer', position: 'absolute', left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, clipPath: clipOf(s.regions[i]) }} />
             )))}
           </div>
           <div className="kc-bh-tot">Week · {overall}% overall</div>

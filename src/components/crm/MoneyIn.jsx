@@ -151,7 +151,7 @@ export default function MoneyIn({ adhocKeywords = [] }) {
         {(() => { const V = [['month', 'Monthly'], ['quarter', 'Quarterly'], ['year', 'Annual']], i = Math.max(0, V.findIndex(x => x[0] === view))
           return <button type="button" style={pill(true)} title="Press for the next view" onClick={() => setView(V[(i + 1) % V.length][0])}>{V[i][1]} ↻</button> })()}
         <select value={venue} onChange={e => setVenue(e.target.value)} aria-label="Venue" style={{ fontSize: 13 }}>
-          <option value="all">All money</option><option value="kr-centre">KR Centre statements</option><option value="derby-moore">Derby Moore statements</option><option value="moorways">Moorways statements</option>
+          <option value="all">All money</option><option value="kr-centre">KR Centre (PKA) statements</option><option value="krba">KRBA statements</option><option value="derby-moore">Derby Moore statements</option><option value="moorways">Moorways statements</option>
         </select>
         <select value={soMode} onChange={e => setSoMode(e.target.value)} aria-label="How standing orders are counted" style={{ fontSize: 13 }} title="Statement month: each statement's payments in the month it's for. Date paid: each payment in the month it reached the bank.">
           <option value="statement">S/O by statement month</option><option value="paid">S/O by date paid</option>
