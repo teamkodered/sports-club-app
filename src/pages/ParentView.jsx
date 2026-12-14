@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { openMemberDoc } from '../lib/memberDocs.js'
 import { subscribePush, pushPermission } from '../lib/pushSubscribe.js'
+import ShowSignupCard from '../components/shared/ShowSignupCard.jsx'
 
 // Parent screen: one parent login, any number of children (linked only through a coach's invite).
 // The database decides what's visible: a child aged 16+ with their own login shows attendance,
@@ -97,6 +98,9 @@ export default function ParentView() {
       </div>
 
       {sent && <div className="pv-sent">{sent}</div>}
+
+      {/* 🎭 a show open for sign-ups (each child signs up separately) */}
+      <ShowSignupCard studentIds={children.map(c => c.id)} />
 
       {/* 📲 phone notifications -- your child's morning / day / evening / night to-do */}
       {!pushOn && (

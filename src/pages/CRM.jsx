@@ -21,6 +21,7 @@ import PostsPanel from '../components/crm/PostsPanel.jsx'
 import WinBackPanel from '../components/crm/WinBackPanel.jsx'
 import MarketingReport from '../components/crm/MarketingReport.jsx'
 import AdminPushToggle from '../components/shared/AdminPushToggle.jsx'
+import ShowAdmin from '../components/crm/ShowAdmin.jsx'
 import AwardsPanel from '../components/crm/AwardsPanel.jsx'
 import { INTEREST_GROUPS, interestOf, nextDateForDay, introOf, interestClassOf, matchIntrosFromCalendar } from '../lib/enquiryInterest.js'
 import { viewAsVenueScope } from '../lib/viewAsScope.js'
@@ -320,7 +321,7 @@ export default function CRM() {
   const [enqVenue, setEnqVenue] = useState('all')
   const [enqSearch, setEnqSearch] = useState('')   // Enquiries search: name, phone, email, who it's for, notes   // admin's venue filter on enquiries
   const location = useLocation()
-  const DEFAULT_TAB_ORDER = ['standing_orders', 'missed_training', 'stopped_training', 'grading_requests', 'birthdays', 'enquiries', 'trackers', 'messages', 'email', 'courses', 'parent_requests', 'sell', 'sales', 'stock', 'level_up', 'awards', 'marketing', 'posts', 'winback', 'mreport']
+  const DEFAULT_TAB_ORDER = ['standing_orders', 'missed_training', 'stopped_training', 'grading_requests', 'birthdays', 'enquiries', 'trackers', 'messages', 'email', 'courses', 'parent_requests', 'sell', 'sales', 'stock', 'level_up', 'awards', 'marketing', 'posts', 'winback', 'mreport', 'shows']
   const [tabOrder, setTabOrder] = useSyncedPreference('crm_tab_order', DEFAULT_TAB_ORDER)
   // Adds any newly-introduced tab that predates a saved order, and
   // drops any that no longer exist, rather than silently hiding/
@@ -3492,6 +3493,7 @@ export default function CRM() {
         const TAB_DEFS = {
           level_up: { label: 'Level Up', colour: '#E24B4A', onSelect: () => setTab('level_up') },
           awards: { label: '🏆 Awards', colour: '#EF9F27', onSelect: () => setTab('awards') },
+          shows: { label: '🎭 Shows', colour: '#FF5A57', onSelect: () => setTab('shows') },
           marketing: { label: '📣 Marketing', colour: '#EC4899', onSelect: () => goView(groupViews?.marketing || 'marketing') },
           posts: { label: '📸 Posts', colour: '#A855F7', onSelect: () => setTab('posts') },
           winback: { label: '🔁 Win back', colour: '#F97316', onSelect: () => setTab('winback') },
@@ -3558,7 +3560,7 @@ export default function CRM() {
               if (key === 'sales' || key === 'stock') return null   // inside Shop now
               if (['awards', 'level_up', 'posts', 'email', 'parent_requests', 'missed_training', 'winback'].includes(key)) return null   // inside Gradings & Awards / Marketing / Messages
               if (key === 'stopped_training' && isAdmin) return null   // admins: it's Win back → Stopped now (coaches without Win back keep it)
-              if ((key === 'marketing' || key === 'posts' || key === 'winback') && !isAdmin) return null   // campaigns and spend: admin only
+              if ((key === 'marketing' || key === 'posts' || key === 'winback' || key === 'shows') && !isAdmin) return null   // campaigns and spend: admin only
               const active = tab === key || (CRM_GROUPS[key] || []).includes(tab)
               return (
                 <button key={key} data-tab-key={key}
@@ -3697,6 +3699,7 @@ export default function CRM() {
         </div>
       )}
       {tab === 'parent_requests' && <ParentRequestsPanel onCount={setParentReqCount} />}
+      {tab === 'shows' && isAdmin && <ShowAdmin />}
 
       {tab === 'enquiries' && (
         <div>

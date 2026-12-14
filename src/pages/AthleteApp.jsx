@@ -16,6 +16,7 @@ import SaveBar from '../components/shared/SaveBar.jsx'
 import LabResults from '../components/shared/LabResults.jsx'
 import StatHeader, { rememberStat } from '../components/shared/StatHeader.jsx'
 import SwipeHint from '../components/shared/SwipeHint.jsx'
+import ShowSignupCard from '../components/shared/ShowSignupCard.jsx'
 import BodyHome from '../components/shared/BodyHome.jsx'
 import ActivityTimer from '../components/shared/ActivityTimer.jsx'
 import { SLOTS, SLOT_OF, slotPrefs, currentSlot, toMin, dailyMentalPick } from '../lib/slots.js'
@@ -7134,6 +7135,8 @@ export default function AthleteApp() {
                         </div>
                       )
                     })()}
+                    {/* 🎭 a show open for sign-ups */}
+                    <ShowSignupCard studentIds={[student?.id]} />
                     {/* New home: boxer figure + square section buttons (the section tiles below open from the squares) */}
                     <BodyHome sessions={sessions} gender={student?.gender}
                       openKey={showTechniqueSection ? 'technique' : showMentalitySection ? 'mentality' : showTacticalSection ? 'tactical' : showWellbeingSection ? 'wellbeing' : showPhysicalSection ? 'physical' : null} />

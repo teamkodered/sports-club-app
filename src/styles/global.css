@@ -2417,3 +2417,36 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 .neon-q-focus-row > .neon-q-focus { margin: 0; display: inline-block; flex-shrink: 0; }
 .neon-q-focus-row > .neon-q-focus-sub { margin: 0; display: inline; text-align: left; }
 .kc-others-btn { font-size: 11px !important; align-self: center; }
+
+/* 🎭 Show sign-up (athlete + parent apps) */
+.ss-card { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; border: 1px solid #FF5A5766; }
+.ss-kicker { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #FF5A57; text-transform: uppercase; }
+.ss-sub { font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
+.ss-done { font-size: 12px; color: #1D9E75; font-weight: 600; margin-top: 2px; }
+.ss-back { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+.ss-sheet { width: 100%; max-width: 520px; max-height: calc(var(--kc-vh, 1vh) * 92); overflow-y: auto; box-sizing: border-box; background: var(--bg); border-radius: 16px 16px 0 0; border-top: 3px solid #FF5A57; padding: 16px 16px calc(20px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
+.ss-title { margin: 2px 0 4px; font-size: 24px; }
+.ss-sec { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.ss-lab { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: var(--text-secondary); }
+.ss-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; align-items: center; }
+.ss-grid > span { color: var(--text-secondary); }
+.ss-grid input { min-height: 40px; font-size: 15px; }
+.ss-link { background: none; border: none; color: #FF5A57; font-size: 12px; cursor: pointer; padding: 0 0 0 6px; }
+.ss-q { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.ss-seg { display: flex; gap: 6px; }
+.ss-seg button, .ss-col button { flex: 1; min-height: 44px; border-radius: 12px; border: 1px solid var(--border-strong, #3A434C); background: transparent; color: var(--text); font: 600 14px var(--font-sans); cursor: pointer; padding: 0 10px; }
+.ss-col { display: flex; flex-direction: column; gap: 6px; }
+.ss-col button { text-align: left; }
+.ss-seg button.on, .ss-col button.on { border-color: #FF5A57; background: #FF5A5722; font-weight: 700; }
+.ss-step { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.ss-step small { display: block; font-size: 12px; color: var(--text-secondary); }
+.ss-step button { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border-strong, #3A434C); background: transparent; color: var(--text); font: 700 20px var(--font-sans); cursor: pointer; }
+.ss-step > span { width: 28px; text-align: center; font-size: 18px; font-weight: 700; }
+.ss-total { display: flex; align-items: baseline; border-top: 1px solid var(--border); padding-top: 10px; font-size: 14px; color: var(--text-secondary); }
+.ss-total span { flex: 1; }
+.ss-total b { font-size: 20px; color: var(--text); }
+.ss-ack { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; line-height: 1.45; }
+.ss-ack input { width: 22px; height: 22px; flex-shrink: 0; margin-top: 1px; }
+.ss-msg { font-size: 13px; color: #E24B4A; }
+.ss-msg.ok { color: #1D9E75; }
+.ss-send { min-height: 48px; font-size: 16px; }
