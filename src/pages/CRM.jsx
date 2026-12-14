@@ -22,6 +22,7 @@ import WinBackPanel from '../components/crm/WinBackPanel.jsx'
 import MarketingReport from '../components/crm/MarketingReport.jsx'
 import AdminPushToggle from '../components/shared/AdminPushToggle.jsx'
 import ShowAdmin from '../components/crm/ShowAdmin.jsx'
+import NoticesPanel from '../components/shared/NoticesPanel.jsx'
 import AwardsPanel from '../components/crm/AwardsPanel.jsx'
 import { INTEREST_GROUPS, interestOf, nextDateForDay, introOf, interestClassOf, matchIntrosFromCalendar } from '../lib/enquiryInterest.js'
 import { viewAsVenueScope } from '../lib/viewAsScope.js'
@@ -289,7 +290,7 @@ export default function CRM() {
   const [msgList, setMsgList] = useSyncedPreference('crm_messages_list', 'all')
   const [shopView, setShopView] = useSyncedPreference('crm_shop_view', 'sell')
   // combined tabs: the tab in the bar -> the views inside it; each remembers its last view
-  const CRM_GROUPS = { enquiries: ['enquiries', 'missed_training', 'winback'], grading_requests: ['grading_requests', 'awards', 'level_up'], marketing: ['marketing', 'posts'], messages: ['messages', 'email', 'parent_requests'] }
+  const CRM_GROUPS = { enquiries: ['enquiries', 'missed_training', 'winback'], grading_requests: ['grading_requests', 'awards', 'level_up'], marketing: ['marketing', 'posts'], messages: ['messages', 'email', 'parent_requests'], courses: ['courses', 'shows'] }
   const [groupViews, setGroupViews] = useSyncedPreference('crm_group_views', {})
   // switching views: keep the pill where it was on the screen (no jumping up or down)
   const viewPillRef = useRef(null)
@@ -3511,7 +3512,7 @@ export default function CRM() {
           trackers:         { label: '📊 Reports', colour: '#06B6D4', onSelect: () => { setTab('trackers'); if (!enquiriesLoaded) loadEnquiries(); if (!leadSourcesLoaded) loadLeadSources(); if (!joinsStopsLoaded) loadJoinsVsStops(); if (!trainedPerDayLoaded) loadTrainedPerDay() } },
           messages:         { label: `Messages${parentReqCount > 0 ? ` · ${parentReqCount} requests` : ''}${birthdays.length > 0 ? ` · ${birthdays.length} birthdays` : ''}`, colour: '#6366F1', onSelect: () => { goView(groupViews?.messages || 'messages'); if (!birthdaysLoaded) loadBirthdays() } },
           email:            { label: 'Email', colour: '#14B8A6', onSelect: () => { setTab('email'); if (!inboxLoaded) loadInbox() } },
-          courses:          { label: 'Notices', colour: '#64748B', onSelect: () => navigate('/calendar#notices') },
+          courses:          { label: '📌 Notices & shows', colour: '#64748B', onSelect: () => goView(groupViews?.courses || 'courses') },
         }
 
         // Long-press (450ms) then drag horizontally to reorder tabs --
@@ -3556,11 +3557,11 @@ export default function CRM() {
               if (isHeadCoach && !HEAD_COACH_TABS.includes(key)) return null
               if (key === 'mreport') return null   // now the top of 📊 Reports
               if (key === 'birthdays') return null   // now a list inside Messages
-              if (key === 'courses') return null   // Notices moved to the Calendar page
               if (key === 'sales' || key === 'stock') return null   // inside Shop now
               if (['awards', 'level_up', 'posts', 'email', 'parent_requests', 'missed_training', 'winback'].includes(key)) return null   // inside Gradings & Awards / Marketing / Messages
               if (key === 'stopped_training' && isAdmin) return null   // admins: it's Win back → Stopped now (coaches without Win back keep it)
-              if ((key === 'marketing' || key === 'posts' || key === 'winback' || key === 'shows') && !isAdmin) return null   // campaigns and spend: admin only
+              if (key === 'shows') return null   // inside Notices & shows
+              if ((key === 'marketing' || key === 'posts' || key === 'winback') && !isAdmin) return null   // campaigns and spend: admin only
               const active = tab === key || (CRM_GROUPS[key] || []).includes(tab)
               return (
                 <button key={key} data-tab-key={key}
@@ -3592,6 +3593,7 @@ export default function CRM() {
         const V = {
           enquiries: [['enquiries', 'Enquiries', 'inbox', '#1D9E75'], ['missed_training', `Missed training${missedActiveCount ? ` · ${(mtGroup !== 'all' || mtClass !== 'all') ? mtActiveRows.length : missedActiveCount}` : ''}`, 'alert', '#EF9F27'],
             ...(isAdmin ? [['winback', 'Win back', 'refresh', '#EF9F27']] : [])],
+          courses: [['courses', 'Notices', 'calendar', '#64748B'], ...(isAdmin ? [['shows', 'Shows', 'star', '#FF5A57']] : [])],
           grading_requests: [['grading_requests', 'Gradings', 'medal', '#8B5CF6'], ['awards', 'Awards', 'medal', '#EF9F27'], ['level_up', 'Level Up', 'refresh', '#E24B4A']],
           marketing: [['marketing', 'Campaigns', 'chat', '#EC4899'], ['posts', 'Posts', 'share', '#A855F7']],
           messages: [['messages:all', 'All students', 'users', '#6366F1'], ['messages:birthdays', `Birthdays (next 4 weeks)${birthdays.length ? ` · ${birthdays.length}` : ''}`, 'cake', '#378ADD'],
@@ -6483,7 +6485,8 @@ export default function CRM() {
         </div>
       )}
 
-      {tab === 'courses' && (() => { setTimeout(() => navigate('/calendar#notices'), 0); return null })()}
+      {/* 📌 Notices (courses, gradings, seminars) -- also on the Calendar page */}
+      {tab === 'courses' && <NoticesPanel />}
 
       {addingNoteForStudent && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }}

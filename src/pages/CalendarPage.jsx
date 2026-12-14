@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import KcIcon from '../components/shared/KcIcon.jsx'
 import NoticesPanel from '../components/shared/NoticesPanel.jsx'
+import ShowAdmin from '../components/crm/ShowAdmin.jsx'
 import EventsStrip, { eventTitle } from '../components/shared/EventsStrip.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { supabase } from '../lib/supabase.js'
@@ -20,6 +21,7 @@ function toDateStr(d) { return d.toISOString().split('T')[0] }
 // stays consistent with what an athlete sees on their own profile.
 export default function CalendarPage() {
   const { isAdmin, pageAccess } = useAuth()
+  const [noticeView, setNoticeView] = useState(() => (typeof window !== 'undefined' && window.location.hash === '#shows') ? 'shows' : 'notices')   // 📌 notices / 🎭 shows
   // 🎥 camera buttons on each session (same as the phone register): CCTV access, KR Centre classes only
   const canCctv = (pageAccess?.('cctv') || 'none') !== 'none'
   const atKrCentre = c => !/derby moore|moorway/i.test(c.name || '')
@@ -67,7 +69,9 @@ export default function CalendarPage() {
     setClasses(c || [])
     setHolidays(h || [])
     setFixtures(f || [])
-    setCourses(co || [])
+    // 🎭 shows (End of Year Show…) sit on the calendar with the courses
+    const { data: sh } = await supabase.from('show_events').select('id, name, event_date, venue, status').not('event_date', 'is', null)
+    setCourses([...(co || []), ...(sh || []).filter(x => x.status !== 'draft').map(x => ({ id: 'show-' + x.id, title: '🎭 ' + x.name, start_date: x.event_date, location: x.venue, isShow: true }))])
     setLoading(false)
   }
 
@@ -701,8 +705,8 @@ export default function CalendarPage() {
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                   {selectedCourses.map(c => (
-                    <a key={c.id} href="/crm" style={{ padding: '6px 10px', background: '#8B5CF612', borderRadius: 'var(--radius)', textDecoration: 'none', color: 'inherit', display: 'flex', gap: 8, alignItems: 'center' }}>
-                      {c.poster_url ? <img src={c.poster_url} alt="" style={{ width: 32, height: 32, borderRadius: 6, objectFit: 'cover' }} /> : <span style={{ fontSize: 18 }}>🎓</span>}
+                    <a key={c.id} href={c.isShow ? '/calendar#shows' : '/crm'} onClick={c.isShow ? () => setNoticeView('shows') : undefined} style={{ padding: '6px 10px', background: '#8B5CF612', borderRadius: 'var(--radius)', textDecoration: 'none', color: 'inherit', display: 'flex', gap: 8, alignItems: 'center' }}>
+                      {c.poster_url ? <img src={c.poster_url} alt="" style={{ width: 32, height: 32, borderRadius: 6, objectFit: 'cover' }} /> : <span style={{ fontSize: 18 }}>{c.isShow ? '🎭' : '🎓'}</span>}
                       <div>
                         <span style={{ fontSize: 12, fontWeight: 600, display: 'block' }}>{c.title}</span>
                         {c.location && <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{c.location}</span>}
@@ -716,9 +720,16 @@ export default function CalendarPage() {
         </div>
       )}
       {/* 📌 Notices (courses, gradings, seminars) -- moved here from CRM; they show on this calendar */}
-      <details className="card" style={{ marginTop: 16, padding: '10px 14px' }} open={typeof window !== 'undefined' && window.location.hash === '#notices'}>
-        <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 15, minHeight: 32, display: "flex", alignItems: "center", gap: 6 }}><KcIcon name="calendar" size={18} color="#64748B" /> Notices -- courses, gradings &amp; seminars</summary>
-        <div style={{ marginTop: 12 }}><NoticesPanel /></div>
+      <details className="card" style={{ marginTop: 16, padding: '10px 14px' }} open={typeof window !== 'undefined' && (window.location.hash === '#notices' || window.location.hash === '#shows')}>
+        <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 15, minHeight: 32, display: "flex", alignItems: "center", gap: 6 }}><KcIcon name="calendar" size={18} color="#64748B" /> Notices &amp; shows -- courses, gradings, seminars, shows</summary>
+        {isAdmin && (
+          <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>
+            {[['notices', '📌 Notices'], ['shows', '🎭 Shows']].map(([k, l]) => (
+              <button key={k} type="button" className={`btn btn-sm${noticeView === k ? ' btn-primary' : ''}`} onClick={() => setNoticeView(k)}>{l}</button>
+            ))}
+          </div>
+        )}
+        <div style={{ marginTop: 12 }}>{isAdmin && noticeView === 'shows' ? <ShowAdmin /> : <NoticesPanel />}</div>
       </details>
     </div>
   )
