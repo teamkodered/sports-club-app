@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { fetchAll } from '../../lib/fetchAll.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
+import ShowFeedbackAdmin from './ShowFeedbackAdmin.jsx'
 import { SHOW_QUESTIONS, SPONSOR_OPTS, RAFFLE_OPTS, ageOn, gradeOf, gradeRank, venueOf, money, showDate, isOpen } from '../../lib/shows.js'
 
 // 🎭 Shows (CRM, admins): set a show up -> open sign-ups (it shows on Home in the athlete + parent apps) ->
@@ -208,6 +209,8 @@ export default function ShowAdmin() {
           </>}
         </div>
       )}
+
+      {ev && <ShowFeedbackAdmin ev={ev} canEdit={isAdmin} onChanged={patch => setEvents(list => list.map(e => e.id === ev.id ? { ...e, ...patch } : e))} />}
 
       {ev && (<>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(100px, 1fr))', gap: 8 }}>

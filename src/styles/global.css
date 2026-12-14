@@ -2450,3 +2450,23 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 .ss-msg { font-size: 13px; color: #E24B4A; }
 .ss-msg.ok { color: #1D9E75; }
 .ss-send { min-height: 48px; font-size: 16px; }
+
+/* 🎭 Show feedback (public page) */
+.sf-page { min-height: 100vh; background: var(--bg-tertiary, var(--bg)); padding: 20px 14px 40px; box-sizing: border-box; }
+.sf-wrap { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.sf-wrap .card { margin: 0; }
+.sf-head { border-top: 6px solid #B3123A; }
+.sf-head h1 { font-size: 26px; margin: 4px 0 8px; }
+.sf-head p { font-size: 14px; line-height: 1.5; color: var(--text-secondary); margin: 0; }
+.sf-logo { height: 48px; display: block; }
+.sf-q { display: flex; flex-direction: column; gap: 10px; font-size: 15px; }
+.sf-q i { color: #E24B4A; font-style: normal; }
+.sf-q small { font-size: 12px; color: #1D9E75; }
+.sf-q textarea, .sf-q input { font-size: 15px; min-height: 44px; }
+.sf-seg { display: flex; gap: 8px; }
+.sf-col { display: flex; flex-direction: column; gap: 6px; }
+.sf-seg button, .sf-col button { flex: 1; min-height: 46px; border-radius: 12px; border: 1px solid var(--border-strong, #3A434C); background: transparent; color: var(--text); font: 600 15px var(--font-sans); cursor: pointer; padding: 0 12px; text-align: left; }
+.sf-seg button { text-align: center; }
+.sf-seg button.on, .sf-col button.on { border-color: #B3123A; background: #B3123A22; font-weight: 700; }
+.sf-err { color: #E24B4A; font-size: 14px; }
+.sf-send { min-height: 50px; font-size: 16px; justify-content: center; }

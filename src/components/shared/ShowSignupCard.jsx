@@ -23,6 +23,15 @@ export default function ShowSignupCard({ studentIds = [] }) {
   const [msg, setMsg] = useState('')
   const ids = studentIds.filter(Boolean)
   const key = ids.join(',')
+  // 💬 a show asking for feedback (once it's over)
+  const [fbEvents, setFbEvents] = useState([])
+  useEffect(() => {
+    if (!ids.length) return
+    supabase.from('show_events').select('id, name').eq('feedback_open', true).then(({ data, error }) => {
+      if (error) return
+      setFbEvents((data || []).filter(e => { try { return !localStorage.getItem(`kc_show_fb_${e.id}`) } catch { return true } }))
+    })
+  }, [key])
 
   useEffect(() => {
     if (!ids.length) return
@@ -51,7 +60,13 @@ export default function ShowSignupCard({ studentIds = [] }) {
     setPhone(had?.contact_phone || profile?.phone || '')
     setEditPhone(false)
   }
-  if (!events.length || !kids.length) return null
+  const fbCards = fbEvents.map(e => (
+    <div key={'fb' + e.id} className="card ss-card">
+      <div style={{ flex: 1, minWidth: 0 }}><div className="ss-kicker">🎭 {e.name}</div><div className="ss-sub">How was it? A minute of feedback helps us plan the next one.</div></div>
+      <a className="btn btn-primary" href={`/show-feedback?e=${e.id}`}>Give feedback</a>
+    </div>
+  ))
+  if (!events.length || !kids.length) return fbCards.length ? <>{fbCards}</> : null
 
   const kid = kids.find(k => k.id === who)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -103,6 +118,7 @@ export default function ShowSignupCard({ studentIds = [] }) {
 
   return (
     <>
+      {fbCards}
       {events.map(ev => {
         const done = kids.filter(k => mine[`${ev.id}|${k.id}`])
         return (
