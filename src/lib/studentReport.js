@@ -2,6 +2,26 @@
 // (saved as a snapshot and shown by StudentReportView). Staff-side only (needs staff access).
 import { supabase } from './supabase.js'
 import { ownAttendanceRate, toLocalISO } from './attendanceDays.js'
+import { beltRank } from './belts.js'
+
+const monthsBetween = (a, b) => (new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / (864e5 * 30.44)
+
+// every grading we know of: results recorded in the app (grading_history), plus earlier gradings filed in
+// the app whose belt the student now holds (a pass that was never ticked off). Deduped by date + belt.
+function gradingsFrom(hist, exprs, currentBelt) {
+  const out = [], seen = new Set()
+  const add = g => { const k = `${g.grading_date}|${String(g.to_belt).toLowerCase()}`; if (!g.grading_date || !g.to_belt || seen.has(k)) return; seen.add(k); out.push(g) }
+  ;(hist || []).filter(h => h.result === 'pass').forEach(h => add({ grading_date: h.grading_date, from_belt: h.from_belt, to_belt: h.to_belt, result: 'Pass' }))
+  const today = toLocalISO(new Date())
+  ;(exprs || []).filter(e => e.grading_date && e.grading_date < today && !e.result && e.grading_for && beltRank(currentBelt) >= 0 && beltRank(e.grading_for) >= 0 && beltRank(currentBelt) >= beltRank(e.grading_for))
+    .forEach(e => add({ grading_date: e.grading_date, from_belt: e.current_belt, to_belt: e.grading_for, result: 'Pass' }))
+  return out.sort((a, b) => a.grading_date.localeCompare(b.grading_date))
+}
+// how long each belt took: from the grading before it (or the start date for the first)
+function withDurations(list, startDate) {
+  // (the first one only counts from the start date if it was their first belt -- older gradings may not be in the app)
+  return list.map((g, i) => { const prev = i ? list[i - 1].grading_date : (!g.from_belt || /ungraded|beginner|white/i.test(g.from_belt) ? startDate : null); return { ...g, months: prev && prev < g.grading_date ? +monthsBetween(prev, g.grading_date).toFixed(1) : null } })
+}
 
 export const REPORT_SECTIONS = [
   ['attendance', 'Attendance'], ['grades', 'Grades'], ['points', 'Points & reasons'], ['awards', 'Awards & events'], ['athlete', 'Athlete section'],
@@ -30,15 +50,16 @@ export async function buildReport(studentId, from, to, sections) {
   q.push(supabase.from('attendance').select('session_date').eq('student_id', studentId).order('session_date').limit(1))
   q.push(supabase.from('student_class_assignments').select('*, classes(id, day_of_week, name, start_time)').eq('student_id', studentId))
   q.push(supabase.from('holidays').select('*'))
-  q.push(supabase.from('points_log').select('point_type, points_awarded, awarded_at').eq('student_id', studentId).gte('awarded_at', from + 'T00:00:00').lte('awarded_at', end + 'T23:59:59'))
-  q.push(supabase.from('grading_history').select('grading_date, from_belt, to_belt, result').eq('student_id', studentId).order('grading_date', { ascending: false }))
+  q.push(supabase.from('points_log').select('point_type, points_awarded, awarded_at, point_scope').eq('student_id', studentId).gte('awarded_at', from + 'T00:00:00').lte('awarded_at', end + 'T23:59:59'))
+  q.push(supabase.from('grading_history').select('student_id, grading_date, from_belt, to_belt, result'))   // everyone's -- for the club averages
+  q.push(supabase.from('grading_expressions').select('student_id, grading_date, current_belt, grading_for, result, students(pka_belt, discipline, members(joined_date))'))
   q.push(supabase.from('settings').select('value').eq('key', 'grading_next_date').maybeSingle())
   q.push(supabase.rpc('kc_awards_won', { p_names: [name] }))
   q.push(supabase.from('show_signups').select('bout, pads, leader, show_events(name, event_date)').eq('student_id', studentId))
   q.push(supabase.from('fixture_athletes').select('fixtures(title, date)').eq('student_id', studentId))
   q.push(supabase.from('fit2fight_sessions').select('session_date, weight_before, weight_after').eq('student_id', studentId).gte('session_date', from).lte('session_date', end).order('session_date'))
   q.push(supabase.from('wearable_workouts').select('start_time, avg_heart_rate').eq('student_id', studentId).gte('start_time', from + 'T00:00:00').lte('start_time', end + 'T23:59:59'))
-  const [att, first, asg, hol, pts, grd, nxt, aw, shows, fx, f2f, wear] = (await Promise.all(q.map(p => p.then(r => r, e => ({ data: null, error: e })))))
+  const [att, first, asg, hol, pts, grd, gex, nxt, aw, shows, fx, f2f, wear] = (await Promise.all(q.map(p => p.then(r => r, e => ({ data: null, error: e })))))
 
   // attendance
   const rows = att.data || []
@@ -68,6 +89,22 @@ export async function buildReport(studentId, from, to, sections) {
   const topReasons = reasons.slice(0, 6), rest = reasons.slice(6).reduce((n, [, v]) => n + v, 0)
   if (rest) topReasons.push(['Other', rest])
 
+  // grades: this student's gradings with how long each belt took, and the club's average for each belt
+  const startDate = s.members?.joined_date || first.data?.[0]?.session_date || null
+  const allHist = grd.data || [], allEx = gex.data || []
+  const mine = withDurations(gradingsFrom(allHist.filter(h => h.student_id === studentId), allEx.filter(e => e.student_id === studentId), s.pka_belt), startDate)
+  const sums = {}
+  const byStu = {}
+  allHist.forEach(h => (byStu[h.student_id] ||= { h: [], e: [], belt: null, start: null }).h.push(h))
+  allEx.forEach(e => { const b = (byStu[e.student_id] ||= { h: [], e: [], belt: null, start: null }); b.e.push(e); b.belt = e.students?.pka_belt || b.belt; b.start = e.students?.members?.joined_date || b.start })
+  Object.values(byStu).forEach(b => withDurations(gradingsFrom(b.h, b.e, b.belt), b.start).forEach(g => {
+    if (g.months == null || g.months > 60) return
+    const k = String(g.to_belt).toLowerCase(); (sums[k] ||= []).push(g.months)
+  }))
+  const clubAvg = Object.fromEntries(Object.entries(sums).filter(([, v]) => v.length >= 2).map(([k, v]) => [k, +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1)]))
+  const myTimes = mine.map(g => g.months).filter(m => m != null)
+  const gradings = mine.map(g => ({ ...g, club_avg: clubAvg[String(g.to_belt).toLowerCase()] ?? null })).reverse()
+
   // athlete bits
   const ws = (f2f.data || []).map(r => r.weight_after ?? r.weight_before).filter(w => w != null)
   const hr = (wear.data || []).map(w => w.avg_heart_rate).filter(Boolean)
@@ -83,9 +120,11 @@ export async function buildReport(studentId, from, to, sections) {
     attendance: { sessions: attended.length, pct: rate.pct, missed: rate.missed, best_streak_weeks: best, last: attended[attended.length - 1]?.session_date || null,
       months: months.map(m => [m, byMonth[m] || 0]) },
     grade: s.discipline === 'KRBA' ? (s.krba_level || null) : (s.pka_belt || null),
-    gradings: (grd.data || []).filter(g => g.grading_date).slice(0, 8),
+    gradings: gradings.slice(0, 12),
+    avg_months_per_belt: myTimes.length ? +(myTimes.reduce((a, b) => a + b, 0) / myTimes.length).toFixed(1) : null,
     next_grading: nxt.data?.value || null,
-    points: { total: plist.reduce((n, p) => n + (p.points_awarded || 0), 0), reasons: topReasons, house_points: s.house_points || 0, champion: s.class_champion_count || 0 },
+    points: { total: plist.reduce((n, p) => n + (p.points_awarded || 0), 0), house: plist.filter(p => p.point_scope !== 'individual').reduce((n, p) => n + (p.points_awarded || 0), 0),
+      reasons: topReasons, all_time: s.individual_points || 0, house_points: s.house_points || 0, champion: s.class_champion_count || 0 },
     awards: (aw.data || []).map(a => `${a.category} ${a.year}`),
     events: [
       ...(shows.data || []).filter(x => x.show_events?.event_date && x.show_events.event_date >= from && x.show_events.event_date <= end)

@@ -1,7 +1,10 @@
+import { beltStyle } from '../../lib/belts.js'
+
 // 📄 A student's progress report (the saved snapshot) -- shown on the private link page and as the
 // admin's preview. Only the sections ticked when it was made are shown.
 const fmt = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'
 const mon = m => new Date(m + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'short' })
+const mths = m => m < 1.5 ? `${Math.max(1, Math.round(m * 4.35))} weeks` : `${Math.round(m)} months`
 const ageOf = dob => { if (!dob) return null; const b = new Date(dob + 'T12:00:00'), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--; return a }
 const since = d => { if (!d) return ''; const a = new Date(d + 'T12:00:00'), n = new Date(); let m = (n.getFullYear() - a.getFullYear()) * 12 + n.getMonth() - a.getMonth(); if (n.getDate() < a.getDate()) m--; const y = Math.floor(m / 12); m %= 12; return [y && `${y} yr${y > 1 ? 's' : ''}`, m && `${m} mth${m > 1 ? 's' : ''}`].filter(Boolean).join(' ') || 'new' }
 
@@ -46,15 +49,23 @@ export default function StudentReportView({ r }) {
 
       {on('grades') && (
         <section className="sr-card"><div className="sr-lab">GRADES</div>
-          <div className="sr-grade"><b>{r.grade || '—'}</b>{r.gradings?.[0] && <span>since {fmt(r.gradings[0].grading_date)}</span>}</div>
-          {(r.gradings || []).map((g, i) => <Row key={i} a={`${g.from_belt || '?'} → ${g.to_belt || '?'}`} b={`${fmt(g.grading_date)} · ${g.result || ''}`} />)}
+          <div className="sr-grade"><b style={beltStyle(r.grade)}>{r.grade || '—'}</b>{r.gradings?.[0] && <span>since {fmt(r.gradings[0].grading_date)}</span>}</div>
+          {(r.gradings || []).map((g, i) => (
+            <div key={i} className="sr-row sr-grow">
+              <span><b style={beltStyle(g.to_belt)}>{g.to_belt}</b><small>{fmt(g.grading_date)}</small></span>
+              <b>{g.months != null ? `took ${mths(g.months)}` : ''}{g.club_avg != null && <small>club average {mths(g.club_avg)}</small>}</b>
+            </div>
+          ))}
+          {r.avg_months_per_belt != null && <Row a="Average time per belt" b={mths(r.avg_months_per_belt)} />}
+          {!(r.gradings || []).length && <small className="sr-sub">Grading dates show here once they're recorded in the app.</small>}
           {r.next_grading && <Row a="Next grading" b={fmt(r.next_grading)} c="#EF9F27" />}
         </section>
       )}
 
       {on('points') && r.points && (
         <section className="sr-card"><div className="sr-lab">POINTS</div>
-          <div className="sr-stats"><Stat n={r.points.total} l="points this period" c="#E24B4A" /><Stat n={r.points.house_points} l="house points (all)" /><Stat n={r.points.champion} l="class champion" c="#EF9F27" /></div>
+          <div className="sr-stats"><Stat n={r.points.total} l="points this period" c="#E24B4A" /><Stat n={r.points.house ?? r.points.total} l="for their house" /><Stat n={r.points.all_time ?? r.points.house_points} l="all-time points" c="#EF9F27" /></div>
+          {r.points.champion > 0 && <Row a="Class champion" b={`${r.points.champion} time${r.points.champion === 1 ? '' : 's'}`} />}
           {r.points.reasons?.length > 0 && <><div className="sr-mini">Where they came from</div>{r.points.reasons.map(([k, v]) => <Row key={k} a={k} b={v} />)}</>}
         </section>
       )}

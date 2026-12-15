@@ -2499,3 +2499,6 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 .sr-chips span { font-size: 12px; font-weight: 600; border: 1px solid var(--border); border-radius: 10px; padding: 3px 9px; }
 .sr-chips span.gold { color: #EF9F27; border-color: #EF9F2766; }
 .sr-comment { font-size: 14px; line-height: 1.55; margin: 0; white-space: pre-wrap; }
+.sr-grow > span, .sr-grow > b { display: flex; flex-direction: column; gap: 1px; }
+.sr-grow small { font-size: 11px; font-weight: 500; color: var(--text-secondary); }
+.sr-grow > span b { color: var(--text); }
