@@ -65,6 +65,7 @@ export default function StudentReportView({ r }) {
       {on('points') && r.points && (
         <section className="sr-card"><div className="sr-lab">POINTS</div>
           <div className="sr-stats"><Stat n={r.points.total} l="points this period" c="#E24B4A" /><Stat n={r.points.house ?? r.points.total} l="for their house" /><Stat n={r.points.all_time ?? r.points.house_points} l="all-time points" c="#EF9F27" /></div>
+          {r.points.old_register > 0 && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '4px 0 6px' }}>Includes {r.points.old_register} points from the old registers (before July 2026), which aren't in the all-time total.</div>}
           {r.points.champion > 0 && <Row a="Class champion" b={`${r.points.champion} time${r.points.champion === 1 ? '' : 's'}`} />}
           {r.points.reasons?.length > 0 && <><div className="sr-mini">Where they came from</div>{r.points.reasons.map(([k, v]) => <Row key={k} a={k} b={v} />)}</>}
         </section>

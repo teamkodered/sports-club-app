@@ -59,7 +59,9 @@ export async function buildReport(studentId, from, to, sections) {
   q.push(supabase.from('fixture_athletes').select('fixtures(title, date)').eq('student_id', studentId))
   q.push(supabase.from('fit2fight_sessions').select('session_date, weight_before, weight_after').eq('student_id', studentId).gte('session_date', from).lte('session_date', end).order('session_date'))
   q.push(supabase.from('wearable_workouts').select('start_time, avg_heart_rate').eq('student_id', studentId).gte('start_time', from + 'T00:00:00').lte('start_time', end + 'T23:59:59'))
-  const [att, first, asg, hol, pts, grd, gex, nxt, aw, shows, fx, f2f, wear] = (await Promise.all(q.map(p => p.then(r => r, e => ({ data: null, error: e })))))
+  // old paper/spreadsheet registers (Oct 2025 – Feb 2026): points + reasons kept as history only
+  q.push(supabase.from('register_history').select('points, reasons').eq('student_id', studentId).gte('session_date', from).lte('session_date', end))
+  const [att, first, asg, hol, pts, grd, gex, nxt, aw, shows, fx, f2f, wear, oldReg] = (await Promise.all(q.map(p => p.then(r => r, e => ({ data: null, error: e })))))
 
   // attendance
   const rows = att.data || []
@@ -85,6 +87,9 @@ export async function buildReport(studentId, from, to, sections) {
   const plist = pts.data || []
   const byReason = {}
   plist.forEach(p => { const k = reasonOf(p.point_type); byReason[k] = (byReason[k] || 0) + (p.points_awarded || 0) })
+  const olist = oldReg.data || []   // missing table (not imported yet) -> just nothing
+  olist.forEach(r => (Array.isArray(r.reasons) ? r.reasons : []).forEach(([k, v]) => { const key = reasonOf(k); byReason[key] = (byReason[key] || 0) + (Number(v) || 0) }))
+  const oldPts = olist.reduce((n, r) => n + (r.points || 0), 0)
   const reasons = Object.entries(byReason).filter(([, v]) => v).sort((a, b) => b[1] - a[1])
   const topReasons = reasons.slice(0, 6), rest = reasons.slice(6).reduce((n, [, v]) => n + v, 0)
   if (rest) topReasons.push(['Other', rest])
@@ -123,7 +128,8 @@ export async function buildReport(studentId, from, to, sections) {
     gradings: gradings.slice(0, 12),
     avg_months_per_belt: myTimes.length ? +(myTimes.reduce((a, b) => a + b, 0) / myTimes.length).toFixed(1) : null,
     next_grading: nxt.data?.value || null,
-    points: { total: plist.reduce((n, p) => n + (p.points_awarded || 0), 0), house: plist.filter(p => p.point_scope !== 'individual').reduce((n, p) => n + (p.points_awarded || 0), 0),
+    points: { total: plist.reduce((n, p) => n + (p.points_awarded || 0), 0) + oldPts, house: plist.filter(p => p.point_scope !== 'individual').reduce((n, p) => n + (p.points_awarded || 0), 0) + oldPts,
+      old_register: oldPts,
       reasons: topReasons, all_time: s.individual_points || 0, house_points: s.house_points || 0, champion: s.class_champion_count || 0 },
     awards: (aw.data || []).map(a => `${a.category} ${a.year}`),
     events: [

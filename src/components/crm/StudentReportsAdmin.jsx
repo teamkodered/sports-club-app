@@ -153,7 +153,7 @@ export default function StudentReportsAdmin() {
             From <input type="date" value={custom.from} onChange={e => setCustom(c => ({ ...c, from: e.target.value }))} /> to <input type="date" value={custom.to} onChange={e => setCustom(c => ({ ...c, to: e.target.value }))} />
           </div>
         )}
-        <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{periodLabel}: {new Date(from + 'T12:00:00').toLocaleDateString('en-GB')} – {new Date(to + 'T12:00:00').toLocaleDateString('en-GB')}. Registers in the app start in July 2026.</div>
+        <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{periodLabel}: {new Date(from + 'T12:00:00').toLocaleDateString('en-GB')} – {new Date(to + 'T12:00:00').toLocaleDateString('en-GB')}. App registers start July 2026; the old registers cover Oct 2025 – Feb 2026.</div>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
           <b style={{ fontSize: 12, color: 'var(--text-secondary)' }}>WHAT GOES IN</b>
           {REPORT_SECTIONS.map(([k, l]) => <label key={k} style={{ display: 'flex', gap: 5, alignItems: 'center' }}><input type="checkbox" checked={sections[k]} onChange={e => setSections(x => ({ ...x, [k]: e.target.checked }))} />{l}</label>)}
