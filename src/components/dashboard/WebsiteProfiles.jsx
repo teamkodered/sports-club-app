@@ -15,7 +15,7 @@ import { divisionsForAge, kbLabel, boxLabel, divisionKey } from '../../lib/divis
 // trial athlete only until WP_PUBLISH_ALL=true in Netlify).
 
 const FIELDS = [
-  ['name', 'Name'], ['photo', 'Photo'], ['pages', 'Page'], ['house', 'House'],
+  ['name', 'Name'], ['photo', 'Photo'], ['pages', 'Page'],
   ['age_kickboxing', 'Age division (kickboxing)'], ['age_boxing', 'Age division (boxing)'],
   ['weight_division', 'Weight division'], ['debut', 'Kode Red debut'],
   ['top_achievements', 'Top achievements'], ['favourite_technique', 'Favourite technique'],
@@ -42,8 +42,7 @@ function buildSnapshot(st, ap) {
     name: [clean(m.first_name), clean(m.last_name)].filter(Boolean).join(' '),
     photo: clean(st.photo_url || ap.profile_photo_url),
     pages: [boxing && 'Boxing', kick && 'Kickboxing'].filter(Boolean).join(' + '),
-    house: clean(m.houses?.name || st.house_name),
-    age_kickboxing: kick ? clean(div.kickboxing ? kbLabel(div.kickboxing.key) : '') : '',
+    age_kickboxing: kick ? clean(div.kickboxing ? div.kickboxing.label.replace(/^Juniors\b/, 'Jnr') : '') : '', // e.g. Jnr (16-18)
     age_boxing: boxing ? clean(boxAge) : '',
     weight_division: clean(ap.weight_division),
     debut: ap.kode_red_debut ? String(ap.kode_red_debut).slice(0, 4) : '',

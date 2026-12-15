@@ -34,12 +34,10 @@ function buildContent(snap, role) {
   const field = (label, html) => html ? `<h4><strong>${label}</strong></h4>\n${html}\n<hr />\n` : ''
   const p = v => v ? `<p>${esc(v)}</p>` : ''
   const ul = arr => arr.length ? `<ul>\n${arr.map(x => `<li>${x}</li>`).join('\n')}\n</ul>` : ''
-  const house = snap.house ? (/house$/i.test(snap.house) ? snap.house : `${snap.house} House`) : ''
   const age = [snap.age_kickboxing && (snap.age_boxing ? `Kickboxing: ${snap.age_kickboxing}` : snap.age_kickboxing),
     snap.age_boxing && (snap.age_kickboxing ? `Boxing: ${snap.age_boxing}` : snap.age_boxing)].filter(Boolean)
   const name = snap.name || ''
   let html = `<h2>${esc(String(role).toUpperCase())}</h2>\n<h4>Name</h4>\n<p>${esc(name)}</p>\n<hr />\n`
-  html += field('House', p(house))
   html += field('Age Division', age.length > 1 ? `<p>${age.map(esc).join('<br />')}</p>` : p(age[0]))
   html += field('Weight Division', p(snap.weight_division))
   html += field('Kode Red Debut', p(snap.debut))
