@@ -1,9 +1,9 @@
 -- 🔄 Points totals = points history. Each student's saved totals (individual + house) are set to what
 -- their points history adds up to; their house gets the same difference. Nothing in the history changes.
--- Also runs every night at 03:30, so a total can never drift for more than a day.
 --
--- STEP 1 (preview -- changes nothing):   select * from public.kc_points_resync(false);
--- STEP 2 (apply):                         select * from public.kc_points_resync(true);
+-- Running this file sets it up and shows the PREVIEW only (changes nothing).
+-- STEP 2 (apply, when you're happy):       select * from public.kc_points_resync(true);
+-- STEP 3 (optional, keep them in line every night at 03:30) -- run the two lines at the bottom marked STEP 3.
 
 create or replace function public.kc_points_resync(p_apply boolean default false)
 returns table (student text, house text, saved_individual int, history_individual int, saved_house int, history_house int)
@@ -32,8 +32,8 @@ end $$;
 revoke all on function public.kc_points_resync(boolean) from public, anon;
 grant execute on function public.kc_points_resync(boolean) to authenticated;
 
--- nightly at 03:30
-select cron.unschedule('points-resync') where exists (select 1 from cron.job where jobname = 'points-resync');
-select cron.schedule('points-resync', '30 3 * * *', $$ select count(*) from public.kc_points_resync(true) $$);
-
 select * from public.kc_points_resync(false);   -- the preview
+
+-- STEP 3 (optional): nightly at 03:30 -- remove the -- from both lines and run them
+-- select cron.unschedule('points-resync') where exists (select 1 from cron.job where jobname = 'points-resync');
+-- select cron.schedule('points-resync', '30 3 * * *', $$ select count(*) from public.kc_points_resync(true) $$);
