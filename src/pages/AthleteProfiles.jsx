@@ -3704,13 +3704,16 @@ export default function AthleteProfiles() {
 
   useEffect(() => {
     if (!editing) return
+    // the form sits at the bottom of the (long) profile page -- bring it into view, otherwise
+    // on a phone the button just vanishes and nothing seems to happen
+    const t = setTimeout(() => editProfileRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
     function handleClick(e) {
       if (editProfileRef.current && !editProfileRef.current.contains(e.target)) {
         setEditing(false)
       }
     }
     document.addEventListener('mousedown', handleClick)
-    return () => document.removeEventListener('mousedown', handleClick)
+    return () => { clearTimeout(t); document.removeEventListener('mousedown', handleClick) }
   }, [editing])
   const [editForm, setEditForm]     = useState({})
   const [results, setResults]       = useState(['', ''])
