@@ -12,7 +12,7 @@ import { divisionsForAge, kbLabel, boxLabel, divisionKey } from '../../lib/divis
 // A profile is WAITING when what would go on the website differs from what a coach last approved
 // (or it has never been approved). Approve stores that snapshot; Send back parks it with a note
 // until the profile changes again. Approve also sends it to teamkodered.com (netlify/functions/wp-publish.js;
-// trial athlete only until WP_PUBLISH_ALL=true in Netlify).
+// WP_PUBLISH_PAUSED=true in Netlify pauses it).
 
 const FIELDS = [
   ['name', 'Name'], ['photo', 'Photo'], ['pages', 'Page'],
@@ -258,7 +258,7 @@ export default function WebsiteProfiles({ profile, onCount }) {
                     if (st === 'sending') return <span style={{ color: BLUE }}> · sending to website…</span>
                     return <>
                       {upToDate && pub?.link ? <> · <a href={pub.link} target="_blank" rel="noreferrer" style={{ color: '#1D9E75' }}>on website ↗</a></>
-                        : st === 'trial' ? <span style={{ color: 'var(--text-tertiary)' }}> · not on website yet (trial is one athlete)</span>
+                        : st === 'trial' ? <span style={{ color: 'var(--text-tertiary)' }}> · website updates paused</span>
                         : <span style={{ color: 'var(--text-tertiary)' }}> · {r.review?.published_at ? 'website out of date' : 'not on website yet'}</span>}
                       {err && !upToDate && <div style={{ color: '#E24B4A', fontSize: 11, marginTop: 2 }}>⚠ {err}</div>}
                       {!upToDate && st !== 'trial' && <button className="btn btn-sm" onClick={() => publish(r.st.id)} style={{ marginLeft: 8, padding: '2px 8px', fontSize: 11 }}>🌐 Send to website</button>}

@@ -9,10 +9,9 @@
 //  - the page's previous text is kept (published.previous_content) the first time it is
 //    overwritten, so nothing on the website is lost
 //  - WP_USERNAME / WP_APP_PASSWORD live only in Netlify (klasschamp Editor user)
-//  - TRIAL: only the slugs below are sent until WP_PUBLISH_ALL=true is set in Netlify
+//  - pause switch: set WP_PUBLISH_PAUSED=true in Netlify to stop all website updates
 
 const WP = 'https://www.teamkodered.com/wp-json/wp/v2'
-const TRIAL_SLUGS = ['kynsley-roberts-downing']
 
 const json = (statusCode, body) => ({ statusCode, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -81,8 +80,8 @@ exports.handler = async (event) => {
   if (!snap?.name) return json(400, { error: 'Nothing approved to publish yet.' })
 
   const slug = slugify(snap.name)
-  if (process.env.WP_PUBLISH_ALL !== 'true' && !TRIAL_SLUGS.includes(slug) && !row.published?.wp_id) {
-    return json(200, { skipped: 'trial', message: 'Trial: only the trial athlete is sent to the website for now.' })
+  if (process.env.WP_PUBLISH_PAUSED === 'true') {
+    return json(200, { skipped: 'paused', message: 'Website updates are paused.' })
   }
 
   const wpAuth = { Authorization: 'Basic ' + Buffer.from(`${wpUser}:${wpPass}`).toString('base64') }
