@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth.jsx'
 import { buildReport, recipientsOf, REPORT_SECTIONS, isAthlete } from '../../lib/studentReport.js'
 import { toLocalISO } from '../../lib/attendanceDays.js'
 import StudentReportView from '../shared/StudentReportView.jsx'
+import { StudentNotesList } from '../shared/StudentNotes.jsx'
 
 // 📄 Student reports (CRM → Reports, admins): pick the period and the students, tick what goes in,
 // add a coach's comment, preview, then send. Each report is a saved snapshot behind a private link
@@ -87,7 +88,7 @@ export default function StudentReportsAdmin() {
   }
   async function doPreview(s) {
     setBusy('Building preview…')
-    try { const d = await buildReport(s.id, from, to, sections); setPreview({ ...d, from, to, comment: comments[s.id]?.trim() || null, coach }) }
+    try { const d = await buildReport(s.id, from, to, sections); setPreview({ ...d, student_id: s.id, from, to, comment: comments[s.id]?.trim() || null, coach }) }
     catch (e) { alert("Couldn't build it: " + e.message) }
     setBusy('')
   }
@@ -178,11 +179,16 @@ export default function StudentReportsAdmin() {
                     <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{[ageOf(s.members?.date_of_birth), s.discipline === 'KRBA' ? s.krba_level : s.pka_belt, who.email ? '✉️' : null, who.phone ? '📱' : null, !who.email && !who.phone ? 'no contact details' : null, comments[s.id]?.trim() ? 'comment added' : null].filter(Boolean).join(' · ')}</div>
                   </div>
                   {state && <span style={{ fontSize: 11, fontWeight: 700, color: l.opened_at ? '#378ADD' : '#1D9E75' }}>{state}</span>}
-                  <button className="btn btn-sm" title="Coach's comment" onClick={() => setOpenComment(openComment === s.id ? null : s.id)}>💬</button>
+                  <button className="btn btn-sm" title="Comment and notes" onClick={() => setOpenComment(openComment === s.id ? null : s.id)}>💬 Notes</button>
                   <button className="btn btn-sm" disabled={!!busy} onClick={() => doPreview(s)}>Preview</button>
                 </div>
                 {openComment === s.id && (
-                  <textarea rows={3} value={comments[s.id] || ''} onChange={e => setComments(c => ({ ...c, [s.id]: e.target.value }))} placeholder={`A few lines about ${s.members?.first_name} (optional)`} style={{ width: '100%', marginTop: 6, boxSizing: 'border-box', fontSize: 14 }} autoFocus />
+                  <div style={{ marginTop: 6 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', margin: '4px 0' }}>Coach's comment (this report only)</div>
+                    <textarea rows={3} value={comments[s.id] || ''} onChange={e => setComments(c => ({ ...c, [s.id]: e.target.value }))} placeholder={`A few lines about ${s.members?.first_name} (optional)`} style={{ width: '100%', boxSizing: 'border-box', fontSize: 14 }} autoFocus />
+                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', margin: '10px 0 4px' }}>Notes in this period (from registers and here) -- tap to hide any from the report</div>
+                    <StudentNotesList studentId={s.id} firstName={s.members?.first_name} from={from} to={to} compact />
+                  </div>
                 )}
               </div>
             )
@@ -202,6 +208,10 @@ export default function StudentReportsAdmin() {
         <div onClick={() => setPreview(null)} style={{ position: 'fixed', inset: 0, zIndex: 90, background: 'rgba(0,0,0,.6)', overflowY: 'auto', padding: '20px 10px' }}>
           <div onClick={e => e.stopPropagation()} style={{ maxWidth: 580, margin: '0 auto', background: 'var(--bg)', borderRadius: 16, padding: 14 }}>
             <div style={{ display: 'flex', marginBottom: 8 }}><b style={{ flex: 1 }}>Preview -- this is what they'll see</b><button className="btn btn-sm" onClick={() => setPreview(null)}>✕</button></div>
+            <details style={{ marginBottom: 10 }}>
+              <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 14, padding: '6px 0' }}>📝 Notes in this report ({preview.notes?.length || 0}) -- add or hide</summary>
+              <StudentNotesList studentId={preview.student_id} firstName={preview.first_name} from={from} to={to} compact onChange={() => doPreview({ id: preview.student_id, keep: true })} />
+            </details>
             <StudentReportView r={preview} />
           </div>
         </div>

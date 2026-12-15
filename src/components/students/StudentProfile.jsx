@@ -357,7 +357,19 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
 
   return (
     <>
-    <div style={embedded ? {} : { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }}
+    <div
+      onTouchStart={swipeTabs ? e => { e.stopPropagation(); tabSwipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } } : undefined}
+      onTouchEnd={swipeTabs ? e => {
+            e.stopPropagation()
+            const c = tabSwipe.current; tabSwipe.current = null
+            if (!c) return
+            const dx = e.changedTouches[0].clientX - c.x, dy = e.changedTouches[0].clientY - c.y
+            if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
+            const i = visibleTabs.indexOf(tab)
+            if (dx < 0 && i < visibleTabs.length - 1) setTab(visibleTabs[i + 1])
+            else if (dx > 0) { if (i > 0) setTab(visibleTabs[i - 1]); else onSwipeBeforeFirst?.() }
+          } : undefined}
+      style={embedded ? {} : { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }}
       onClick={embedded ? undefined : onClose}>
       <div style={embedded
         ? { background: 'var(--bg)', width: '100%', maxWidth: '100%', minWidth: 0, boxSizing: 'border-box', overflowX: 'hidden' }
@@ -498,17 +510,7 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
 
         {/* Content */}
         <div style={{ flex: 1, overflowY: 'auto', padding: swipeTabs ? 12 : 20 }}
-          onTouchStart={swipeTabs ? e => { e.stopPropagation(); tabSwipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY } } : undefined}
-          onTouchEnd={swipeTabs ? e => {
-            e.stopPropagation()
-            const c = tabSwipe.current; tabSwipe.current = null
-            if (!c) return
-            const dx = e.changedTouches[0].clientX - c.x, dy = e.changedTouches[0].clientY - c.y
-            if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return
-            const i = visibleTabs.indexOf(tab)
-            if (dx < 0 && i < visibleTabs.length - 1) setTab(visibleTabs[i + 1])
-            else if (dx > 0) { if (i > 0) setTab(visibleTabs[i - 1]); else onSwipeBeforeFirst?.() }
-          } : undefined}>
+          >
 
           {tab === 'profile' && (
             <div>

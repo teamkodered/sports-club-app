@@ -111,6 +111,7 @@ function classForNow(classes, dateISO) {
   return last && mins <= endOf(last) + 120 ? last : null
 }
 import ClassCams from '../components/shared/ClassCams.jsx'
+import StudentNotesModal from '../components/shared/StudentNotes.jsx'
 import { ownAttendanceRate, isAttendedType, toLocalISO as toLocalISODate } from '../lib/attendanceDays.js'
 
 const HOUSE_COLOURS = {
@@ -267,6 +268,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
   const registerToolbarRef = useRef(null)
   const [registerToolbarHeight, setRegisterToolbarHeight] = useState(46)
   // PTs / Leader pill pop-up: which PT / leadership sessions this student is assigned to
+  const [noteFor, setNoteFor] = useState(null)        // 📝 Note sheet for this student
   const [groupPopup, setGroupPopup] = useState(null)   // { student, flag, loading, sessions: [{ id, name, day_of_week, start_time }] }
   async function openGroupPopup(student, g) {
     const flag = g === 'PTs' ? 'is_pts' : 'is_leader'
@@ -2520,6 +2522,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
                         <div className="reg-m-actions">
                           <button type="button" onClick={() => { setMultiAward(false); setAwardingFor(st) }}>+ Points</button>
                           <button type="button" onClick={() => setCalendarStudent(st)}>Calendar</button>
+                          <button type="button" onClick={() => setNoteFor(st)}>📝 Note</button>
                           {(pointsByStudent[st.id] || []).length > 0 && <button type="button" onClick={() => setPointsPanelFor(st)}>Today's points</button>}
                           {(st.is_kr || st.discipline === 'KRBA' || st.app_access) && (
                             <button type="button" className="reg-m-ath" title="Open athlete profile" onClick={() => navigate(`/athletes?id=${st.id}&from=register`)}>ATH</button>
@@ -2570,6 +2573,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
                         <div className="reg-m-actions">
                           <button type="button" onClick={() => { setMultiAward(false); setAwardingFor(st) }}>+ Points</button>
                           <button type="button" onClick={() => setCalendarStudent(st)}>Calendar</button>
+                          <button type="button" onClick={() => setNoteFor(st)}>📝 Note</button>
                           {(pointsByStudent[st.id] || []).length > 0 && <button type="button" onClick={() => setPointsPanelFor(st)}>Today's points</button>}
                           {(st.is_kr || st.discipline === 'KRBA' || st.app_access) && <button type="button" className="reg-m-ath" title="Open athlete profile" onClick={() => onStudentNameClick ? onStudentNameClick(st) : navigate(`/athletes?id=${st.id}&from=register`)}>ATH</button>}
                           {onWeightClick && <button type="button" onClick={() => onWeightClick(st)}>Weights</button>}
@@ -3101,6 +3105,7 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
         </div>
       )}
 
+      {noteFor && <StudentNotesModal student={noteFor} onClose={() => setNoteFor(null)} />}
       {calendarStudent && (
         <AttendanceCalendarModal student={calendarStudent} onClose={() => setCalendarStudent(null)}
           onChanged={changedDate => { loadAttendanceStats(); if (changedDate === date) loadStudents() }} />

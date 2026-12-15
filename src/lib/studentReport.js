@@ -24,7 +24,7 @@ function withDurations(list, startDate) {
 }
 
 export const REPORT_SECTIONS = [
-  ['attendance', 'Attendance'], ['grades', 'Grades'], ['points', 'Points & reasons'], ['awards', 'Awards & events'], ['athlete', 'Athlete section'],
+  ['attendance', 'Attendance'], ['grades', 'Grades'], ['points', 'Points & reasons'], ['awards', 'Awards & events'], ['athlete', 'Athlete section'], ['notes', 'Notes'],
 ]
 const reasonOf = t => String(t || 'Other').split(':')[0].replace(/\s*\(.*?\)\s*/g, ' ').trim() || 'Other'
 export const isAthlete = s => !!(s?.is_kr || s?.in_comp || s?.discipline === 'KRBA' || s?.app_access)
@@ -61,13 +61,25 @@ export async function buildReport(studentId, from, to, sections) {
   q.push(supabase.from('wearable_workouts').select('start_time, avg_heart_rate').eq('student_id', studentId).gte('start_time', from + 'T00:00:00').lte('start_time', end + 'T23:59:59'))
   // old paper/spreadsheet registers (Oct 2025 – Feb 2026): points + reasons kept as history only
   q.push(supabase.from('register_history').select('points, reasons').eq('student_id', studentId).gte('session_date', from).lte('session_date', end))
-  const [att, first, asg, hol, pts, grd, gex, nxt, aw, shows, fx, f2f, wear, oldReg] = (await Promise.all(q.map(p => p.then(r => r, e => ({ data: null, error: e })))))
+  // notes from the register / reports screen that are ticked "show in report"
+  q.push(supabase.from('student_notes').select('note, note_date, author_name').eq('student_id', studentId).eq('in_report', true).gte('note_date', from).lte('note_date', end).order('note_date'))
+  // months with no registers at all (between the old registers and the app's) don't count as missed
+  q.push(supabase.from('register_history').select('session_date').order('session_date', { ascending: false }).limit(1))
+  q.push(supabase.from('attendance').select('session_date').is('source', null).order('session_date').limit(1))
+  const [att, first, asg, hol, pts, grd, gex, nxt, aw, shows, fx, f2f, wear, oldReg, notes, oldLast, appFirst] = (await Promise.all(q.map(p => p.then(r => r, e => ({ data: null, error: e })))))
 
   // attendance
   const rows = att.data || []
   const attended = rows.filter(r => r.attendance_type !== 'absent' && r.attendance_type !== 'excused')
   const rateFrom = [from, first.data?.[0]?.session_date].filter(Boolean).sort().pop()   // not before their first session
-  const rate = ownAttendanceRate({ rows, assignments: asg.data || [], holidays: hol.data || [], studentId, from: rateFrom, to: end, today })
+  const holidays = [...(hol.data || [])]
+  const gapA = oldLast.data?.[0]?.session_date, gapB = appFirst.data?.[0]?.session_date
+  if (gapA && gapB && (new Date(gapB) - new Date(gapA)) / 864e5 > 14) {
+    const a = new Date(gapA + 'T12:00:00'); a.setDate(a.getDate() + 1)
+    const b = new Date(gapB + 'T12:00:00'); b.setDate(b.getDate() - 1)
+    holidays.push({ start_date: toLocalISO(a), end_date: toLocalISO(b), class_id: null, student_id: null })
+  }
+  const rate = ownAttendanceRate({ rows, assignments: asg.data || [], holidays, studentId, from: rateFrom, to: end, today })
   const byMonth = {}
   attended.forEach(r => { const k = r.session_date.slice(0, 7); byMonth[k] = (byMonth[k] || 0) + 1 })
   const months = []
@@ -131,6 +143,7 @@ export async function buildReport(studentId, from, to, sections) {
     points: { total: plist.reduce((n, p) => n + (p.points_awarded || 0), 0) + oldPts, house: plist.filter(p => p.point_scope !== 'individual').reduce((n, p) => n + (p.points_awarded || 0), 0) + oldPts,
       old_register: oldPts,
       reasons: topReasons, all_time: s.individual_points || 0, house_points: s.house_points || 0, champion: s.class_champion_count || 0 },
+    notes: on.notes === false ? [] : (notes.data || []).map(n => ({ date: n.note_date, text: n.note, by: n.author_name || null })),
     awards: (aw.data || []).map(a => `${a.category} ${a.year}`),
     events: [
       ...(shows.data || []).filter(x => x.show_events?.event_date && x.show_events.event_date >= from && x.show_events.event_date <= end)

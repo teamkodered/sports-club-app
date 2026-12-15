@@ -43,7 +43,6 @@ export default function StudentReportView({ r }) {
           )}
           {r.attendance.last && <Row a="Last trained" b={fmt(r.attendance.last)} />}
           {r.attendance.missed > 0 && <Row a="Missed (not on holiday)" b={`${r.attendance.missed} session${r.attendance.missed === 1 ? '' : 's'}`} />}
-          <small className="sr-sub">Attendance % = classes attended out of the classes they're booked into (holidays don't count).</small>
         </section>
       )}
 
@@ -64,7 +63,7 @@ export default function StudentReportView({ r }) {
 
       {on('points') && r.points && (
         <section className="sr-card"><div className="sr-lab">POINTS</div>
-          <div className="sr-stats"><Stat n={r.points.total} l="points this period" c="#E24B4A" /><Stat n={r.points.house ?? r.points.total} l="for their house" /><Stat n={r.points.all_time ?? r.points.house_points} l="all-time points" c="#EF9F27" /></div>
+          <div className="sr-stats" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}><Stat n={r.points.total} l="points this period" c="#E24B4A" /><Stat n={r.points.all_time ?? r.points.house_points} l="all-time points" c="#EF9F27" /></div>
           {r.points.old_register > 0 && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '4px 0 6px' }}>Includes {r.points.old_register} points from the old registers (before July 2026), which aren't in the all-time total.</div>}
           {r.points.champion > 0 && <Row a="Class champion" b={`${r.points.champion} time${r.points.champion === 1 ? '' : 's'}`} />}
           {r.points.reasons?.length > 0 && <><div className="sr-mini">Where they came from</div>{r.points.reasons.map(([k, v]) => <Row key={k} a={k} b={v} />)}</>}
@@ -87,6 +86,11 @@ export default function StudentReportView({ r }) {
         </section>
       )}
 
+      {r.notes?.length > 0 && (
+        <section className="sr-card"><div className="sr-lab">NOTES</div>
+          {r.notes.map((n, i) => <div key={i} className="sr-note"><div className="sr-sub">{new Date(n.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}{n.by ? ` · ${n.by}` : ''}</div><p>{n.text}</p></div>)}
+        </section>
+      )}
       {r.comment && (
         <section className="sr-card"><div className="sr-lab">COACH'S COMMENT</div>
           <p className="sr-comment">{r.comment}</p>{r.coach && <div className="sr-sub">-- {r.coach}</div>}
