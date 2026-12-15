@@ -79,7 +79,7 @@ export async function buildReport(studentId, from, to, sections) {
   const weeks = [...new Set(attended.map(r => weekKey(r.session_date)))].sort()
   let best = 0, run = 0, prev = null
   weeks.forEach(w => { run = prev && (new Date(w) - new Date(prev)) / 864e5 === 7 ? run + 1 : 1; best = Math.max(best, run); prev = w })
-  const classes = [...new Set((asg.data || []).filter(a => !a.end_date || a.end_date >= today).map(a => a.classes && `${a.classes.name}${a.classes.day_of_week ? `, ${a.classes.day_of_week}` : ''}`).filter(Boolean))]
+  const classes = [...new Set((asg.data || []).filter(a => !a.end_date || a.end_date >= today).map(a => a.classes && `${a.classes.name}${a.classes.day_of_week ? ` ${a.classes.day_of_week}` : ''}${a.classes.start_time ? ` ${String(a.classes.start_time).slice(0, 5)}` : ''}`).filter(Boolean))]
 
   // points
   const plist = pts.data || []
