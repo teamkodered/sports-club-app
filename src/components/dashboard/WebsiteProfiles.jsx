@@ -29,7 +29,12 @@ const ageNow = dob => {
   const b = new Date(String(dob).slice(0, 10) + 'T12:00:00'), n = new Date()
   return n.getFullYear() - b.getFullYear() - ((n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) ? 1 : 0)
 }
-const clean = v => (v == null ? '' : String(v).trim())
+const clean = v => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v).trim())
+// sponsors with a logo + link (athlete_profiles.website_sponsors) plus any old free-text lines
+const sponsorList = ap => [
+  ...(Array.isArray(ap.website_sponsors) ? ap.website_sponsors : []).filter(x => x && (x.name || x.url || x.logo)).map(x => ({ name: clean(x.name), url: clean(x.url), logo: clean(x.logo) })),
+  ...String(ap.sponsor_links || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean).map(line => { const m = line.match(/https?:\/\/\S+|www\.\S+/i); return { name: line.replace(m?.[0] || '', '').replace(/[-–:|]\s*$/, '').trim(), url: m?.[0] || '', logo: '' } }),
+]
 
 function buildSnapshot(st, ap) {
   const m = st.members || {}
@@ -40,7 +45,7 @@ function buildSnapshot(st, ap) {
   if (boxing && divisionKey(ap.age_division_boxing) === 'ELT' && div.age >= 19 && div.age <= 40) boxAge = boxLabel('ELT')
   return {
     name: [clean(m.first_name), clean(m.last_name)].filter(Boolean).join(' '),
-    photo: clean(st.photo_url || ap.profile_photo_url),
+    photo: clean(ap.profile_photo_url), // the website photo only -- never the register photo
     pages: [boxing && 'Boxing', kick && 'Kickboxing'].filter(Boolean).join(' + '),
     age_kickboxing: kick ? clean(div.kickboxing ? div.kickboxing.label.replace(/^Juniors\b/, 'Jnr') : '') : '', // e.g. Jnr (16-18)
     age_boxing: boxing ? clean(boxAge) : '',
@@ -53,7 +58,7 @@ function buildSnapshot(st, ap) {
     // W-L-D only once they've had a fight
     record: (Number(st.wins) || 0) + (Number(st.losses) || 0) + (Number(st.draws) || 0) > 0 ? `${Number(st.wins) || 0}W - ${Number(st.losses) || 0}L - ${Number(st.draws) || 0}D` : '',
     social_media: clean(ap.social_media),
-    sponsors: clean(ap.sponsor_links),
+    sponsors: sponsorList(ap),
   }
 }
 const same = (a, b) => !!a && !!b && FIELDS.every(([k]) => clean(a[k]) === clean(b[k]))
@@ -71,7 +76,7 @@ export default function WebsiteProfiles({ profile, onCount }) {
   const load = useCallback(async () => {
     setError('')
     const { data: aps, error: e1 } = await fetchAll(() => supabase.from('athlete_profiles')
-      .select('student_id, weight_division, kode_red_debut, top_achievements, favourite_technique, training_music, recent_results, profile_photo_url, age_division_boxing, social_media, sponsor_links')
+      .select('student_id, weight_division, kode_red_debut, top_achievements, favourite_technique, training_music, recent_results, profile_photo_url, age_division_boxing, social_media, sponsor_links, website_sponsors')
       .eq('show_on_website', true).order('student_id'))
     if (e1) { setError('Could not load website profiles.'); setRows([]); return }
     const ids = [...new Set((aps || []).map(a => a.student_id).filter(Boolean))]
@@ -155,6 +160,14 @@ export default function WebsiteProfiles({ profile, onCount }) {
   const Value = ({ k, v }) => {
     if (!v) return <span style={{ color: 'var(--text-tertiary)' }}>—</span>
     if (k === 'photo') return <img src={v} alt="" style={{ width: 44, height: 44, borderRadius: 8, objectFit: 'cover', display: 'block' }} />
+    if (k === 'sponsors' && Array.isArray(v)) {
+      if (!v.length) return <span style={{ color: 'var(--text-tertiary)' }}>—</span>
+      return <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>{v.map((x, i) => (
+        <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {x.logo && <img src={x.logo} alt="" style={{ height: 28, maxWidth: 70, objectFit: 'contain', background: '#fff', borderRadius: 4 }} />}
+          <span style={{ wordBreak: 'break-word' }}>{x.name || x.url}{x.name && x.url ? <span style={{ color: 'var(--text-tertiary)' }}> · {x.url.replace(/^https?:\/\/(www\.)?/, '')}</span> : null}</span>
+        </span>))}</span>
+    }
     return <span style={{ whiteSpace: 'pre-line', wordBreak: 'break-word' }}>{v}</span>
   }
 

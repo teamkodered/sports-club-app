@@ -48,8 +48,19 @@ function buildContent(snap, role) {
   html = html.replace(/<hr \/>\n$/, '')
   const results = lines(snap.results)
   if (results.length) html += `\n<p>&nbsp;</p>\n<h2>RESULTS</h2>\n${ul(results.map(esc))}\n`
-  const sponsors = lines(snap.sponsors)
-  if (sponsors.length) html += `\n<p>&nbsp;</p>\n<h2>SPONSORS</h2>\n${ul(sponsors.map(linkify))}\n`
+  // sponsors: [{ name, url, logo }] (logo = website image url after upload), or older plain text lines
+  const sponsors = Array.isArray(snap.sponsors) ? snap.sponsors.filter(x => x && (x.name || x.url || x.logo)) : lines(snap.sponsors).map(l => ({ text: l }))
+  if (sponsors.length) {
+    const href = u => !u ? '' : /^https?:\/\//i.test(u) ? u : `https://${u}`
+    const item = x => {
+      if (x.text) return linkify(x.text)
+      const open = x.url ? `<a href="${esc(href(x.url))}" target="_blank" rel="noopener sponsored">` : '', close = x.url ? '</a>' : ''
+      const logo = x.wp_logo ? `${open}<img src="${esc(x.wp_logo)}" alt="${esc(x.name || 'Sponsor')}" style="max-width:200px;max-height:120px;width:auto;height:auto;display:block;margin-bottom:4px" />${close}` : ''
+      const label = x.name || (x.url ? x.url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') : '')
+      return `${logo}${label ? `${open}${esc(label)}${close}` : ''}`
+    }
+    html += `\n<p>&nbsp;</p>\n<h2>SPONSORS</h2>\n${ul(sponsors.map(item))}\n`
+  }
   const subj = s => encodeURIComponent(`I would like to sponsor ${s}`)
   html += `\n<p>&nbsp;</p>\n<h2>SPONSOR ME</h2>\n<p>If you would like to sponsor this team member, please click <a href="mailto:teamkodered@gmail.com?subject=${subj(name)}"><strong>here</strong></a> to email us accordingly.</p>\n<p>If you would like to sponsor the team as a whole, please click <a href="mailto:teamkodered@gmail.com?subject=${subj('Team Kode Red')}"><strong>here</strong></a> to email us accordingly.</p>\n`
   return html
@@ -107,24 +118,38 @@ exports.handler = async (event) => {
     const termId = n => (terms || []).find(t => String(t.name).toLowerCase() === n)?.id
     const typeIds = [/Kickboxing/.test(snap.pages || '') && termId('kickboxing'), /(^|\+ )Boxing/.test(snap.pages || '') && termId('boxing')].filter(Boolean)
 
-    // 3. photo: upload only when it changed since the last publish
+    // 3. images: upload to the website's Media library only when new / changed
+    const upload = async (src, name, alt) => {
+      const img = await fetch(src)
+      if (!img.ok) throw new Error(`Couldn't download an image (${img.status})`)
+      const type = img.headers.get('content-type') || 'image/jpeg'
+      const ext = (type.split('/')[1] || 'jpg').replace('jpeg', 'jpg').split(';')[0].replace('svg+xml', 'svg')
+      const media = await wp('/media', { method: 'POST', headers: { 'Content-Type': type, 'Content-Disposition': `attachment; filename="${name}.${ext}"` }, body: Buffer.from(await img.arrayBuffer()) })
+      await wp(`/media/${media.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alt_text: alt, title: alt }) }).catch(() => {})
+      return media
+    }
     let mediaId = row.published?.media_id || null
     const photoChanged = snap.photo && snap.photo !== row.published?.photo_src
-    if (photoChanged) {
-      const img = await fetch(snap.photo)
-      if (!img.ok) throw new Error(`Couldn't download the photo (${img.status})`)
-      const type = img.headers.get('content-type') || 'image/jpeg'
-      const ext = (type.split('/')[1] || 'jpg').replace('jpeg', 'jpg').split(';')[0]
-      const media = await wp('/media', { method: 'POST', headers: { 'Content-Type': type, 'Content-Disposition': `attachment; filename="${slug}-klasschamp.${ext}"` }, body: Buffer.from(await img.arrayBuffer()) })
-      mediaId = media.id
-      await wp(`/media/${mediaId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ alt_text: snap.name, title: snap.name }) }).catch(() => {})
+    if (photoChanged) mediaId = (await upload(snap.photo, `${slug}-klasschamp`, snap.name)).id
+
+    // sponsor logos (remembered by their Klass Champ address so each is uploaded once)
+    const sponsorMedia = { ...(row.published?.sponsor_media || {}) }
+    if (Array.isArray(snap.sponsors)) {
+      for (const [i, x] of snap.sponsors.entries()) {
+        if (!x?.logo) continue
+        if (!sponsorMedia[x.logo]) {
+          const m = await upload(x.logo, `${slug}-sponsor-${slugify(x.name) || i + 1}`, x.name ? `${x.name} logo` : 'Sponsor logo')
+          sponsorMedia[x.logo] = m.source_url
+        }
+      }
     }
+    const pageSnap = Array.isArray(snap.sponsors) ? { ...snap, sponsors: snap.sponsors.map(x => ({ ...x, wp_logo: x.logo ? sponsorMedia[x.logo] : '' })) } : snap
 
     // 4. create or update the page
     const role = roleFor(snap, post?.meta?.member_role)
     const body = {
       title: snap.name,
-      content: buildContent(snap, role),
+      content: buildContent(pageSnap, role),
       meta: { member_role: role, ...(photoChanged && mediaId ? { portrait: String(mediaId) } : {}) },
       ...(typeIds.length ? { membertype: typeIds } : {}),
       ...(photoChanged && mediaId ? { featured_media: mediaId } : {}),
@@ -136,7 +161,7 @@ exports.handler = async (event) => {
     // 5. remember what's live (and keep the page's original text, once)
     const published = {
       ...snap,
-      wp_id: saved.id, link: saved.link, media_id: mediaId, photo_src: snap.photo || row.published?.photo_src || null,
+      wp_id: saved.id, link: saved.link, media_id: mediaId, photo_src: snap.photo || row.published?.photo_src || null, sponsor_media: sponsorMedia,
       previous_content: row.published?.previous_content ?? (post ? (post.content?.raw ?? post.content?.rendered ?? '') : null),
       created: !post || !!row.published?.created,
     }

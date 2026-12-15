@@ -6927,6 +6927,8 @@ export default function AthleteProfiles() {
         social_media: data.social_media || '',
         sponsor_links: data.sponsor_links || '',
         show_on_website: data.show_on_website || false,
+        profile_photo_url: data.profile_photo_url || '',
+        website_sponsors: Array.isArray(data.website_sponsors) ? data.website_sponsors : [],
       })
       setResults(data.recent_results || ['', ''])
     } else {
@@ -6934,6 +6936,7 @@ export default function AthleteProfiles() {
         age_division_kickboxing: '', age_division_boxing: '', weight_division: '',
         kode_red_debut: '', top_achievements: '', favourite_technique: '',
         training_music: '', social_media: '', sponsor_links: '', show_on_website: false,
+        profile_photo_url: '', website_sponsors: [],
       })
       setResults(['', ''])
     }
@@ -7098,9 +7101,12 @@ export default function AthleteProfiles() {
 
   async function saveProfile() {
     setSaving(true)
+    if (editForm._photoUploading || (editForm.website_sponsors || []).some(x => x.uploading)) { alert('Wait for the upload to finish, then save.'); setSaving(false); return }
+    const { _photoUploading, ...formFields } = editForm
     const payload = {
       student_id: selected.id,
-      ...editForm,
+      ...formFields,
+      ...(Array.isArray(editForm.website_sponsors) ? { website_sponsors: editForm.website_sponsors.filter(x => (x.name || '').trim() || (x.url || '').trim() || x.logo).map(({ uploading, ...x }) => ({ name: (x.name || '').trim(), url: (x.url || '').trim(), logo: x.logo || '' })) } : {}),
       recent_results: results.filter(r => r.trim()),
       updated_at: new Date().toISOString(),
     }
@@ -11754,16 +11760,25 @@ export default function AthleteProfiles() {
                         const g = divisionsForAge(selected?.members?.date_of_birth)
                         return g.age ? <div style={{ flexBasis: '100%', fontSize: 11, color: 'var(--text-secondary)', marginBottom: 4 }}>Competition age {g.age} this year: kickboxing <b>{g.kickboxing?.label || '—'}</b>{g.ring ? ` / ring ${g.ring.label.replace(' — ring', '')}` : ''} · boxing <b>{g.boxing?.label || '—'}</b></div> : null
                       })()}
-                      <div className="field"><label>Age division (kickboxing)</label>
-                        <select value={editForm.age_division_kickboxing} onChange={e => setEditForm(f => ({ ...f, age_division_kickboxing: e.target.value }))}>
-                          <option value="">Select…</option>{KB_DIVISIONS.map(d => <option key={d}>{d}</option>)}
-                        </select>
-                      </div>
-                      <div className="field"><label>Age division (boxing)</label>
-                        <select value={editForm.age_division_boxing} onChange={e => setEditForm(f => ({ ...f, age_division_boxing: e.target.value }))}>
-                          <option value="">Select…</option>{BOX_DIVISIONS.map(d => <option key={d}>{d}</option>)}
-                        </select>
-                      </div>
+                      {(() => {
+                        // suggestions from their date of birth
+                        const g = divisionsForAge(selected?.members?.date_of_birth)
+                        const useBtn = (label, onClick) => <button type="button" className="btn btn-sm" style={{ marginTop: 4 }} onClick={onClick}>Use {label} (from date of birth)</button>
+                        return <>
+                          <div className="field"><label>Age division (kickboxing)</label>
+                            <select value={editForm.age_division_kickboxing} onChange={e => setEditForm(f => ({ ...f, age_division_kickboxing: e.target.value }))}>
+                              <option value="">Select…</option>{KB_DIVISIONS.map(d => <option key={d}>{d}</option>)}
+                            </select>
+                            {g.kickboxing && editForm.age_division_kickboxing !== g.kickboxing.label && useBtn(g.kickboxing.label, () => setEditForm(f => ({ ...f, age_division_kickboxing: g.kickboxing.label })))}
+                          </div>
+                          <div className="field"><label>Age division (boxing)</label>
+                            <select value={editForm.age_division_boxing} onChange={e => setEditForm(f => ({ ...f, age_division_boxing: e.target.value }))}>
+                              <option value="">Select…</option>{BOX_DIVISIONS.map(d => <option key={d}>{d}</option>)}
+                            </select>
+                            {g.boxing && editForm.age_division_boxing !== g.boxing.label && editForm.age_division_boxing !== 'Elite (19-40)' && useBtn(g.boxing.label, () => setEditForm(f => ({ ...f, age_division_boxing: g.boxing.label })))}
+                          </div>
+                        </>
+                      })()}
                     </div>
                     <div className="field-row">
                       {(() => {
@@ -11793,7 +11808,11 @@ export default function AthleteProfiles() {
                           </div>
                         )
                       })()}
-                      <div className="field"><label>Kode Red debut</label><input type="date" value={editForm.kode_red_debut} onChange={e => setEditForm(f => ({ ...f, kode_red_debut: e.target.value }))} /></div>
+                      <div className="field"><label>Kode Red debut</label><input type="date" value={editForm.kode_red_debut} onChange={e => setEditForm(f => ({ ...f, kode_red_debut: e.target.value }))} />
+                        {selected?.members?.joined_date && !editForm.kode_red_debut && (
+                          <button type="button" className="btn btn-sm" style={{ marginTop: 4 }} onClick={() => setEditForm(f => ({ ...f, kode_red_debut: String(selected.members.joined_date).slice(0, 10) }))}>Use {String(selected.members.joined_date).slice(0, 4)} (date joined)</button>
+                        )}
+                      </div>
                     </div>
                     <div className="field"><label>Top achievements to date</label>
                       <textarea rows={3} value={editForm.top_achievements} onChange={e => setEditForm(f => ({ ...f, top_achievements: e.target.value }))}
@@ -11816,7 +11835,57 @@ export default function AthleteProfiles() {
                       <div className="field"><label>Training music</label><input value={editForm.training_music} onChange={e => setEditForm(f => ({ ...f, training_music: e.target.value }))} placeholder="e.g. Drum & bass" /></div>
                     </div>
                     <div className="field"><label>Social media</label><input value={editForm.social_media} onChange={e => setEditForm(f => ({ ...f, social_media: e.target.value }))} placeholder="e.g. Instagram @athlete_name" /></div>
-                    <div className="field"><label>Sponsor / GoFundMe links</label><input value={editForm.sponsor_links} onChange={e => setEditForm(f => ({ ...f, sponsor_links: e.target.value }))} placeholder="Sponsor name + link" /></div>
+                    <div className="field"><label>Sponsors (logo + link — the logo opens the link on the website)</label>
+                      {(editForm.website_sponsors || []).map((sp, i) => {
+                        const setSp = patch => setEditForm(f => ({ ...f, website_sponsors: (f.website_sponsors || []).map((x, j) => j === i ? { ...x, ...patch } : x) }))
+                        return (
+                          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, padding: 8, border: '1px solid var(--border)', borderRadius: 'var(--radius)' }}>
+                            <label style={{ width: 56, height: 56, flexShrink: 0, borderRadius: 8, border: '1px dashed var(--border-strong)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', overflow: 'hidden', background: sp.logo ? '#fff' : 'transparent', fontSize: 10, color: 'var(--text-tertiary)', textAlign: 'center' }} title="Upload logo">
+                              {sp.logo ? <img src={sp.logo} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} /> : sp.uploading ? '…' : '+ logo'}
+                              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={async e => {
+                                const file = e.target.files?.[0]; if (!file) return
+                                setSp({ uploading: true })
+                                const path = `website/${selected.id}/sponsor-${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`
+                                const { error } = await supabase.storage.from('athlete-media').upload(path, file)
+                                if (error) { setSp({ uploading: false }); alert('Logo not uploaded: ' + error.message); return }
+                                setSp({ uploading: false, logo: supabase.storage.from('athlete-media').getPublicUrl(path).data.publicUrl })
+                              }} />
+                            </label>
+                            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+                              <input value={sp.name || ''} onChange={e => setSp({ name: e.target.value })} placeholder="Sponsor name" />
+                              <input value={sp.url || ''} onChange={e => setSp({ url: e.target.value })} placeholder="Link (https://…)" inputMode="url" />
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              {sp.logo && <button type="button" className="btn btn-sm" title="Remove logo" onClick={() => setSp({ logo: '' })} style={{ padding: '2px 6px', fontSize: 10 }}>No logo</button>}
+                              <button type="button" onClick={() => setEditForm(f => ({ ...f, website_sponsors: (f.website_sponsors || []).filter((_, j) => j !== i) }))} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 16 }} title="Remove sponsor">×</button>
+                            </div>
+                          </div>
+                        )
+                      })}
+                      <button type="button" className="btn btn-sm" onClick={() => setEditForm(f => ({ ...f, website_sponsors: [...(f.website_sponsors || []), { name: '', url: '', logo: '' }] }))}>+ Add sponsor</button>
+                    </div>
+                    <div className="field"><label>Other sponsor / GoFundMe links (text)</label><input value={editForm.sponsor_links} onChange={e => setEditForm(f => ({ ...f, sponsor_links: e.target.value }))} placeholder="Name + link (one per line on the website)" /></div>
+                    <div className="field"><label>Website profile photo (separate from the register photo)</label>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <div style={{ width: 72, height: 72, borderRadius: 10, overflow: 'hidden', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 26, background: 'var(--bg-secondary)', flexShrink: 0 }}>
+                          {editForm.profile_photo_url ? <img src={editForm.profile_photo_url} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : '👤'}
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <label className="btn btn-sm" style={{ cursor: 'pointer' }}>{editForm._photoUploading ? 'Uploading…' : editForm.profile_photo_url ? 'Change photo' : 'Upload photo'}
+                            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={async e => {
+                              const file = e.target.files?.[0]; if (!file) return
+                              setEditForm(f => ({ ...f, _photoUploading: true }))
+                              const path = `website/${selected.id}/profile-${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`
+                              const { error } = await supabase.storage.from('athlete-media').upload(path, file)
+                              if (error) { setEditForm(f => ({ ...f, _photoUploading: false })); alert('Photo not uploaded: ' + error.message); return }
+                              setEditForm(f => ({ ...f, _photoUploading: false, profile_photo_url: supabase.storage.from('athlete-media').getPublicUrl(path).data.publicUrl }))
+                            }} />
+                          </label>
+                          {editForm.profile_photo_url && <button type="button" className="btn btn-sm" onClick={() => setEditForm(f => ({ ...f, profile_photo_url: '' }))}>Remove</button>}
+                        </div>
+                      </div>
+                      <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 4 }}>Square works best. With no photo here, the website keeps whatever photo it already has.</div>
+                    </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
                       <input type="checkbox" id="website" checked={editForm.show_on_website} onChange={e => setEditForm(f => ({ ...f, show_on_website: e.target.checked }))} style={{ width: 15, height: 15 }} />
                       <label htmlFor="website" style={{ fontSize: 13, cursor: 'pointer' }}>Show profile on website</label>
