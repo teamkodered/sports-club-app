@@ -72,6 +72,7 @@ const AthleteApp = lazyPage(() => import('./pages/AthleteApp.jsx'))
 const CheckInPublic = lazyPage(() => import('./pages/CheckInPublic.jsx'))
 const CourseInterest = lazyPage(() => import('./pages/forms/CourseInterest.jsx'))
 const ShowFeedback = lazyPage(() => import('./pages/forms/ShowFeedback.jsx'))
+const StudentReport = lazyPage(() => import('./pages/forms/StudentReport.jsx'))
 const WhoopDisplayBoard = lazyPage(() => import('./pages/WhoopDisplayBoard.jsx'))
 import Layout from './components/shared/Layout.jsx'
 
@@ -201,6 +202,7 @@ function App() {
           <Route path="/checkin-public"  element={<CheckInPublic />} />
           <Route path="/course-interest" element={<CourseInterest />} />
           <Route path="/show-feedback"   element={<ShowFeedback />} />
+          <Route path="/report"          element={<StudentReport />} />
           <Route path="/whoop-board"     element={<WhoopDisplayBoard />} />
           <Route path="/athlete-app"     element={<ProtectedRoute><AthleteApp /></ProtectedRoute>} />
           <Route path="/" element={<Navigate to="/dashboard" replace />} />

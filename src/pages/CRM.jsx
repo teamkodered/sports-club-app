@@ -22,6 +22,7 @@ import WinBackPanel from '../components/crm/WinBackPanel.jsx'
 import MarketingReport from '../components/crm/MarketingReport.jsx'
 import AdminPushToggle from '../components/shared/AdminPushToggle.jsx'
 import ShowAdmin from '../components/crm/ShowAdmin.jsx'
+import StudentReportsAdmin from '../components/crm/StudentReportsAdmin.jsx'
 import NoticesPanel from '../components/shared/NoticesPanel.jsx'
 import AwardsPanel from '../components/crm/AwardsPanel.jsx'
 import { INTEREST_GROUPS, interestOf, nextDateForDay, introOf, interestClassOf, matchIntrosFromCalendar } from '../lib/enquiryInterest.js'
@@ -290,7 +291,7 @@ export default function CRM() {
   const [msgList, setMsgList] = useSyncedPreference('crm_messages_list', 'all')
   const [shopView, setShopView] = useSyncedPreference('crm_shop_view', 'sell')
   // combined tabs: the tab in the bar -> the views inside it; each remembers its last view
-  const CRM_GROUPS = { enquiries: ['enquiries', 'missed_training', 'winback'], grading_requests: ['grading_requests', 'awards', 'level_up'], marketing: ['marketing', 'posts'], messages: ['messages', 'email', 'parent_requests'], courses: ['courses', 'shows'] }
+  const CRM_GROUPS = { enquiries: ['enquiries', 'missed_training', 'winback'], grading_requests: ['grading_requests', 'awards', 'level_up'], marketing: ['marketing', 'posts'], messages: ['messages', 'email', 'parent_requests'], courses: ['courses', 'shows'], trackers: ['trackers', 'student_reports'] }
   const [groupViews, setGroupViews] = useSyncedPreference('crm_group_views', {})
   // switching views: keep the pill where it was on the screen (no jumping up or down)
   const viewPillRef = useRef(null)
@@ -322,7 +323,7 @@ export default function CRM() {
   const [enqVenue, setEnqVenue] = useState('all')
   const [enqSearch, setEnqSearch] = useState('')   // Enquiries search: name, phone, email, who it's for, notes   // admin's venue filter on enquiries
   const location = useLocation()
-  const DEFAULT_TAB_ORDER = ['standing_orders', 'missed_training', 'stopped_training', 'grading_requests', 'birthdays', 'enquiries', 'trackers', 'messages', 'email', 'courses', 'parent_requests', 'sell', 'sales', 'stock', 'level_up', 'awards', 'marketing', 'posts', 'winback', 'mreport', 'shows']
+  const DEFAULT_TAB_ORDER = ['standing_orders', 'missed_training', 'stopped_training', 'grading_requests', 'birthdays', 'enquiries', 'trackers', 'messages', 'email', 'courses', 'parent_requests', 'sell', 'sales', 'stock', 'level_up', 'awards', 'marketing', 'posts', 'winback', 'mreport', 'shows', 'student_reports']
   const [tabOrder, setTabOrder] = useSyncedPreference('crm_tab_order', DEFAULT_TAB_ORDER)
   // Adds any newly-introduced tab that predates a saved order, and
   // drops any that no longer exist, rather than silently hiding/
@@ -3561,6 +3562,7 @@ export default function CRM() {
               if (['awards', 'level_up', 'posts', 'email', 'parent_requests', 'missed_training', 'winback'].includes(key)) return null   // inside Gradings & Awards / Marketing / Messages
               if (key === 'stopped_training' && isAdmin) return null   // admins: it's Win back → Stopped now (coaches without Win back keep it)
               if (key === 'shows') return null   // inside Notices & shows
+              if (key === 'student_reports') return null   // inside Reports
               if ((key === 'marketing' || key === 'posts' || key === 'winback') && !isAdmin) return null   // campaigns and spend: admin only
               const active = tab === key || (CRM_GROUPS[key] || []).includes(tab)
               return (
@@ -3593,6 +3595,7 @@ export default function CRM() {
         const V = {
           enquiries: [['enquiries', 'Enquiries', 'inbox', '#1D9E75'], ['missed_training', `Missed training${missedActiveCount ? ` · ${(mtGroup !== 'all' || mtClass !== 'all') ? mtActiveRows.length : missedActiveCount}` : ''}`, 'alert', '#EF9F27'],
             ...(isAdmin ? [['winback', 'Win back', 'refresh', '#EF9F27']] : [])],
+          trackers: [['trackers', 'Club reports', 'chart', '#06B6D4'], ...(isAdmin ? [['student_reports', 'Student reports', 'note', '#E24B4A']] : [])],
           courses: [['courses', 'Notices', 'calendar', '#64748B'], ...(isAdmin ? [['shows', 'Shows', 'star', '#FF5A57']] : [])],
           grading_requests: [['grading_requests', 'Gradings', 'medal', '#8B5CF6'], ['awards', 'Awards', 'medal', '#EF9F27'], ['level_up', 'Level Up', 'refresh', '#E24B4A']],
           marketing: [['marketing', 'Campaigns', 'chat', '#EC4899'], ['posts', 'Posts', 'share', '#A855F7']],
@@ -3702,6 +3705,7 @@ export default function CRM() {
       )}
       {tab === 'parent_requests' && <ParentRequestsPanel onCount={setParentReqCount} />}
       {tab === 'shows' && isAdmin && <ShowAdmin />}
+      {tab === 'student_reports' && isAdmin && <StudentReportsAdmin />}
 
       {tab === 'enquiries' && (
         <div>

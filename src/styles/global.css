@@ -2470,3 +2470,32 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 .sf-seg button.on, .sf-col button.on { border-color: #B3123A; background: #B3123A22; font-weight: 700; }
 .sf-err { color: #E24B4A; font-size: 14px; }
 .sf-send { min-height: 50px; font-size: 16px; justify-content: center; }
+
+/* 📄 Student progress report */
+.sr-page { min-height: 100vh; background: var(--bg); padding: 16px 14px 40px; box-sizing: border-box; }
+.sr { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; color: var(--text); }
+.sr-head { display: flex; gap: 12px; align-items: center; }
+.sr-head h1 { margin: 0; font-size: 30px; line-height: 1.05; font-style: italic; font-weight: 800; }
+.sr-av { width: 60px; height: 60px; border-radius: 50%; background: var(--bg-secondary); display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 800; color: #E24B4A; flex-shrink: 0; }
+.sr-lab { font-size: 11px; font-weight: 700; letter-spacing: 1.2px; color: var(--text-secondary); }
+.sr-sub { font-size: 12px; color: var(--text-secondary); line-height: 1.45; }
+.sr-mini { font-size: 13px; font-weight: 700; margin-top: 4px; }
+.sr-card { background: var(--bg-secondary); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.sr-row { display: flex; gap: 10px; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--border); }
+.sr-row span { flex: 1; color: var(--text-secondary); }
+.sr-row b { text-align: right; font-weight: 600; }
+.sr-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sr-stat { border: 1px solid var(--border); border-radius: 12px; padding: 10px 4px; text-align: center; display: flex; flex-direction: column; }
+.sr-stat b { font-size: 22px; font-weight: 800; }
+.sr-stat span { font-size: 11px; color: var(--text-secondary); }
+.sr-bars { display: flex; align-items: flex-end; gap: 4px; height: 70px; }
+.sr-bars > div { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.sr-bars i { width: 100%; background: #378ADD; border-radius: 3px 3px 0 0; min-height: 2px; }
+.sr-bars span { font-size: 9px; color: var(--text-secondary); }
+.sr-grade { display: flex; align-items: baseline; gap: 10px; }
+.sr-grade b { font-size: 18px; font-weight: 800; }
+.sr-grade span { margin-left: auto; font-size: 12px; color: var(--text-secondary); }
+.sr-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.sr-chips span { font-size: 12px; font-weight: 600; border: 1px solid var(--border); border-radius: 10px; padding: 3px 9px; }
+.sr-chips span.gold { color: #EF9F27; border-color: #EF9F2766; }
+.sr-comment { font-size: 14px; line-height: 1.55; margin: 0; white-space: pre-wrap; }
