@@ -11,7 +11,8 @@ import { divisionsForAge, kbLabel, boxLabel, divisionKey } from '../../lib/divis
 // Juniors (under 18, or no date of birth) only with media consent = Yes; "No media" never goes.
 // A profile is WAITING when what would go on the website differs from what a coach last approved
 // (or it has never been approved). Approve stores that snapshot; Send back parks it with a note
-// until the profile changes again. Nothing is sent to WordPress yet (step 2).
+// until the profile changes again. Approve also sends it to teamkodered.com (netlify/functions/wp-publish.js;
+// trial athlete only until WP_PUBLISH_ALL=true in Netlify).
 
 const FIELDS = [
   ['name', 'Name'], ['photo', 'Photo'], ['pages', 'Page'], ['house', 'House'],
@@ -19,6 +20,7 @@ const FIELDS = [
   ['weight_division', 'Weight division'], ['debut', 'Kode Red debut'],
   ['top_achievements', 'Top achievements'], ['favourite_technique', 'Favourite technique'],
   ['training_music', 'Training music'], ['results', 'Results'],
+  ['record', 'Fight record'], ['social_media', 'Social media'], ['sponsors', 'Sponsors'],
 ]
 const BLUE = '#378ADD'
 const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out }
@@ -49,6 +51,10 @@ function buildSnapshot(st, ap) {
     favourite_technique: clean(ap.favourite_technique),
     training_music: clean(ap.training_music),
     results: (Array.isArray(ap.recent_results) ? ap.recent_results : []).map(clean).filter(Boolean).join('\n'),
+    // W-L-D only once they've had a fight
+    record: (Number(st.wins) || 0) + (Number(st.losses) || 0) + (Number(st.draws) || 0) > 0 ? `${Number(st.wins) || 0}W - ${Number(st.losses) || 0}L - ${Number(st.draws) || 0}D` : '',
+    social_media: clean(ap.social_media),
+    sponsors: clean(ap.sponsor_links),
   }
 }
 const same = (a, b) => !!a && !!b && FIELDS.every(([k]) => clean(a[k]) === clean(b[k]))
@@ -66,14 +72,14 @@ export default function WebsiteProfiles({ profile, onCount }) {
   const load = useCallback(async () => {
     setError('')
     const { data: aps, error: e1 } = await fetchAll(() => supabase.from('athlete_profiles')
-      .select('student_id, weight_division, kode_red_debut, top_achievements, favourite_technique, training_music, recent_results, profile_photo_url, age_division_boxing')
+      .select('student_id, weight_division, kode_red_debut, top_achievements, favourite_technique, training_music, recent_results, profile_photo_url, age_division_boxing, social_media, sponsor_links')
       .eq('show_on_website', true).order('student_id'))
     if (e1) { setError('Could not load website profiles.'); setRows([]); return }
     const ids = [...new Set((aps || []).map(a => a.student_id).filter(Boolean))]
     const studs = [], revs = []
     for (const part of chunk(ids, 150)) {
       const [{ data: s }, { data: r, error: e2 }] = await Promise.all([
-        supabase.from('students').select('id, photo_url, is_kr, is_pts, discipline, media_restriction, house_name, member_id, members(first_name, last_name, date_of_birth, houses(name))').in('id', part),
+        supabase.from('students').select('id, photo_url, is_kr, is_pts, discipline, media_restriction, house_name, member_id, wins, losses, draws, members(first_name, last_name, date_of_birth, houses(name))').in('id', part),
         supabase.from('website_profile_reviews').select('*').in('student_id', part),
       ])
       if (e2) { setError('The website approvals table isn’t set up yet — run supabase_website_profiles.sql in Supabase.'); setRows([]); return }
@@ -108,7 +114,24 @@ export default function WebsiteProfiles({ profile, onCount }) {
     await load()
     return true
   }
-  const approve = row => save(row, { approved: row.snap, approved_at: new Date().toISOString(), approved_by: profile?.id || null, sent_back: null, sent_back_note: null, sent_back_at: null, sent_back_by: null })
+  // send an approved profile to teamkodered.com (the function only uses what was approved)
+  const [sending, setSending] = useState({}) // student_id -> 'sending' | message
+  async function publish(studentId, quiet) {
+    setSending(x => ({ ...x, [studentId]: 'sending' }))
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const res = await fetch('/.netlify/functions/wp-publish', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token}` }, body: JSON.stringify({ studentId }) })
+      const out = await res.json().catch(() => ({}))
+      setSending(x => ({ ...x, [studentId]: out.skipped ? 'trial' : res.ok ? null : (out.error || 'Website not updated') }))
+      if (!res.ok && !quiet) alert('Approved, but the website was not updated:\n' + (out.error || res.status))
+    } catch (e) {
+      setSending(x => ({ ...x, [studentId]: 'Website not reachable' }))
+    }
+    await load()
+  }
+  const approve = async row => {
+    if (await save(row, { approved: row.snap, approved_at: new Date().toISOString(), approved_by: profile?.id || null, sent_back: null, sent_back_note: null, sent_back_at: null, sent_back_by: null })) publish(row.st.id)
+  }
   const doSendBack = async () => {
     const row = rows.find(r => r.st.id === sendBack.id)
     if (row && await save(row, { sent_back: row.snap, sent_back_note: sendBack.note.trim() || null, sent_back_at: new Date().toISOString(), sent_back_by: profile?.id || null })) setSendBack(null)
@@ -120,6 +143,7 @@ export default function WebsiteProfiles({ profile, onCount }) {
       // one at a time so a failure shows which athlete
       const ok = await supabase.from('website_profile_reviews').upsert({ student_id: r.st.id, approved: r.snap, approved_at: new Date().toISOString(), approved_by: profile?.id || null, sent_back: null, sent_back_note: null, sent_back_at: null, sent_back_by: null, updated_at: new Date().toISOString() }, { onConflict: 'student_id' }).select('student_id')
       if (ok.error || !ok.data?.length) { alert(`Stopped at ${r.snap.name} — not saved.`); break }
+      await publish(r.st.id, true)
     }
     load()
   }
@@ -229,7 +253,18 @@ export default function WebsiteProfiles({ profile, onCount }) {
                 <div key={r.st.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--border)', color: 'var(--text-secondary)' }}>
                   ✓ <Link to={studentProfileLink(r.st)} style={{ color: 'var(--text)' }}>{r.snap.name}</Link> · {r.snap.pages}
                   {r.review?.approved_at && <span style={{ color: 'var(--text-tertiary)' }}> · approved {new Date(r.review.approved_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>}
-                  <span style={{ color: 'var(--text-tertiary)' }}> · {r.review?.published_at ? 'on website' : 'not on website yet'}</span>
+                  {(() => {
+                    const st = sending[r.st.id], pub = r.review?.published, err = r.review?.publish_error
+                    const upToDate = r.review?.published_at && same(pub, r.review?.approved)
+                    if (st === 'sending') return <span style={{ color: BLUE }}> · sending to website…</span>
+                    return <>
+                      {upToDate && pub?.link ? <> · <a href={pub.link} target="_blank" rel="noreferrer" style={{ color: '#1D9E75' }}>on website ↗</a></>
+                        : st === 'trial' ? <span style={{ color: 'var(--text-tertiary)' }}> · not on website yet (trial is one athlete)</span>
+                        : <span style={{ color: 'var(--text-tertiary)' }}> · {r.review?.published_at ? 'website out of date' : 'not on website yet'}</span>}
+                      {err && !upToDate && <div style={{ color: '#E24B4A', fontSize: 11, marginTop: 2 }}>⚠ {err}</div>}
+                      {!upToDate && st !== 'trial' && <button className="btn btn-sm" onClick={() => publish(r.st.id)} style={{ marginLeft: 8, padding: '2px 8px', fontSize: 11 }}>🌐 Send to website</button>}
+                    </>
+                  })()}
                 </div>
               ))}
               {heldBack.map(st => (
