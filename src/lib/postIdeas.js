@@ -61,22 +61,45 @@ export async function loadPostIdeas(days = 30) {
   const ideas = []
   const add = idea => { if (idea.people.length || idea.allowEmpty) ideas.push({ ...idea, planned: plannedKeys.has(idea.key) }) }
 
-  // 1. Gradings: everyone on a grading list whose grading date has been and gone
+  // 1. Gradings: ONE post per grading day (per brand), every belt listed in it
   const { data: grads } = await supabase.from('grading_expressions').select('student_id, grading_for, grading_date, discipline')
     .gte('grading_date', since).lte('grading_date', todayIso)
   const gGroups = {}
-  ;(grads || []).forEach(g => { const k = `${g.grading_date}|${(g.grading_for || '').trim()}`; (gGroups[k] ||= []).push(g) })
+  ;(grads || []).forEach(g => { const k = `${g.grading_date}|${g.discipline === 'KRBA' ? 'KRBA' : 'PKA'}`; (gGroups[k] ||= []).push(g) })
   Object.entries(gGroups).forEach(([k, rows]) => {
-    const [date, belt] = k.split('|')
+    const [date, brand] = k.split('|')
     const { people, hidden } = pick(rows.map(r => r.student_id), byId)
-    const brand = rows[0]?.discipline === 'KRBA' ? 'KRBA' : 'PKA'
-    const names = people.map(p => p.name)
+    const byBelt = {}
+    rows.forEach(r => { if (consentOk(byId[r.student_id])) (byBelt[(r.grading_for || 'New').trim()] ||= []).push(postName(byId[r.student_id])) })
+    const lines = Object.entries(byBelt).map(([belt, names]) => `🥋 ${belt}: ${listNames([...new Set(names)])}`)
     add({
-      key: `grading:${date}:${belt}`, type: 'grading', icon: '🥋', date, brand, people, hidden,
-      title: `New ${belt} ${plural(people.length, 'belt', 'belts')}`,
-      headline: `New ${belt} ${plural(people.length, 'belt', 'belts')}`, subline: 'Congratulations!',
+      key: `grading:${date}:${brand}`, type: 'grading', icon: '🥋', date, brand, people, hidden,
+      title: `Grading results — ${people.length} new ${plural(people.length, 'belt', 'belts')}`,
+      headline: 'Grading results', subline: `${people.length} new ${plural(people.length, 'belt', 'belts')} — congratulations!`,
       note: 'Check everyone on the list passed before posting.',
-      caption: `Huge congratulations to our newest ${belt} ${plural(people.length, 'belt', 'belts')}! 🥋🔥\n\n${listNames(names)} — all that hard work paying off. So proud of you!\n\n${TAGS} #Kickboxing #Grading`,
+      caption: `Grading results are in! 🥋🔥\n\nHuge congratulations to everyone who graded:\n\n${lines.join('\n')}\n\nAll that hard work paying off. So proud of you all!\n\n${TAGS} #Kickboxing #Grading`,
+    })
+  })
+
+  // 1b. Class Champ belt winners, one post per week (Mon–Sun)
+  const { data: champs } = await supabase.from('points_log').select('student_id, awarded_at').eq('point_type', 'Class Champ').gte('awarded_at', since)
+  const cGroups = {}
+  ;(champs || []).forEach(c => {
+    const st = byId[c.student_id]; if (!st) return
+    const d = new Date(c.awarded_at); d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+    const brand = st.discipline === 'KRBA' ? 'KRBA' : 'PKA'
+    ;(cGroups[`${isoDay(d)}|${brand}`] ||= []).push(c)
+  })
+  Object.entries(cGroups).forEach(([k, rows]) => {
+    const [monday, brand] = k.split('|')
+    const { people, hidden } = pick(rows.map(r => r.student_id), byId)
+    const last = rows.map(r => String(r.awarded_at).slice(0, 10)).sort().pop()
+    add({
+      key: `champs:${monday}:${brand}`, type: 'champs', icon: '🏅', date: last, brand, people, hidden,
+      title: `Class Champ belt winners — week of ${new Date(monday + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`,
+      headline: 'Class Champs', subline: 'This week’s belt winners',
+      note: 'Class Champ pictures do best — use the photo from the class if there is one.',
+      caption: `This week's Class Champs! 🏅\n\n${listNames(people.map(p => p.name))} — best in class and wearing the belt. Brilliant effort!\n\nWho's taking it next week? 👀\n\n${TAGS} #ClassChamp`,
     })
   })
 
@@ -166,5 +189,32 @@ export async function loadPostIdeas(days = 30) {
   }
 
   ideas.sort((a, b) => String(b.date).localeCompare(String(a.date)))
-  return ideas
+  const month = todayIso.slice(0, 7)
+  return [...ideas, ...PLAN_IDEAS.map(i => ({
+    ...i, key: `plan:${i.slug}:${month}`, type: 'plan', date: todayIso, people: [], hidden: 0, allowEmpty: true,
+    caption: `${i.caption}\n\n${TAGS}`, planned: plannedKeys.has(`plan:${i.slug}:${month}`),
+  }))]
 }
+
+// 📋 Evergreen ideas from the club's content plan (PKA Social media plan.xlsx). Mix: ⅓ promote, ⅓ interact, ⅓ share.
+// No people are named, so there's nothing to consent-check here -- but any photo/video used still is.
+export const PLAN_IDEAS = [
+  { slug: 'tonights-session', mix: 'Share', icon: '🎬', brand: 'KR', title: 'Short clip of tonight’s session', headline: 'Tonight’s session', subline: 'KR Centre', note: 'A 10–20 s clip from tonight. Check who’s in it.', caption: 'Tonight’s session 🔥 This is what it’s all about.' },
+  { slug: 'training-tip', mix: 'Share', icon: '💡', brand: 'KRBA', title: 'Training tip', headline: 'Training tip', subline: 'Hands home after every punch', caption: 'Training tip 💡 Bring your hands home after every punch — that’s when you get caught. Practise it slow, then fast.' },
+  { slug: 'progression', mix: 'Promote', icon: '📈', brand: 'PKA', title: 'Progression video — then and now', headline: 'Then and now', subline: 'Progress takes time', note: 'Pair an old clip with a recent one of the same student (consent for both).', caption: 'Then ➡️ now. Every session counts. 📈 Proud of the progress!' },
+  { slug: 'throwback-to-now', mix: 'Share', icon: '⏪', brand: 'PKA', title: 'Pathways: throwback to now', headline: 'Throwback to now', subline: 'Where it started', note: 'Junior to coach / leader / competitor pathways.', caption: 'Throwback ⏪ From first class to where they are now — leadership, competing, coaching. This is the pathway.' },
+  { slug: 'new-starters', mix: 'Promote', icon: '👋', brand: 'PKA', title: 'New starters welcome — free first class', headline: 'Start this week', subline: 'Free first class', caption: 'Thinking about starting? 👋 Beginners are always welcome — your first class is free. Message us to book.' },
+  { slug: 'train-as-family', mix: 'Promote', icon: '👨‍👩‍👧', brand: 'PKA', title: 'Train as a family', headline: 'Train as a family', subline: 'Non-contact kickboxing for all ages', caption: 'Train together 👨‍👩‍👧 Family-friendly, non-contact kickboxing — fitness, confidence and fun for all ages. Message us for a free first class.' },
+  { slug: 'ladies-only', mix: 'Promote', icon: '💪', brand: 'KR', title: 'Ladies only sessions', headline: 'Ladies only', subline: 'Fitness and confidence', note: 'Add the session day and time.', caption: 'Ladies only 💪 Get fit, build confidence and learn real skills in a supportive class. Message us to book in.' },
+  { slug: 'self-defence', mix: 'Promote', icon: '🌙', brand: 'KR', title: 'Darker evenings — self-defence', headline: 'Darker evenings', subline: 'Feel confident getting home', caption: 'Darker evenings 🌙 Build the skills and confidence to look after yourself. Message us to try a class.' },
+  { slug: 'whats-happening', mix: 'Share', icon: '📣', brand: 'KR', title: 'What’s happening in the club this week', headline: 'This week at the club', subline: 'KR Centre', caption: 'This week at the club 📣 [add what’s on: gradings, comps, socials, class changes]' },
+  { slug: 'upcoming-events', mix: 'Promote', icon: '📅', brand: 'KR', title: 'Upcoming events', headline: 'Coming up', subline: 'Save the date', note: 'Add the event name and date.', caption: 'Coming up 📅 [event + date]. Save the date!' },
+  { slug: 'parking-times', mix: 'Promote', icon: '🅿️', brand: 'KR', title: 'On-site parking + class times', headline: 'Free on-site parking', subline: 'Class times in the comments', note: 'Add this week’s class times.', caption: 'Free on-site parking 🅿️ and classes for every age and level. Class times below 👇' },
+  { slug: 'positive-feedback', mix: 'Share', icon: '⭐', brand: 'PKA', title: 'Positive feedback from a parent / member', headline: '“…”', subline: 'What our members say', note: 'Use a real review only, with their OK. Never make one up.', caption: 'What our members say ⭐ [paste a real review, with their permission]' },
+  { slug: 'kickboxing-legends', mix: 'Interact', icon: '🏆', brand: 'KR', title: 'Kickboxing legends — who’s your favourite?', headline: 'Kickboxing legends', subline: 'Who’s your favourite?', caption: 'Kickboxing legends 🏆 Who’s the best fighter you’ve ever watched? Tell us below 👇' },
+  { slug: 'brain-teaser', mix: 'Interact', icon: '🧠', brand: 'PKA', title: 'Brain teaser / name the technique', headline: 'Name the technique', subline: 'Answers below 👇', caption: 'Brain teaser 🧠 Can you name this technique? Answers below 👇' },
+  { slug: 'giveaway', mix: 'Interact', icon: '🎁', brand: 'KR', title: 'Giveaway', headline: 'Giveaway', subline: 'Like, share, tag a friend', note: 'Add the prize and closing date.', caption: 'GIVEAWAY 🎁 [prize]. To enter: like, share and tag a friend who should train with you. Closes [date].' },
+  { slug: 'funny-quote', mix: 'Interact', icon: '😂', brand: 'KR', title: 'Funny quote share', headline: '“…”', subline: 'Tag someone this is', caption: 'Tag someone this is 😂' },
+  { slug: 'quality-kickboxing', mix: 'Promote', icon: '🥋', brand: 'PKA', title: 'Quality kickboxing — what makes us different', headline: 'Quality kickboxing', subline: 'Qualified coaches · proven pathway', caption: 'Quality kickboxing 🥋 Qualified coaches, a proven grading pathway and a club that feels like family.' },
+  { slug: 'share-kode-red', mix: 'Share', icon: '🔴', brand: 'PKA', title: 'Share a Team Kode Red post', headline: 'Team Kode Red', subline: 'Our competition team', caption: 'Our Team Kode Red fighters doing the club proud 🔴' },
+]

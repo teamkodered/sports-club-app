@@ -58,7 +58,7 @@ export default function PostsPanel() {
 
   // ── calendar actions (all show on screen straight away) ──
   async function planIdea(idea) {
-    const row = { title: idea.title, caption: idea.caption, brand: idea.brand, idea_key: idea.key, post_date: iso(new Date()) }
+    const row = { title: idea.title, caption: idea.caption, brand: idea.brand, idea_key: idea.key, post_date: iso(new Date()), notes: idea.note || null }
     const { data, error } = await supabase.from('marketing_posts').insert(row).select()
     if (error || !data?.length) return alert('Could not add to the calendar: ' + (error?.message || 'no permission'))
     setPosts(p => [...p, data[0]].sort((a, b) => a.post_date.localeCompare(b.post_date)))
@@ -135,11 +135,37 @@ export default function PostsPanel() {
           </div>
           {ideas === null && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Finding things to post…</div>}
           {ideas && shownIdeas.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing new in this period. Try a longer period, or add your own post in the Calendar.</div>}
-          {shownIdeas.map(i => (
+          {shownIdeas.filter(i => i.type !== 'plan').map(i => (
             <div key={i.key} className="card" style={{ padding: 14, marginBottom: 10, opacity: i.planned ? 0.55 : 1, borderLeft: `4px solid ${BRANDS[i.brand]?.colour || '#888'}` }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
                 <div style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>{i.icon} {i.title}</div>
-                <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{fmt(i.date)}</span>
+                {i.mix ? <span className="badge badge-purple" style={{ fontSize: 11 }}>{i.mix}</span>
+                  : <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{fmt(i.date)}</span>}
+              </div>
+              <div style={{ fontSize: 14, marginTop: 4 }}>{i.people.map(p => p.name).join(', ')}</div>
+              {i.hidden > 0 && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>⚠ {i.hidden} left out — no media consent on their record</div>}
+              {i.note && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>ℹ {i.note}</div>}
+              {openCap === i.key && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: 'var(--bg-secondary)', borderRadius: 8, padding: 10, marginTop: 8 }}>{i.caption}</div>}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+                <button className="btn btn-sm" onClick={() => setOpenCap(openCap === i.key ? null : i.key)}>{openCap === i.key ? 'Hide caption' : '📝 Caption'}</button>
+                <button className="btn btn-sm" onClick={() => { copyText(i.caption); flash(i.key) }}>{copied === i.key ? '✓ Copied' : 'Copy caption'}</button>
+                <button className="btn btn-sm" onClick={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })}>🎨 Graphic</button>
+                {i.planned ? <span style={{ fontSize: 13, color: '#1D9E75', alignSelf: 'center' }}>✓ In calendar</span>
+                  : <button className="btn btn-sm btn-primary" onClick={() => planIdea(i)}>📅 Add to calendar</button>}
+              </div>
+            </div>
+          ))}
+          {shownIdeas.some(i => i.type === 'plan') && (
+            <div style={{ fontSize: 15, fontWeight: 700, margin: '18px 0 4px' }}>📋 From the content plan
+              <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-tertiary)', marginLeft: 8 }}>Aim for ⅓ promote · ⅓ interact · ⅓ share</span>
+            </div>
+          )}
+          {shownIdeas.filter(i => i.type === 'plan').map(i => (
+            <div key={i.key} className="card" style={{ padding: 14, marginBottom: 10, opacity: i.planned ? 0.55 : 1, borderLeft: `4px solid ${BRANDS[i.brand]?.colour || '#888'}` }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                <div style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>{i.icon} {i.title}</div>
+                {i.mix ? <span className="badge badge-purple" style={{ fontSize: 11 }}>{i.mix}</span>
+                  : <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{fmt(i.date)}</span>}
               </div>
               <div style={{ fontSize: 14, marginTop: 4 }}>{i.people.map(p => p.name).join(', ')}</div>
               {i.hidden > 0 && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>⚠ {i.hidden} left out — no media consent on their record</div>}
