@@ -1814,8 +1814,8 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
         const record = hasRecord ? `${st.wins || 0}W ${st.losses || 0}L ${st.draws || 0}D` : '0 fights'
         const level = st.pka_belt || st.krba_level || ''
         const w = weightDataByStudent[st.id]?.current ?? st.weight_kg
-        const comp = weightDataByStudent[st.id]?.compWeight
-        const val = { age: age ?? '—', born: yob, level: level || '—', record, weight: w ? `${w}kg` : '—', comp: comp ? `${comp}kg` : '—',
+        const comp = weightDataByStudent[st.id]?.compWeightLabel
+        const val = { age: age ?? '—', born: yob, level: level || '—', record, weight: w ? `${w}kg` : '—', comp: comp ? String(comp).replace(/kg$/i, '') + 'kg' : '—',
                       house: st.house_name || m?.houses?.name || '—', codes: st.discipline_codes || '—' }
         const name = `${m?.first_name || ''} ${m?.last_name || ''}`.trim()
         return { name, age: age ?? null, dob: dob || '', line: [name, ...fields.map(f => val[f])].join(' – ') }
