@@ -1086,6 +1086,8 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
         return oneOffStudentsRef.current.some(o => o.id === s.id)
       }
       if (classFilter === 'all') return true
+      // Athlete registers (KR / KRBA / all athletes) always list every athlete, not just today's class
+      if (regType === 'kr' || regType === 'krba' || regType === 'allath') return true
       // Added as a one-off for this session: always on the register, whichever class is selected
       if (oneOffStudentsRef.current.some(o => o.id === s.id)) return true
       // Special registers share a time slot with normal classes (PTs Register Mon/Fri 18:00, Leader

@@ -6,11 +6,12 @@ exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return { statusCode: 405, body: 'Method not allowed' }
   const json = (code, body) => ({ statusCode: code, body: JSON.stringify(body) })
   const key = process.env.ANTHROPIC_API_KEY
-  if (!key) return json(500, { error: 'Report reading isn\'t set up yet (no API key).' })
   let data, media_type, import_id
   try { ({ data, media_type, import_id } = JSON.parse(event.body || '{}')) } catch { return json(400, { error: 'Bad request' }) }
   const sbUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL, sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY
   const save = async patch => { if (!import_id || !sbUrl || !sbKey) return; await fetch(`${sbUrl}/rest/v1/lab_imports?id=eq.${import_id}`, { method: 'PATCH', headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' }, body: JSON.stringify(patch) }) }
+  // a background function's reply never reaches the app, so every problem is written to the import row
+  if (!key) { await save({ status: 'error', error: 'Report reading isn\'t set up yet: add ANTHROPIC_API_KEY in Netlify.' }); return json(500, {}) }
   if (!data || data.length > 9_000_000) return json(400, { error: 'No file, or the file is too big (max about 6MB).' })
   const isPdf = media_type === 'application/pdf'
   const prompt = `This is an athlete's sports testing report. Extract EVERY result for THIS athlete as JSON only (no other text), in this shape:

@@ -147,7 +147,8 @@ function PdfImport({ studentId, studentName, onDone }) {
         }
         if (row?.status === 'error') throw new Error(row.error || 'Could not read it')
       }
-      throw new Error('It took too long -- try again')
+      await supabase.from('lab_imports').update({ status: 'error', error: 'timed out' }).eq('id', imp.id)
+      throw new Error('No answer from the report reader -- it may not be set up yet (Netlify needs ANTHROPIC_API_KEY and SUPABASE_SERVICE_ROLE_KEY). You can also send the report to Claude to add.')
     } catch (e) { setErr(String(e.message || e)); setState('pick') }
   }
   const save = async () => {
