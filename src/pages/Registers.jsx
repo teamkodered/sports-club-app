@@ -1780,7 +1780,15 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
 
   // Athlete register: copy a fighters list to paste to other coaches for matching.
   // One line per ACTIVE athlete on this register: Name – Age – Year of birth – Record / Level
-  async function copyFightersList(order) {
+  const FIGHTER_FIELDS = [
+    { key: 'age', label: 'Age' }, { key: 'born', label: 'Year born' }, { key: 'level', label: 'Level / grade' },
+    { key: 'record', label: 'Record (W/L/D)' }, { key: 'weight', label: 'Weight (latest)' }, { key: 'comp', label: 'Comp weight' },
+    { key: 'house', label: 'House' }, { key: 'codes', label: 'Discipline codes' },
+  ]
+  const defaultFighterFields = () => { try { const v = JSON.parse(localStorage.getItem('kc-fighter-fields') || 'null'); if (Array.isArray(v)) return v } catch { /* */ } return ['age', 'born', regType === 'krba' ? 'record' : 'level'] }
+  const [fighterPick, setFighterPick] = useState(null)   // { order, fields } while the check list is open
+  async function copyFightersList(order, fields = ['age', 'born', regType === 'krba' ? 'record' : 'level']) {
+    try { localStorage.setItem('kc-fighter-fields', JSON.stringify(fields)) } catch { /* */ }
     // Re-read in-comp + member status from the database at the moment of copying, so a
     // fighter marked out of comp elsewhere (profile / student database / another device)
     // since this register loaded is never included from stale page data.
@@ -1805,14 +1813,17 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
         const hasRecord = (st.wins || st.losses || st.draws)
         const record = hasRecord ? `${st.wins || 0}W ${st.losses || 0}L ${st.draws || 0}D` : '0 fights'
         const level = st.pka_belt || st.krba_level || ''
-        return { name: `${m?.first_name || ''} ${m?.last_name || ''}`.trim(), age: age ?? null, dob: dob || '',
-                 // KRBA: record only · KR: experience level only
-                 line: `${`${m?.first_name || ''} ${m?.last_name || ''}`.trim()} – ${age ?? '—'} – ${yob} – ${regType === 'krba' ? record : (level || '—')}` }
+        const w = weightDataByStudent[st.id]?.current ?? st.weight_kg
+        const comp = weightDataByStudent[st.id]?.compWeight
+        const val = { age: age ?? '—', born: yob, level: level || '—', record, weight: w ? `${w}kg` : '—', comp: comp ? `${comp}kg` : '—',
+                      house: st.house_name || m?.houses?.name || '—', codes: st.discipline_codes || '—' }
+        const name = `${m?.first_name || ''} ${m?.last_name || ''}`.trim()
+        return { name, age: age ?? null, dob: dob || '', line: [name, ...fields.map(f => val[f])].join(' – ') }
       })
     rows.sort(order === 'age'
       ? (a, b) => (a.dob && b.dob ? b.dob.localeCompare(a.dob) : a.dob ? -1 : 1) // youngest first
       : (a, b) => a.name.localeCompare(b.name))
-    const heading = `${REGISTER_TYPES.find(r => r.key === regType)?.label || 'Fighters'} fighters (${rows.length}) — ${order === 'age' ? 'by age' : 'by name'}\nName – Age – Born – ${regType === 'krba' ? 'Record' : 'Level'}`
+    const heading = `${REGISTER_TYPES.find(r => r.key === regType)?.label || 'Fighters'} fighters (${rows.length}) — ${order === 'age' ? 'by age' : 'by name'}\n${['Name', ...fields.map(f => FIGHTER_FIELDS.find(x => x.key === f)?.label.replace(/ \(.*\)/, ''))].join(' – ')}`
     const text = `${heading}\n${rows.map(r => r.line).join('\n')}`
     try {
       await navigator.clipboard.writeText(text)
@@ -3411,10 +3422,33 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
           </button>
           {fightersMenuOpen && (
             <div className="reg-fighters-menu" role="menu">
-              <button type="button" role="menuitem" onClick={() => copyFightersList('name')}>Name order</button>
-              <button type="button" role="menuitem" onClick={() => copyFightersList('age')}>Age order</button>
+              <button type="button" role="menuitem" onClick={() => setFighterPick({ order: 'name', fields: defaultFighterFields() })}>Name order</button>
+              <button type="button" role="menuitem" onClick={() => setFighterPick({ order: 'age', fields: defaultFighterFields() })}>Age order</button>
             </div>
           )}
+          {/* what to copy: tick the details to include (remembered for next time) */}
+          {fighterPick && createPortal(
+            <div role="dialog" aria-modal="true" onClick={() => setFighterPick(null)} style={{ position: 'fixed', inset: 0, zIndex: 500, background: 'rgba(0,0,0,.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+              <div onClick={e => e.stopPropagation()} style={{ width: 'min(440px, 100%)', background: 'var(--bg-secondary, #14181C)', borderRadius: '14px 14px 0 0', padding: '16px 16px calc(16px + env(safe-area-inset-bottom, 0px))', border: '1px solid var(--border)' }}>
+                <b style={{ display: 'block', fontSize: 16, marginBottom: 4 }}>🥊 Fighters list · {fighterPick.order === 'age' ? 'age order' : 'name order'}</b>
+                <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: '0 0 10px' }}>Name is always included. Tick what else to copy:</p>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 12 }}>
+                  {FIGHTER_FIELDS.map(f => {
+                    const on = fighterPick.fields.includes(f.key)
+                    return (
+                      <label key={f.key} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 10px', borderRadius: 8, border: `1px solid ${on ? '#1D9E75' : 'var(--border)'}`, fontSize: 14, cursor: 'pointer' }}>
+                        <input type="checkbox" checked={on} onChange={() => setFighterPick(p => ({ ...p, fields: on ? p.fields.filter(x => x !== f.key) : FIGHTER_FIELDS.map(x => x.key).filter(k => k === f.key || p.fields.includes(k)) }))} />
+                        {f.label}
+                      </label>
+                    )
+                  })}
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button type="button" className="btn" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setFighterPick(null)}>Cancel</button>
+                  <button type="button" className="btn btn-primary" style={{ flex: 2, justifyContent: 'center' }} onClick={() => { const p = fighterPick; setFighterPick(null); copyFightersList(p.order, p.fields) }}>📋 Copy list</button>
+                </div>
+              </div>
+            </div>, document.body)}
           {fightersCopied && <div className="reg-fighters-toast" role="status">✓ {fightersCopied}</div>}
         </div>
       )}
