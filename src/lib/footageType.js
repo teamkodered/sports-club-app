@@ -10,14 +10,27 @@ export const FOOTAGE_TYPES = {
 }
 const BY_LABEL = Object.fromEntries(Object.entries(FOOTAGE_TYPES).map(([k, t]) => [t.label.toLowerCase(), k]))
 
+// The title wins when it's clear-cut: a competition round ("Final", "Semi_Final", "Sixteen",
+// "Preliminaries", "Additional_bouts" …) is a bout, a sparring-camera name with no round is sparring --
+// so videos filed in the wrong Drive folder still land in the right section.
+export function titleType(title = '') {
+  const t = String(title).toLowerCase().replace(/_/g, ' ')
+  if (/\bcamp\b/.test(t)) return null
+  if (COMP.test(t)) return 'bout'
+  if (SPAR_CAM.test(t)) return 'sparring'
+  return null
+}
 export function footageCategory(item) {
-  for (const t of item?.tags || []) { const k = BY_LABEL[String(t).toLowerCase()]; if (k) return k }
-  return 'bout'   // uploads without a type tag stay with the bouts, as before
+  let tagged = null
+  for (const t of item?.tags || []) { const k = BY_LABEL[String(t).toLowerCase()]; if (k) { tagged = k; break } }
+  if (tagged === 'study' || tagged === 'opponent' || tagged === 'training') return tagged
+  return titleType(item?.title) || tagged || 'bout'   // uploads without a type tag stay with the bouts, as before
 }
 
 // Work out the type of a Drive video from its folders and file name.
 // segs = folders under the shared Drive folder, e.g. ['KRBA Media', 'Chantelle Reid', 'Chantelle Reid Sparring', 'Strandja 2026']
-const COMP = /\b(final|finals|semi|quarter|prelim|prelims|r16|r32|round of|bout|bouts)\b/
+const COMP = /\b(final|finals|semi|semis|quarter|quarters|prelim|prelims|preliminary|preliminaries|r16|r32|last 16|last 32|sixteen|round of|bout|bouts)\b/
+const SPAR_CAM = / - \d{1,2} \d{1,2} \d{4} \d{1,2} \d{1,2}/
 const EVENT = /\b(games|cup|championships?|champs|strandja|open|nationals|worlds|europeans|commonwealth|olympics?|tournament|gb|eubc|wako)\b/
 export function driveFootageType(segs, fileName = '') {
   if (/^study$/i.test(segs[1] || '')) return 'study'
@@ -27,7 +40,7 @@ export function driveFootageType(segs, fileName = '') {
   if (/opponent/.test(folders)) return 'opponent'
   if (/\bcamp\b|spar/.test(name)) return 'sparring'                         // "… Round Robin Ireland Training Camp 2026"
   if (COMP.test(name)) return 'bout'                                       // "… 70kg Final Commonwealth Games 2026"
-  if (/ - \d{2} \d{2} \d{4} \d{2} \d{2}/.test(name)) return 'sparring'     // sparring camera names: "A v B - 12 08 2026 10 46 0"
+  if (SPAR_CAM.test(name)) return 'sparring'     // sparring camera names: "A v B - 12 08 2026 10 46 0"
   if (/training/.test(name) && !/\bcamp\b/.test(name)) return 'training'
   if (segs.length > 3 && EVENT.test(lastFolder) && !/\bcamp\b|spar/.test(lastFolder)) return 'bout'   // a competition folder
   if (/spar/.test(folders)) return 'sparring'
