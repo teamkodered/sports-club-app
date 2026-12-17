@@ -81,25 +81,28 @@ export async function loadPostIdeas(days = 30) {
     })
   })
 
-  // 1b. Class Champ belt winners, one post per week (Mon–Sun)
-  const { data: champs } = await supabase.from('points_log').select('student_id, awarded_at').eq('point_type', 'Class Champ').gte('awarded_at', since)
+  // 1b. Class Champ belt winners: ONE post per month, everyone who won the belt that month
+  const monthStart = since.slice(0, 8) + '01'
+  const { data: champs } = await supabase.from('points_log').select('student_id, awarded_at').eq('point_type', 'Class Champ').gte('awarded_at', monthStart)
   const cGroups = {}
   ;(champs || []).forEach(c => {
     const st = byId[c.student_id]; if (!st) return
-    const d = new Date(c.awarded_at); d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
     const brand = st.discipline === 'KRBA' ? 'KRBA' : 'PKA'
-    ;(cGroups[`${isoDay(d)}|${brand}`] ||= []).push(c)
+    ;(cGroups[`${String(c.awarded_at).slice(0, 7)}|${brand}`] ||= []).push(c)
   })
   Object.entries(cGroups).forEach(([k, rows]) => {
-    const [monday, brand] = k.split('|')
+    const [month, brand] = k.split('|')
     const { people, hidden } = pick(rows.map(r => r.student_id), byId)
-    const last = rows.map(r => String(r.awarded_at).slice(0, 10)).sort().pop()
+    const wins = {}
+    rows.forEach(r => { if (consentOk(byId[r.student_id])) wins[r.student_id] = (wins[r.student_id] || 0) + 1 })
+    const names = Object.entries(wins).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${postName(byId[id])}${n > 1 ? ` ×${n}` : ''}`)
+    const monthName = new Date(month + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+    const done = month < todayIso.slice(0, 7)
     add({
-      key: `champs:${monday}:${brand}`, type: 'champs', icon: '🏅', date: last, brand, people, hidden,
-      title: `Class Champ belt winners — week of ${new Date(monday + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`,
-      headline: 'Class Champs', subline: 'This week’s belt winners',
-      note: 'Class Champ pictures do best — use the photo from the class if there is one.',
-      caption: `This week's Class Champs! 🏅\n\n${listNames(people.map(p => p.name))} — best in class and wearing the belt. Brilliant effort!\n\nWho's taking it next week? 👀\n\n${TAGS} #ClassChamp`,
+      key: `champs:${month}:${brand}`, type: 'champs', icon: '🏅', date: done ? `${month}-28` : todayIso, brand, people, hidden,
+      title: `Class Champ belt winners — ${monthName}`, headline: 'Class Champs', subline: monthName,
+      note: done ? 'Class Champ pictures do best — use photos from the classes if there are any.' : 'Month not finished yet — best posted after the last class of the month.',
+      caption: `Our Class Champ belt winners for ${monthName}! 🏅\n\n${listNames(names)} — best in class and wearing the belt. Brilliant effort, every one of you!\n\nWho's taking it next month? 👀\n\n${TAGS} #ClassChamp`,
     })
   })
 
