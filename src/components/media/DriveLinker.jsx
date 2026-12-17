@@ -4,6 +4,7 @@ import { fetchAll } from '../../lib/fetchAll.js'
 import { footageUrl } from '../../lib/footageUrl.js'
 import FightFootagePlayer from '../shared/FightFootagePlayer.jsx'
 import { buildMatcher, PickAthlete } from '../crm/BoutsMatcher.jsx'
+import { driveFootageType, footageCategory } from '../../lib/footageType.js'
 
 // 🟢 Google Drive -> athletes (Dec 2026, admin only, Media tab).
 // Videos in the club Drive "Media" folder (shared with the app's robot account as Viewer) are
@@ -25,16 +26,6 @@ const TYPES = {
 const nameOf = s => `${s?.members?.first_name || ''} ${s?.members?.last_name || ''}`.trim()
 const stem = n => String(n).replace(/\.[^.]+$/, '')
 const norm = s => String(s).toLowerCase().replace(/[^a-z]+/g, ' ').trim()
-
-function typeOf(segs) {
-  if (/^study$/i.test(segs[1] || '')) return 'study'
-  const rest = segs.slice(2).join(' ').toLowerCase()
-  if (/opponent/.test(rest)) return 'opponent'
-  if (/sparring/.test(rest)) return 'sparring'
-  if (/bout|fight/.test(rest)) return 'bout'
-  if (/training|\btr\b/.test(rest)) return 'training'
-  return 'other'
-}
 
 async function call(action, extra = {}) {
   const { data: sd } = await supabase.auth.getSession()
@@ -67,7 +58,7 @@ export default function DriveLinker({ students: studentList, onChanged }) {
         const j = await call('list', { folder_id: f.id })
         for (const v of j.videos) all.push({ ...v, path: `${f.name}/${v.path}` })
       }
-      const { data: ff, error: fe } = await fetchAll(() => supabase.from('fight_footage').select('id, source_ref, access_mode').eq('source', 'gdrive').order('id'))
+      const { data: ff, error: fe } = await fetchAll(() => supabase.from('fight_footage').select('id, source_ref, access_mode, tags').eq('source', 'gdrive').order('id'))
       if (fe) throw new Error(fe.message)
       setLinked(new Map((ff || []).map(r => [r.source_ref, r])))
       setVids(all)
@@ -85,7 +76,7 @@ export default function DriveLinker({ students: studentList, onChanged }) {
       const segs = v.path.split('/').filter(Boolean)           // [Media, KRBA Media, Chantelle Reid, Bouts, …]
       const inner = segs.slice(1)                               // drop the shared "Media" folder itself
       const brand = inner[0] || ''
-      const type = typeOf(inner)
+      const type = driveFootageType(inner, v.name)
       const folderName = inner[1] || ''
       let who = []
       if (type !== 'study') {
@@ -128,7 +119,7 @@ export default function DriveLinker({ students: studentList, onChanged }) {
           tags: [TYPES[c.type].label, ...(c.event ? [c.event] : [])], uploaded_at: v.created || new Date().toISOString(),
           file_size_bytes: v.size || null,
         }
-        const { data, error } = await supabase.from('fight_footage').insert(row).select('id, source_ref, access_mode')
+        const { data, error } = await supabase.from('fight_footage').insert(row).select('id, source_ref, access_mode, tags')
         if (error || !data?.length) throw new Error(/fight_footage_gdrive_uq/.test(error?.message || '') ? 'already added (refresh)' : error?.message || 'not saved')
         if (c.who.length) {
           const rows = c.who.map(student_id => ({ footage_id: data[0].id, student_id }))
@@ -155,6 +146,34 @@ export default function DriveLinker({ students: studentList, onChanged }) {
     if (error) { alert(error.message); return }
     setLinked(m => { const n = new Map(m); n.delete(v.id); return n }); onChanged?.()
   }
+  // added videos whose type now reads differently (e.g. sparring sat in a "Bouts" folder) -- file name + folders
+  const resort = useMemo(() => (vids || []).filter(v => linked.has(v.id) && !auto[v.id]?.skip).map(v => {
+    const row = linked.get(v.id), now = footageCategory(row), want = auto[v.id].type
+    return now !== want && want !== 'study' && now !== 'study' ? { v, row, now, want } : null
+  }).filter(Boolean), [vids, linked, auto])
+  async function runResort() {
+    const sum = {}; for (const r of resort) { const k = `${TYPES[r.now].label} → ${TYPES[r.want].label}`; sum[k] = (sum[k] || 0) + 1 }
+    if (!confirm(`Re-sort ${resort.length} added video${resort.length === 1 ? '' : 's'}?\n\n${Object.entries(sum).map(([k, n]) => `${k}: ${n}`).join('\n')}\n\nOnly the type label changes (who can watch stays the same). Nothing in Drive changes.`)) return
+    setBusy({ done: 0, of: resort.length })
+    const next = new Map(linked)
+    for (const [i, r] of resort.entries()) {
+      const typeLabels = Object.values(TYPES).map(t => t.label.toLowerCase())
+      const tags = [TYPES[r.want].label, ...(r.row.tags || []).filter(t => !typeLabels.includes(String(t).toLowerCase()))]
+      const { error } = await supabase.from('fight_footage').update({ tags }).eq('id', r.row.id)
+      if (error) { alert('Stopped: ' + error.message); break }
+      next.set(r.v.id, { ...r.row, tags }); setBusy({ done: i + 1, of: resort.length })
+    }
+    setLinked(next); setBusy(null); onChanged?.()
+  }
+  async function changeType(v, type) {
+    const row = linked.get(v.id)
+    const typeLabels = Object.values(TYPES).map(t => t.label.toLowerCase())
+    const tags = [TYPES[type].label, ...(row.tags || []).filter(t => !typeLabels.includes(String(t).toLowerCase()))]
+    const { error } = await supabase.from('fight_footage').update({ tags }).eq('id', row.id)
+    if (error) { alert(error.message); return }
+    setLinked(m => new Map(m).set(v.id, { ...row, tags })); onChanged?.()
+  }
+
   async function play(v) {
     try {
       const row = linked.get(v.id)
@@ -192,6 +211,12 @@ export default function DriveLinker({ students: studentList, onChanged }) {
       {show === 'check' && shown.length > 0 && (
         <button className="btn btn-sm" style={{ marginBottom: 8, marginRight: 6 }} onClick={() => setAdding('__all__')}>👤 Set one athlete for all {Math.min(shown.length, limit)} shown</button>
       )}
+      {show === 'added' && resort.length > 0 && (
+        <div className="card" style={{ padding: 10, marginBottom: 8, display: 'flex', gap: 8, alignItems: 'center', borderColor: '#F5B841' }}>
+          <span style={{ flex: 1, fontSize: 13 }}>🔄 {resort.length} added video{resort.length === 1 ? '' : 's'} look like a different type from the file name (e.g. sparring in a Bouts folder).</span>
+          <button className="btn btn-sm btn-primary" disabled={!!busy} onClick={runResort}>{busy ? `Sorting ${busy.done}/${busy.of}…` : 'Re-sort'}</button>
+        </div>
+      )}
       {show === 'ready' && shown.length > 0 && (
         <button className="btn btn-sm" style={{ marginBottom: 8 }} onClick={() => setTicked(new Set(shown.map(v => v.id)))}>Tick all {shown.length} ready</button>
       )}
@@ -209,7 +234,11 @@ export default function DriveLinker({ students: studentList, onChanged }) {
                   ? <select value={c.type} onChange={e => setEdit(v, { type: e.target.value, view: TYPES[e.target.value].athleteView })} style={{ fontSize: 12, padding: '3px 6px' }}>
                       {Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
                     </select>
-                  : <span className="badge" style={{ fontSize: 12 }}>{TYPES[c.type]?.label}</span>}
+                  : footageCategory(row) === 'study'
+                    ? <span className="badge" style={{ fontSize: 12 }}>Study</span>
+                    : <select value={footageCategory(row)} onChange={e => changeType(v, e.target.value)} style={{ fontSize: 12, padding: '3px 6px' }} title="Change the type (moves it between Bouts / Sparring / Training / Opponents)">
+                        {Object.entries(TYPES).filter(([k]) => k !== 'study').map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
+                      </select>}
                 {c.who.map(id => (
                   <span key={id} className="badge" style={{ fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' }}>
                     {nameOf(students[id]) || 'Unknown'}

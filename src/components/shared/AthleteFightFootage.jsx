@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { footageCategory, FOOTAGE_TYPES } from '../../lib/footageType.js'
 import { supabase } from '../../lib/supabase.js'
 import { footageUrl } from '../../lib/footageUrl.js'
 import FightFootagePlayer from './FightFootagePlayer.jsx'
@@ -63,8 +64,16 @@ export default function AthleteFightFootage({ studentId, onlyStudy = false, noSt
   return (
     <div className="card" style={{ padding: 14, marginBottom: 10 }}>
       <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>{title || '🥊 Fight footage from your coach'}</div>
+      {/* grouped by type (Dec 2026): Bouts / Sparring / Training / Opponents */}
+      {['bout', 'sparring', 'training', 'opponent', 'study'].map(cat => {
+        const list = footage.filter(item => { const c = item.kind === 'study' ? 'study' : footageCategory(item); return cat === 'bout' ? (c === 'bout' || c === 'other') : c === cat })
+        if (!list.length) return null
+        const groups = new Set(footage.map(item => item.kind === 'study' ? 'study' : footageCategory(item) === 'other' ? 'bout' : footageCategory(item)))
+        return (
+      <div key={cat} style={{ marginBottom: 10 }}>
+      {groups.size > 1 && <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', margin: '2px 0 6px' }}>{FOOTAGE_TYPES[cat].icon} {FOOTAGE_TYPES[cat].section} · {list.length}</div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {footage.map(item => (
+        {list.map(item => (
           <div key={item.id} onClick={() => open(item)} style={{ cursor: 'pointer', padding: '8px 10px', background: 'var(--bg-secondary)', borderRadius: 8, display: 'flex', gap: 10, alignItems: 'center' }}>
             {item.thumb && <img src={item.thumb} alt="" style={{ width: 64, height: 36, objectFit: 'cover', borderRadius: 6, flexShrink: 0, background: '#000' }} />}
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -77,6 +86,9 @@ export default function AthleteFightFootage({ studentId, onlyStudy = false, noSt
           </div>
         ))}
       </div>
+      </div>
+        )
+      })}
 
       {playingUrl && (
         <FightFootagePlayer videoUrl={playingUrl} title={playingTitle} footageId={playingItem?.id} storagePath={playingItem?.storage_path}

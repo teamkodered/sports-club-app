@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { footageCategory } from '../../lib/footageType.js'
 import { supabase } from '../../lib/supabase.js'
 import { footageUrl } from '../../lib/footageUrl.js'
 import SessionFootage from '../shared/SessionFootage.jsx'
@@ -72,7 +73,7 @@ function AthleteFolders({ student }) {
   const [viewer, setViewer] = useState(null)
   useEffect(() => {
     supabase.from('fight_footage_featured').select('fight_footage(*)').eq('student_id', student.id)
-      .then(({ data }) => setFights((data || []).map(r => r.fight_footage).filter(f => f && f.kind !== 'study').sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))), () => setFights([]))
+      .then(({ data }) => setFights((data || []).map(r => r.fight_footage).filter(f => f && f.kind !== 'study').sort((a, b) => String(b.uploaded_at || b.created_at).localeCompare(String(a.uploaded_at || a.created_at)))), () => setFights([]))
     supabase.from('opponent_notes').select('*').eq('student_id', student.id).order('created_at', { ascending: false })
       .then(({ data }) => setOpps(data || []), () => setOpps([]))
     supabase.from('athlete_profiles').select('media_files').eq('student_id', student.id).maybeSingle()
@@ -85,6 +86,12 @@ function AthleteFolders({ student }) {
     setPlaying({ url: d.url, item: f })
   }
 
+  const oppVideos = (fights || []).filter(f => footageCategory(f) === 'opponent')
+  const fightRow = f => (
+    <button key={f.id} type="button" className="btn btn-sm" style={{ width: '100%', justifyContent: 'space-between', marginBottom: 4 }} onClick={() => playFight(f)}>
+      <span style={{ textAlign: 'left' }}>▶ {f.title}{f.access_mode === 'coach_only' ? ' 🔒' : ''}</span><span style={{ fontSize: 11, color: 'var(--text-tertiary)', flexShrink: 0 }}>{(f.uploaded_at || f.created_at) ? new Date(f.uploaded_at || f.created_at).toLocaleDateString('en-GB') : ''}</span>
+    </button>
+  )
   const opponents = useMemo(() => { const m = {}; for (const n of opps || []) (m[n.opponent_name || 'Unknown'] ||= []).push(n); return m }, [opps])
   const bySection = useMemo(() => { const m = {}; for (const f of uploads || []) (m[f.section_key || 'other'] ||= []).push(f); return m }, [uploads])
   const thumb = f => (
@@ -98,20 +105,24 @@ function AthleteFolders({ student }) {
       <Folder icon="📹" title="Training (CCTV)" count={cctvCount == null ? null : `${cctvCount.sessions} session${cctvCount.sessions === 1 ? '' : 's'} · ${cctvCount.clips} clip${cctvCount.clips === 1 ? '' : 's'}`}>
         <SessionFootage studentId={student.id} onCount={setCctvCount} collapsible={false} />
       </Folder>
-      <Folder icon="🥊" title="Fights" count={fights?.length}>
-        {fights?.length ? fights.map(f => (
-          <button key={f.id} type="button" className="btn btn-sm" style={{ width: '100%', justifyContent: 'space-between', marginBottom: 4 }} onClick={() => playFight(f)}>
-            <span>▶ {f.title}</span><span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{f.created_at ? new Date(f.created_at).toLocaleDateString('en-GB') : ''}</span>
-          </button>
-        )) : <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: 0 }}>No fight footage featuring them.</p>}
-      </Folder>
-      <Folder icon="👤" title="Opponents" count={opps ? Object.keys(opponents).length : null}>
+      {/* Fights split by type (Dec 2026): bouts, sparring and training each have their own folder */}
+      {[['bout', '🥊', 'Bouts'], ['sparring', '🤜', 'Sparring'], ['training', '🏋️', 'Training videos']].map(([k, icon, label]) => {
+        const list = (fights || []).filter(f => { const c = footageCategory(f); return k === 'bout' ? (c === 'bout' || c === 'other') : c === k })
+        if (k !== 'bout' && fights && !list.length) return null
+        return (
+          <Folder key={k} icon={icon} title={label} count={fights ? list.length : null}>
+            {list.length ? list.map(fightRow) : <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: 0 }}>No bout footage featuring them.</p>}
+          </Folder>
+        )
+      })}
+      <Folder icon="👤" title="Opponents" count={opps ? Object.keys(opponents).length + oppVideos.length : null}>
+        {oppVideos.map(fightRow)}
         {Object.keys(opponents).length ? Object.entries(opponents).map(([name, notes]) => (
           <div key={name} style={{ marginBottom: 8 }}>
             <div style={{ fontWeight: 700, fontSize: 13 }}>{name} <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-tertiary)' }}>· {notes.length} note{notes.length === 1 ? '' : 's'}</span></div>
             {notes.slice(0, 3).map(n => <div key={n.id} style={{ fontSize: 12, color: 'var(--text-secondary)', paddingLeft: 8 }}>• {n.note_text || n.notes || n.text || ''}{n.video_url ? <> · <a href={n.video_url} target="_blank" rel="noreferrer">video</a></> : null}</div>)}
           </div>
-        )) : <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: 0 }}>No opponents recorded.</p>}
+        )) : !oppVideos.length && <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: 0 }}>No opponents recorded.</p>}
       </Folder>
       <Folder icon="⬆️" title="Uploads" count={uploads?.length}>
         {uploads?.length ? Object.entries(bySection).map(([sec, files]) => (
