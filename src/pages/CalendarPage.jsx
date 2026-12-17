@@ -56,6 +56,8 @@ export default function CalendarPage() {
   const [show, setShow] = useState({ sessions: true, holidays: true, fixtures: true, courses: true })
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [hiddenFeeds, setHiddenFeeds] = useState(new Set())
+  const [calSearch, setCalSearch] = useState('')         // 🔍 search entries, notices and shows
+  const [searchG, setSearchG] = useState(null)           // Google events for searching (6 months back -> a year ahead)
 
   useEffect(() => { load() }, [])
 
@@ -97,6 +99,44 @@ export default function CalendarPage() {
     })()
     return () => { stop = true }
   }, [range[0], range[1]])
+  // 🔍 search: load a wide spread of Google events the first time someone searches
+  useEffect(() => {
+    if (calSearch.trim().length < 2 || searchG) return
+    let stop = false
+    ;(async () => {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (!session) return
+      const a = new Date(); a.setMonth(a.getMonth() - 6); const b = new Date(); b.setFullYear(b.getFullYear() + 1)
+      try {
+        const res = await fetch(`/.netlify/functions/calendar-events?from=${isoD(a)}&to=${isoD(b)}`, { headers: { Authorization: `Bearer ${session.access_token}` } })
+        const r = await res.json()
+        if (!stop) setSearchG(r.events || [])
+      } catch { if (!stop) setSearchG([]) }
+    })()
+    return () => { stop = true }
+  }, [calSearch, searchG])   // eslint-disable-line react-hooks/exhaustive-deps
+  const searchResults = (() => {
+    const q = calSearch.trim().toLowerCase()
+    if (q.length < 2) return null
+    const has = (...xs) => xs.some(x => x && String(x).toLowerCase().includes(q))
+    const out = []
+    fixtures.forEach(f => { if (has(f.title, f.venue, f.notes, f.home_house?.name, f.away_house?.name)) out.push({ k: 'f' + f.id, date: f.date, end: f.end_date, icon: '🏆', type: 'Event', title: f.title, sub: f.venue, c: '#EF9F27' }) })
+    courses.forEach(c => { if (has(c.title, c.description, c.location, c.venue, c.category)) out.push({ k: 'c' + c.id, date: c.start_date, end: c.end_date, icon: c.isShow ? '🎭' : '📌', type: c.isShow ? 'Show' : 'Notice', title: c.isShow ? c.title.replace(/^🎭\s*/, '') : c.title, sub: c.location || c.venue, c: '#8B5CF6', notice: c.isShow ? 'shows' : 'notices' }) })
+    holidays.forEach(h => { const who = h.students?.members ? `${h.students.members.first_name} ${h.students.members.last_name}` : null
+      if (has(h.name, h.classes?.name, who, 'holiday')) out.push({ k: 'h' + h.id, date: h.start_date, end: h.end_date !== h.start_date ? h.end_date : null, icon: '🏖️', type: h.student_id ? 'Student holiday' : h.class_id ? 'Class holiday' : 'Holiday', title: h.name || 'Holiday', sub: who || h.classes?.name, c: '#1D9E75' }) })
+    ;(searchG || []).filter(ev => !hiddenFeeds.has(ev.feedId)).forEach(ev => { if (has(ev.title, ev.location, ev.description)) { const [a, b] = gEventDays(ev); out.push({ k: 'g' + (ev.uid || ev.id) + a, date: a, end: b !== a ? b : null, icon: '📅', type: gFeeds.find(f => f.id === ev.feedId)?.name || 'Google', title: ev.title, sub: ev.allDay ? ev.location : `${new Date(ev.start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}${ev.location ? ' · ' + ev.location : ''}`, c: gFeeds.find(f => f.id === ev.feedId)?.colour || '#378ADD' }) } })
+    const today = isoD(new Date())
+    const up = out.filter(r => !r.date || (r.end || r.date) >= today).sort((a, b) => (a.date || '9').localeCompare(b.date || '9'))
+    const past = out.filter(r => r.date && (r.end || r.date) < today).sort((a, b) => b.date.localeCompare(a.date))
+    return { up, past }
+  })()
+  function openResult(r) {
+    if (!r.date) { if (r.notice) { setNoticeView(r.notice); const el = document.getElementById('cal-notices'); if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth' }) } } return }
+    const d = new Date(r.date + 'T12:00:00')
+    setView('month'); localStorage.setItem('kc_cal_view', 'month')
+    setMonth({ year: d.getFullYear(), month: d.getMonth() }); setSelectedDate(r.date); setCalSearch('')
+    setTimeout(() => document.getElementById('cal-day-detail')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150)
+  }
   // a Google event's days (all-day events end the day AFTER their last day)
   function gEventDays(ev) {
     const s0 = new Date(ev.start), e0 = new Date(ev.end)
@@ -345,6 +385,30 @@ export default function CalendarPage() {
           </div>
         )
       })()}
+      {/* 🔍 search everything on the calendar */}
+      <div className="cal-search">
+        <input type="search" value={calSearch} onChange={e => setCalSearch(e.target.value)} placeholder="🔍 Search events, notices, shows, holidays…" />
+        {calSearch && <button type="button" onClick={() => setCalSearch('')} aria-label="Clear search">✕</button>}
+      </div>
+      {searchResults && (
+        <div className="card cal-results">
+          {!searchResults.up.length && !searchResults.past.length
+            ? <div className="cal-res-empty">{searchG === null ? 'Searching…' : `Nothing found for "${calSearch.trim()}"`}</div>
+            : [['Coming up', searchResults.up], ['Past', searchResults.past]].filter(([, l]) => l.length).map(([h, l]) => (
+              <div key={h}>
+                <div className="cal-res-h">{h} · {l.length}</div>
+                {l.slice(0, 40).map(r => (
+                  <button key={r.k} type="button" className="cal-res" style={{ borderLeftColor: r.c }} onClick={() => openResult(r)}>
+                    <span className="cal-res-date">{r.date ? new Date(r.date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: r.date.slice(0, 4) !== String(new Date().getFullYear()) ? 'numeric' : undefined }) : 'No date'}{r.end ? ` – ${new Date(r.end + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</span>
+                    <span className="cal-res-title">{r.icon} {r.title}</span>
+                    <span className="cal-res-sub">{[r.type, r.sub].filter(Boolean).join(' · ')}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          {searchG === null && (searchResults.up.length + searchResults.past.length > 0) && <div className="cal-res-empty">Still checking Google calendars…</div>}
+        </div>
+      )}
       <div className={`kc-slide${filtersOpen ? ' open' : ''}`}><div>
       <div className="cal-filters">
         {[['sessions', '● Sessions', '#378ADD'], ['holidays', '🏖 Closed', '#E24B4A'], ['fixtures', '🏆 Events', '#EF9F27'], ['courses', '🎓 Courses', '#8B5CF6']].map(([k, l, c]) => (
@@ -607,7 +671,7 @@ export default function CalendarPage() {
         )}
 
           {selectedDate && !settingHolidays && (
-            <div className="card">
+            <div className="card" id="cal-day-detail">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <h3 style={{ fontSize: 14, fontWeight: 600 }}>{new Date(selectedDate).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
                 <button onClick={() => setSelectedDate(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16 }}>✕</button>
@@ -720,7 +784,7 @@ export default function CalendarPage() {
         </div>
       )}
       {/* 📌 Notices (courses, gradings, seminars) -- moved here from CRM; they show on this calendar */}
-      <details className="card" style={{ marginTop: 16, padding: '10px 14px' }} open={typeof window !== 'undefined' && (window.location.hash === '#notices' || window.location.hash === '#shows')}>
+      <details id="cal-notices" className="card" style={{ marginTop: 16, padding: '10px 14px' }} open={typeof window !== 'undefined' && (window.location.hash === '#notices' || window.location.hash === '#shows')}>
         <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 15, minHeight: 32, display: "flex", alignItems: "center", gap: 6 }}><KcIcon name="calendar" size={18} color="#64748B" /> Notices &amp; shows -- courses, gradings, seminars, shows</summary>
         {isAdmin && (
           <div style={{ display: 'flex', gap: 6, marginTop: 12 }}>

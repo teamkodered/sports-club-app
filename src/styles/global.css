@@ -2525,3 +2525,15 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 .sr-note { padding: 10px 0; border-top: 1px solid var(--border); }
 .sr-note:first-of-type { border-top: 0; }
 .sr-note p { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; }
+
+/* 🔍 calendar search */
+.cal-search { position: relative; margin: 10px 0; }
+.cal-search input { width: 100%; box-sizing: border-box; min-height: 46px; padding: 0 44px 0 14px; border-radius: 23px; font-size: 15px; }
+.cal-search button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border-radius: 18px; border: 0; background: transparent; color: var(--text-secondary); font-size: 15px; cursor: pointer; }
+.cal-results { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.cal-res-h { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-tertiary); margin: 6px 0 4px; }
+.cal-res { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; padding: 9px 12px; margin-bottom: 6px; border: 1px solid var(--border); border-left: 4px solid; border-radius: 10px; background: var(--bg-secondary); color: var(--text); cursor: pointer; font-family: var(--font-sans); }
+.cal-res-date { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+.cal-res-title { font-size: 14px; font-weight: 700; }
+.cal-res-sub { font-size: 12px; color: var(--text-tertiary); }
+.cal-res-empty { font-size: 13px; color: var(--text-tertiary); padding: 6px 2px; }
