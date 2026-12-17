@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { footageCategory, FOOTAGE_TYPES } from '../../lib/footageType.js'
 import { supabase } from '../../lib/supabase.js'
 import { footageUrl } from '../../lib/footageUrl.js'
 import FightFootagePlayer from './FightFootagePlayer.jsx'
@@ -61,10 +62,24 @@ export default function AthleteFightFootage({ studentId, onlyStudy = false, noSt
   if (onlyStudy && loaded && footage.length === 0) return <div className="card" style={{ padding: 14, marginBottom: 10, fontSize: 13, color: 'var(--text-tertiary)' }}>No study videos shared with you yet.</div>
   if (!loaded || footage.length === 0) return null
 
+  // Fights (Dec 2026): Bouts / Sparring / Training / Opponents folders, each press to open,
+  // newest first with sortable Date / Title columns. Study keeps its single list.
+  const groups = onlyStudy ? [['study', footage]] : ['bout', 'sparring', 'training', 'opponent'].map(cat => [cat, footage.filter(item => {
+    const c = item.kind === 'study' ? 'study' : footageCategory(item)
+    return cat === 'bout' ? (c === 'bout' || c === 'other' || c === 'study') : c === cat
+  })]).filter(([, list]) => list.length)
   return (
-    <div className="card" style={{ padding: 14, marginBottom: 10 }}>
-      <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>{title || '🥊 Fight footage from your coach'}</div>
-      <FightList items={footage} onPlay={open} />
+    <div style={{ marginBottom: 2 }}>
+      {onlyStudy
+        ? <div className="card" style={{ padding: 14, marginBottom: 10 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>{title || '📚 Study videos'}</div>
+            <FightList items={footage} onPlay={open} />
+          </div>
+        : groups.map(([cat, list]) => (
+            <FightFolder key={cat} icon={FOOTAGE_TYPES[cat].icon} label={FOOTAGE_TYPES[cat].section} count={list.length}>
+              <FightList items={list} onPlay={open} />
+            </FightFolder>
+          ))}
 
       {playingUrl && (
         <FightFootagePlayer videoUrl={playingUrl} title={playingTitle} footageId={playingItem?.id} storagePath={playingItem?.storage_path}
@@ -75,3 +90,17 @@ export default function AthleteFightFootage({ studentId, onlyStudy = false, noSt
   )
 }
 
+function FightFolder({ icon, label, count, children }) {
+  const [o, setO] = useState(false)
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <button type="button" className="card" onClick={() => setO(v => !v)}
+        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: 16, marginBottom: o ? 8 : 0, cursor: 'pointer', textAlign: 'left', color: 'var(--text)', fontSize: 16, fontWeight: 700 }}>
+        <span style={{ fontSize: 20 }}>{icon}</span><span style={{ flex: 1 }}>{label}</span>
+        <span style={{ minWidth: 24, textAlign: 'center', fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: '#378ADD', color: '#fff' }}>{count}</span>
+        <span style={{ color: 'var(--text-tertiary)', fontSize: 14 }}>{o ? '▲' : '▼'}</span>
+      </button>
+      {o && children}
+    </div>
+  )
+}
