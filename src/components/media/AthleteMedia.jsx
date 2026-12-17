@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase.js'
 import { footageUrl } from '../../lib/footageUrl.js'
 import SessionFootage from '../shared/SessionFootage.jsx'
 import FightFootagePlayer from '../shared/FightFootagePlayer.jsx'
+import FightList from '../shared/FightList.jsx'
 import MediaViewer from '../shared/MediaViewer.jsx'
 
 // Media > Athletes (Oct 2026): a register-style list (filters at the top); press a name
@@ -87,11 +88,6 @@ function AthleteFolders({ student }) {
   }
 
   const oppVideos = (fights || []).filter(f => footageCategory(f) === 'opponent')
-  const fightRow = f => (
-    <button key={f.id} type="button" className="btn btn-sm" style={{ width: '100%', justifyContent: 'space-between', marginBottom: 4 }} onClick={() => playFight(f)}>
-      <span style={{ textAlign: 'left' }}>▶ {f.title}{f.access_mode === 'coach_only' ? ' 🔒' : ''}</span><span style={{ fontSize: 11, color: 'var(--text-tertiary)', flexShrink: 0 }}>{(f.uploaded_at || f.created_at) ? new Date(f.uploaded_at || f.created_at).toLocaleDateString('en-GB') : ''}</span>
-    </button>
-  )
   const opponents = useMemo(() => { const m = {}; for (const n of opps || []) (m[n.opponent_name || 'Unknown'] ||= []).push(n); return m }, [opps])
   const bySection = useMemo(() => { const m = {}; for (const f of uploads || []) (m[f.section_key || 'other'] ||= []).push(f); return m }, [uploads])
   const thumb = f => (
@@ -111,12 +107,12 @@ function AthleteFolders({ student }) {
         if (k !== 'bout' && fights && !list.length) return null
         return (
           <Folder key={k} icon={icon} title={label} count={fights ? list.length : null}>
-            {list.length ? list.map(fightRow) : <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: 0 }}>No bout footage featuring them.</p>}
+            <FightList items={list} onPlay={playFight} canEdit empty="No bout footage featuring them." />
           </Folder>
         )
       })}
       <Folder icon="👤" title="Opponents" count={opps ? Object.keys(opponents).length + oppVideos.length : null}>
-        {oppVideos.map(fightRow)}
+        {oppVideos.length > 0 && <div style={{ marginBottom: 10 }}><FightList items={oppVideos} onPlay={playFight} canEdit /></div>}
         {Object.keys(opponents).length ? Object.entries(opponents).map(([name, notes]) => (
           <div key={name} style={{ marginBottom: 8 }}>
             <div style={{ fontWeight: 700, fontSize: 13 }}>{name} <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--text-tertiary)' }}>· {notes.length} note{notes.length === 1 ? '' : 's'}</span></div>

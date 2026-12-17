@@ -3,6 +3,7 @@ import { footageCategory, FOOTAGE_TYPES } from '../../lib/footageType.js'
 import { supabase } from '../../lib/supabase.js'
 import { footageUrl } from '../../lib/footageUrl.js'
 import FightFootagePlayer from './FightFootagePlayer.jsx'
+import FightList from './FightList.jsx'
 
 // Shows an athlete the fight footage a coach has shared with them
 // (tagged specifically, or sent to the whole team).
@@ -61,40 +62,45 @@ export default function AthleteFightFootage({ studentId, onlyStudy = false, noSt
   if (onlyStudy && loaded && footage.length === 0) return <div className="card" style={{ padding: 14, marginBottom: 10, fontSize: 13, color: 'var(--text-tertiary)' }}>No study videos shared with you yet.</div>
   if (!loaded || footage.length === 0) return null
 
+  // Fights (Dec 2026): Bouts / Sparring / Training / Opponents folders, each press to open,
+  // newest first with sortable Date / Title columns. Study keeps its single list.
+  const groups = onlyStudy ? [['study', footage]] : ['bout', 'sparring', 'training', 'opponent'].map(cat => [cat, footage.filter(item => {
+    const c = item.kind === 'study' ? 'study' : footageCategory(item)
+    return cat === 'bout' ? (c === 'bout' || c === 'other' || c === 'study') : c === cat
+  })]).filter(([, list]) => list.length)
   return (
-    <div className="card" style={{ padding: 14, marginBottom: 10 }}>
-      <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>{title || '🥊 Fight footage from your coach'}</div>
-      {/* grouped by type (Dec 2026): Bouts / Sparring / Training / Opponents */}
-      {['bout', 'sparring', 'training', 'opponent', 'study'].map(cat => {
-        const list = footage.filter(item => { const c = item.kind === 'study' ? 'study' : footageCategory(item); return cat === 'bout' ? (c === 'bout' || c === 'other') : c === cat })
-        if (!list.length) return null
-        const groups = new Set(footage.map(item => item.kind === 'study' ? 'study' : footageCategory(item) === 'other' ? 'bout' : footageCategory(item)))
-        return (
-      <div key={cat} style={{ marginBottom: 10 }}>
-      {groups.size > 1 && <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', margin: '2px 0 6px' }}>{FOOTAGE_TYPES[cat].icon} {FOOTAGE_TYPES[cat].section} · {list.length}</div>}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {list.map(item => (
-          <div key={item.id} onClick={() => open(item)} style={{ cursor: 'pointer', padding: '8px 10px', background: 'var(--bg-secondary)', borderRadius: 8, display: 'flex', gap: 10, alignItems: 'center' }}>
-            {item.thumb && <img src={item.thumb} alt="" style={{ width: 64, height: 36, objectFit: 'cover', borderRadius: 6, flexShrink: 0, background: '#000' }} />}
-            <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 500 }}>{item.link_url ? '🔗' : '▶️'} {item.kind === 'study' ? '📚 ' : ''}{item.title}</div>
-            <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>
-              {new Date(item.uploaded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
-            </div>
-            {item.description && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 4 }}>{item.description}</div>}
-            </div>
+    <div style={{ marginBottom: 2 }}>
+      {onlyStudy
+        ? <div className="card" style={{ padding: 14, marginBottom: 10 }}>
+            <div style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>{title || '📚 Study videos'}</div>
+            <FightList items={footage} onPlay={open} />
           </div>
-        ))}
-      </div>
-      </div>
-        )
-      })}
+        : groups.map(([cat, list]) => (
+            <FightFolder key={cat} icon={FOOTAGE_TYPES[cat].icon} label={FOOTAGE_TYPES[cat].section} count={list.length}>
+              <FightList items={list} onPlay={open} />
+            </FightFolder>
+          ))}
 
       {playingUrl && (
         <FightFootagePlayer videoUrl={playingUrl} title={playingTitle} footageId={playingItem?.id} storagePath={playingItem?.storage_path}
           rotation={playingItem?.rotation}
           onClose={() => { setPlayingUrl(null); setPlayingTitle(''); setPlayingItem(null) }} />
       )}
+    </div>
+  )
+}
+
+function FightFolder({ icon, label, count, children }) {
+  const [o, setO] = useState(false)
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <button type="button" className="card" onClick={() => setO(v => !v)}
+        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: 16, marginBottom: o ? 8 : 0, cursor: 'pointer', textAlign: 'left', color: 'var(--text)', fontSize: 16, fontWeight: 700 }}>
+        <span style={{ fontSize: 20 }}>{icon}</span><span style={{ flex: 1 }}>{label}</span>
+        <span style={{ minWidth: 24, textAlign: 'center', fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: '#378ADD', color: '#fff' }}>{count}</span>
+        <span style={{ color: 'var(--text-tertiary)', fontSize: 14 }}>{o ? '▲' : '▼'}</span>
+      </button>
+      {o && children}
     </div>
   )
 }
