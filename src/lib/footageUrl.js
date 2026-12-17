@@ -9,8 +9,9 @@ export async function footageUrl(item) {
   const { data: sd } = await supabase.auth.getSession()
   const auth = { 'Content-Type': 'application/json', Authorization: `Bearer ${sd?.session?.access_token}` }
   try {
-    if (item?.source === 'dropbox') {
-      const r = await fetch('/.netlify/functions/dropbox-api', { method: 'POST', headers: auth, body: JSON.stringify({ action: 'footage_link', footage_id: item.id }) })
+    if (item?.source === 'dropbox' || item?.source === 'gdrive') {
+      const fn = item.source === 'gdrive' ? 'google-drive' : 'dropbox-api'   // Drive streams through /drive-stream
+      const r = await fetch(`/.netlify/functions/${fn}`, { method: 'POST', headers: auth, body: JSON.stringify({ action: 'footage_link', footage_id: item.id }) })
       const j = await r.json().catch(() => ({}))
       return r.ok && j.url ? { url: j.url } : { error: j.error || r.statusText }
     }

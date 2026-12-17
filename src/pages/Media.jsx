@@ -11,6 +11,7 @@ import Uploads from './Uploads.jsx'
 import ViewIt from './ViewIt.jsx'
 import Study from './Study.jsx'
 import AthleteMedia from '../components/media/AthleteMedia.jsx'
+import DriveLinker from '../components/media/DriveLinker.jsx'
 import { loadCalendarItems } from '../lib/footageEvents.js'
 
 // Shared entry point for CCTV, Uploads, and View IT -- deliberately
@@ -156,11 +157,13 @@ export default function Media() {
         <button className={openTab === 'uploads' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('uploads')}>⬆️ Uploads {openTab === 'uploads' ? '▾' : '▸'}</button>
         <button className={openTab === 'view-it' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('view-it')}>🥊 View IT {openTab === 'view-it' ? '▾' : '▸'}</button>
         <button className={openTab === 'study' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('study')}>📚 Study {openTab === 'study' ? '▾' : '▸'}</button>
+        {isAdmin && <button className={openTab === 'drive' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('drive')}>🟢 Google Drive {openTab === 'drive' ? '▾' : '▸'}</button>}
         {isAdmin && <button className={openTab === 'athlete-access' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('athlete-access')}>👀 Athlete access {openTab === 'athlete-access' ? '▾' : '▸'}</button>}
       </div>
 
       {openTab === 'athletes' && <AthleteMedia students={students} />}
       {openTab === 'athlete-access' && isAdmin && <AthleteFootageAccess />}
+      {openTab === 'drive' && isAdmin && <DriveLinker students={students} onChanged={load} />}
       {openTab === 'cctv' && <CctvViewer embedded />}
       {openTab === 'uploads' && <Uploads {...sharedProps} />}
       {openTab === 'view-it' && <ViewIt embedded {...sharedProps} />}

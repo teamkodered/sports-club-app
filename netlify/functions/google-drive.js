@@ -8,6 +8,9 @@
 //   status            -> is the key set, which folders are shared with the robot, videos found
 //   list {folder_id}  -> videos in a folder (and its subfolders), newest first
 //   test_link {file_id} -> a 4-hour play link for one video (streams through /drive-stream)
+// Not admin-only:
+//   footage_link {footage_id} -> play link for a Fights / Study row that links to Drive. The row is
+//            read with the CALLER's own session, so the database security rules decide who may watch.
 const crypto = require('crypto')
 
 const VIDEO_MIME = /^video\//
@@ -67,8 +70,10 @@ async function listAll(q, fields = 'id,name,mimeType,size,createdTime,modifiedTi
 // every video under a folder, walking subfolders (path kept so athletes/events can be read from names)
 async function videosUnder(folderId, path = '', depth = 0, acc = []) {
   const items = await listAll(`'${folderId}' in parents and trashed = false`)
+  // subfolders read side by side (keeps the whole walk well inside the function time limit)
+  await Promise.all(items.filter(it => it.mimeType === FOLDER && depth < 6).map(it => videosUnder(it.id, `${path}${it.name}/`, depth + 1, acc)))
   for (const it of items) {
-    if (it.mimeType === FOLDER) { if (depth < 6) await videosUnder(it.id, `${path}${it.name}/`, depth + 1, acc) }
+    if (it.mimeType === FOLDER) continue
     else if (VIDEO_MIME.test(it.mimeType)) acc.push({ id: it.id, name: it.name, path, size: Number(it.size || 0), created: it.createdTime, thumb: it.thumbnailLink || null, ms: Number(it.videoMediaMetadata?.durationMillis || 0) })
   }
   return acc
@@ -79,7 +84,7 @@ function playLink(fileId, hours = 4) {
   const exp = Math.floor(Date.now() / 1000) + hours * 3600
   const secret = crypto.createHash('sha256').update('drive-stream:' + serviceAccount().private_key_id).digest()
   const sig = b64url(crypto.createHmac('sha256', secret).update(`${fileId}.${exp}`).digest())
-  return `/drive-stream?f=${encodeURIComponent(fileId)}&e=${exp}&s=${sig}`
+  return `${process.env.URL || 'https://klasschamp.netlify.app'}/drive-stream?f=${encodeURIComponent(fileId)}&e=${exp}&s=${sig}`
 }
 
 async function isAdmin(event) {
@@ -94,10 +99,22 @@ async function isAdmin(event) {
   return rows.some(x => x.role === 'admin')
 }
 
+async function footageLink(event, footageId) {
+  const e = env()
+  const authHeader = event.headers.authorization || event.headers.Authorization
+  if (!authHeader || !footageId) throw Object.assign(new Error('Not signed in'), { code: 401 })
+  const r = await fetch(`${e.url}/rest/v1/fight_footage?id=eq.${encodeURIComponent(footageId)}&select=id,source,source_ref`, { headers: { apikey: e.anon, Authorization: authHeader } })
+  const row = r.ok ? (await r.json())?.[0] : null
+  if (!row) throw Object.assign(new Error('You can’t watch this video'), { code: 403 })
+  if (row.source !== 'gdrive' || !row.source_ref) throw Object.assign(new Error('Not a Google Drive video'), { code: 400 })
+  return { url: playLink(row.source_ref) }
+}
+
 exports.handler = async event => {
   try {
     if (event.httpMethod !== 'POST') return json(405, { error: 'POST only' })
     const body = JSON.parse(event.body || '{}')
+    if (body.action === 'footage_link') return json(200, await footageLink(event, body.footage_id))
     if (!(await isAdmin(event))) return json(403, { error: 'Admins only' })
     switch (body.action) {
       case 'status': {
