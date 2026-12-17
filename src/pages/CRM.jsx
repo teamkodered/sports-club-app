@@ -1192,8 +1192,8 @@ export default function CRM() {
       })
   }, [])
 
-  async function markStandingOrderCheckDone(which = 'main') {
-    const thisMonth = new Date().toISOString().slice(0, 7) // 'YYYY-MM'
+  async function markStandingOrderCheckDone(which = 'main', value) {
+    const thisMonth = value !== undefined ? value : new Date().toISOString().slice(0, 7) // 'YYYY-MM', or 'paused' / null
     const key = which === 'krba' ? 'standing_order_check_last_done_krba' : 'standing_order_check_last_done'
     await supabase.from('settings').upsert({ key, value: thisMonth }, { onConflict: 'key' })
     if (which === 'krba') setKrbaSoCheckMonth(thisMonth); else setStandingOrderCheckMonth(thisMonth)
@@ -3454,7 +3454,7 @@ export default function CRM() {
         const thisMonth = new Date().toISOString().slice(0, 7)
         const standingOrderDue = standingOrderCheckMonth !== null && standingOrderCheckMonth !== thisMonth
         const standingOrderNeverChecked = standingOrderCheckMonth === null
-        const krbaSoDue = krbaSoCheckMonth !== undefined && krbaSoCheckMonth !== thisMonth   // 🥊 KRBA statements, checked separately
+        const krbaSoDue = krbaSoCheckMonth !== undefined && krbaSoCheckMonth !== 'paused' && krbaSoCheckMonth !== thisMonth   // 🥊 KRBA statements, checked separately ('paused' = no statements to check yet)
         const birthdaysToday = birthdays.filter(b => b.daysUntil === 0)
         const birthdaysThisWeek = birthdays.filter(b => b.daysUntil > 0 && b.daysUntil <= 7)
         const hasAnyReminder = !isHeadCoach && (enqToContact.count > 0 || standingOrderDue || standingOrderNeverChecked || krbaSoDue || missedActiveCount > 0 || birthdaysToday.length > 0 || birthdaysThisWeek.length > 0)
@@ -4467,6 +4467,24 @@ export default function CRM() {
               <KcIcon name="upload" size={20} /> Upload bank statement (.xlsx)
               <input type="file" accept=".xlsx,.xls" onChange={handleFile} style={{ display: 'none' }} />
             </label>
+            {soVenue === 'krba' && !isHeadCoach && krbaSoCheckMonth !== undefined && (() => {
+              // 🥊 no KRBA statements yet? tick the month off without one, or pause the reminder until they can be got
+              const month = new Date().toISOString().slice(0, 7), mName = new Date().toLocaleDateString('en-GB', { month: 'long' })
+              const b = { minHeight: 40, padding: '0 14px', borderRadius: 20, border: '1px solid var(--border-strong, #3A434C)', background: 'transparent', color: 'var(--text)', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'var(--font-sans)' }
+              if (krbaSoCheckMonth === 'paused') return (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 10, padding: '10px 12px', borderRadius: 12, background: '#EF9F2714', border: '1px solid #EF9F2755' }}>
+                  <span style={{ flex: 1, fontSize: 13 }}>⏸ KRBA check paused -- no statements yet, so no monthly reminder.</span>
+                  <button type="button" style={b} onClick={() => markStandingOrderCheckDone('krba', null)}>Resume reminders</button>
+                </div>)
+              return (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                  <span style={{ fontSize: 12, color: 'var(--text-tertiary)', flexBasis: '100%' }}>No statement to upload?</span>
+                  {krbaSoCheckMonth === month
+                    ? <span style={{ fontSize: 13, color: '#1D9E75', fontWeight: 700 }}>✓ Done for {mName}</span>
+                    : <button type="button" style={b} onClick={() => markStandingOrderCheckDone('krba')}>✓ Mark {mName} done</button>}
+                  <button type="button" style={b} onClick={() => { if (confirm('Pause the KRBA standing order reminder until statements can be got?')) markStandingOrderCheckDone('krba', 'paused') }}>⏸ Pause until statements available</button>
+                </div>)
+            })()}
             {/* at-a-glance counters once a statement is loaded -- tap to jump to that list */}
             {payments.length > 0 && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6, marginTop: 10, textAlign: 'center' }}>
