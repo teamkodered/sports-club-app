@@ -26,7 +26,7 @@ import LeagueBoard from './LeagueBoard.jsx'
 import ProfileRoundup from '../components/shared/ProfileRoundup.jsx'
 import PdpActivity from '../components/dashboard/PdpActivity.jsx'
 import { divMatch, KB_DIVISIONS as KB_OFFICIAL, BOX_DIVISIONS as BOX_OFFICIAL, kbLabel, boxLabel, weightsFor, suggestDivision, isOfficial, divisionsForAge } from '../lib/divisions.js'
-import AthleteMedia from '../components/media/AthleteMedia.jsx'
+import AthleteMedia, { FightFolders } from '../components/media/AthleteMedia.jsx'
 import TallyGate from '../components/shared/TallyGate.jsx'
 import SectionQuote from '../components/shared/SectionQuote.jsx'
 import AthleteWorkrate from '../components/shared/AthleteWorkrate.jsx'
@@ -14012,6 +14012,8 @@ export default function AthleteProfiles() {
             {tab === 'media' && (
               <div>
                 {selected?.id && <SessionFootage studentId={selected.id} />}
+                {/* 🥊 Bouts / Sparring / Training / Opponent videos (Drive, Dropbox and uploads featuring them) */}
+                {selected?.id && <FightFolders key={selected.id} studentId={selected.id} />}
                 <div className="card" style={{ marginBottom: 12 }}>
                   <h2 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Media files</h2>
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14 }}>

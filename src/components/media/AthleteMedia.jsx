@@ -133,3 +133,34 @@ function AthleteFolders({ student }) {
     </div>
   )
 }
+
+// The athlete's fight videos on their own (Bouts / Sparring / Training / Opponent videos) -- used on
+// the coach's student record (Athlete profiles > Media), in a card like Session footage.
+export function FightFolders({ studentId }) {
+  const [fights, setFights] = useState(null)
+  const [playing, setPlaying] = useState(null)
+  useEffect(() => {
+    if (!studentId) return
+    supabase.from('fight_footage_featured').select('fight_footage(*)').eq('student_id', studentId)
+      .then(({ data }) => setFights((data || []).map(r => r.fight_footage).filter(f => f && f.kind !== 'study')), () => setFights([]))
+  }, [studentId])
+  async function playFight(f) {
+    if (f.link_url) { window.open(f.link_url, '_blank', 'noopener'); return }
+    const d = await footageUrl(f)
+    if (d.error) { alert('Could not open this video: ' + d.error); return }
+    setPlaying({ url: d.url, item: f })
+  }
+  const groups = [['bout', '🥊', 'Bouts'], ['sparring', '🤜', 'Sparring'], ['training', '🏋️', 'Training videos'], ['opponent', '👤', 'Opponent videos']]
+    .map(([k, icon, label]) => [k, icon, label, (fights || []).filter(f => { const c = footageCategory(f); return k === 'bout' ? (c === 'bout' || c === 'other') : c === k })])
+  return (
+    <div className="card" style={{ padding: 0, marginBottom: 12, overflow: 'hidden' }}>
+      <div style={{ padding: '12px 14px 4px', fontSize: 14, fontWeight: 600 }}>🥊 Fight videos <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-tertiary)' }}>{fights ? `${fights.length} · press a folder to open` : 'loading…'}</span></div>
+      {groups.filter(([k, , , list]) => k === 'bout' || list.length).map(([k, icon, label, list]) => (
+        <Folder key={k} icon={icon} title={label} count={fights ? list.length : null}>
+          <FightList items={list} onPlay={playFight} canEdit empty="No bout footage featuring them." />
+        </Folder>
+      ))}
+      {playing && <FightFootagePlayer videoUrl={playing.url} title={playing.item.title} footageId={playing.item.id} storagePath={playing.item.storage_path} isCoach onClose={() => setPlaying(null)} />}
+    </div>
+  )
+}
