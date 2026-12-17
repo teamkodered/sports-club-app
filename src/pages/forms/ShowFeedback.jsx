@@ -44,7 +44,12 @@ export default function ShowFeedback() {
     setSent(true); window.scrollTo(0, 0)
   }
 
-  const wrap = c => <div className="sf-page"><div className="sf-wrap">{c}</div></div>
+  // opened from the athlete / parent app -> a way back without closing the app
+  const fromApp = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('from') === 'app'
+  const goBack = () => { if (window.history.length > 1) window.history.back(); else window.location.href = '/' }
+  const wrap = c => <div className="sf-page"><div className="sf-wrap">
+    {fromApp && <button type="button" className="sf-back" onClick={goBack}>← Back to the app</button>}
+    {c}</div></div>
   if (ev === undefined) return wrap(<div className="card"><p>Loading…</p></div>)
   if (!ev) return wrap(<div className="card"><p>This feedback form can't be found.</p></div>)
   if (sent) return wrap(<div className="card sf-head"><h1>Thank you! 💪❤️</h1><p>We value your feedback and we can't wait to see you all next year.</p></div>)
@@ -65,7 +70,8 @@ export default function ShowFeedback() {
       {f.take_part === 'yes' && <small>Brilliant -- add your name at the end so we can get you involved.</small>}
     </div>
     <div className="card sf-q"><b>Would you like to sponsor the event next year? <i>*</i></b>
-      <div className="sf-col">{[[true, 'Yes -- please contact Sara directly to discuss your options'], [false, 'No']].map(([v, l]) => <button key={l} type="button" className={f.sponsor === v ? 'on' : ''} aria-pressed={f.sponsor === v} onClick={() => set('sponsor', v)}>{l}</button>)}</div>
+      <div className="sf-col">{[[true, 'Yes'], [false, 'No']].map(([v, l]) => <button key={l} type="button" className={f.sponsor === v ? 'on' : ''} aria-pressed={f.sponsor === v} onClick={() => set('sponsor', v)}>{l}</button>)}</div>
+      {f.sponsor === true && <small>Brilliant -- add your name at the end so we can get you involved.</small>}
     </div>
     <div className="card sf-q"><b>What was your favourite section of the evening? <i>*</i></b>
       <div className="sf-col">{FAVOURITES.map(o => <button key={o} type="button" className={f.favourite === o ? 'on' : ''} aria-pressed={f.favourite === o} onClick={() => set('favourite', o)}>{o}</button>)}</div>

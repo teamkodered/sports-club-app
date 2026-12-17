@@ -2537,3 +2537,4 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 .cal-res-title { font-size: 14px; font-weight: 700; }
 .cal-res-sub { font-size: 12px; color: var(--text-tertiary); }
 .cal-res-empty { font-size: 13px; color: var(--text-tertiary); padding: 6px 2px; }
+.sf-back { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; margin-bottom: 10px; border-radius: 22px; border: 1px solid var(--border-strong, #3A434C); background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer; font-family: var(--font-sans); }

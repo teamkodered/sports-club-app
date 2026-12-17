@@ -63,7 +63,7 @@ export default function ShowSignupCard({ studentIds = [] }) {
   const fbCards = fbEvents.map(e => (
     <div key={'fb' + e.id} className="card ss-card">
       <div style={{ flex: 1, minWidth: 0 }}><div className="ss-kicker">🎭 {e.name}</div><div className="ss-sub">How was it? A minute of feedback helps us plan the next one.</div></div>
-      <a className="btn btn-primary" href={`/show-feedback?e=${e.id}`}>Give feedback</a>
+      <a className="btn btn-primary" href={`/show-feedback?e=${e.id}&from=app`}>Give feedback</a>
     </div>
   ))
   if (!events.length || !kids.length) return fbCards.length ? <>{fbCards}</> : null
