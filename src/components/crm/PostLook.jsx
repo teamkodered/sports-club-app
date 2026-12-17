@@ -146,7 +146,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
           </div>
         </div>
       )}
-      {tagFor && <TagPeople students={students} count={1} onClose={() => setTagFor(null)}
+      {tagFor && <TagPeople students={students} count={1} items={[tagFor]} onClose={() => setTagFor(null)}
         onSave={pick => { patchItem(tagFor, { student_ids: [...new Set([...(tagFor.student_ids || []), ...pick])], no_one_identifiable: false }); setTagFor(null) }} />}
     </div>
   )

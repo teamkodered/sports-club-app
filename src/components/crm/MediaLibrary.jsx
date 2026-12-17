@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
-import BoutsMatcher, { linkBout, PickAthlete } from './BoutsMatcher.jsx'
+import BoutsMatcher, { linkBout, PickAthlete, buildMatcher } from './BoutsMatcher.jsx'
+import { scanBatch } from '../../lib/faceScan.js'
 
 // 📚 Media library: the club's Dropbox photos and videos, browsed and checked here.
 // Nothing is copied or changed in Dropbox -- previews come from Dropbox when you look.
@@ -21,7 +22,7 @@ export async function dbx(action, body = {}) {
 const PAGE = 60
 const DISCIPLINES = [['KR', 'KR kickboxing', '#FF3B3B'], ['KRBA', 'KRBA boxing', '#2F9BFF'], ['PKA', 'PKA', '#FFD400'], ['F2F', 'F2F', '#39FF88']]
 const CATEGORIES = [['fight', '🥊 Fights / comps'], ['grading', '🥋 Gradings'], ['training', '💪 Training'], ['event', '🎉 Events'], ['promo', '📣 Promo'], ['other', 'Other']]
-const FILTERS = [['events', '📂 By event'], ['unchecked', 'Not checked'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
+const FILTERS = [['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
 const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0, -1).join('/') || '/' }
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown')
@@ -48,6 +49,30 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   const [tagFor, setTagFor] = useState(null)       // array of item ids to tag
   const [boutFor, setBoutFor] = useState(null)     // video being added to an athlete's 🥊 Fights
   const thumbAsked = useRef(new Set())
+  const [scan, setScan] = useState(null)          // { done, left, running }
+  const scanStop = useRef(false)
+
+  async function scanLeft() {
+    const { count } = await supabase.from('media_items').select('id', { count: 'exact', head: true })
+      .eq('kind', 'photo').eq('status', 'unchecked').eq('missing', false).eq('is_duplicate', false).is('faces_checked_at', null)
+    return count || 0
+  }
+  async function runScan() {
+    scanStop.current = false
+    let done = 0
+    setScan({ done, left: await scanLeft(), running: true })
+    try {
+      while (!scanStop.current) {
+        const n = await scanBatch(supabase, dbx, 10)
+        if (!n) break
+        done += n
+        setScan(s => ({ ...s, done, left: Math.max(0, (s?.left || 0) - n) }))
+      }
+    } catch (e) { alert('Face check stopped: ' + e.message) }
+    setScan({ done, left: await scanLeft(), running: false })
+    if (filter === 'nofaces') loadItems(0)
+  }
+  useEffect(() => { if (['unchecked', 'nofaces'].includes(filter) && !scan) scanLeft().then(left => setScan({ done: 0, left, running: false })).catch(() => {}) }, [filter])
 
   const usable = it => it.status === 'checked' && it.consent_ok && (it.student_ids || []).every(id => students[id]?.media_restriction === 'Yes')
 
@@ -61,6 +86,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     if (filter === 'dupes' || filter === 'events' || filter === 'bouts') { setItems([]); setTotal(0); return }
     let q = supabase.from('media_items').select('*', { count: 'exact' }).eq('missing', false).eq('is_duplicate', false)   // each photo / video once
     if (filter === 'unchecked') q = q.eq('status', 'unchecked')
+    if (filter === 'nofaces') q = q.eq('status', 'unchecked').eq('kind', 'photo').eq('face_count', 0)
     if (filter === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true)
     if (filter === 'blocked') q = q.eq('status', 'checked').eq('consent_ok', false)
     if (filter === 'binned') q = q.eq('status', 'binned')
@@ -204,6 +230,17 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           <button className="btn btn-sm" onClick={() => { setEventName(''); setFilter('events') }}>◀ All events</button>
         </div>
       )}
+      {['unchecked', 'nofaces'].includes(filter) && scan && (
+        <div className="card" style={{ padding: 10, marginBottom: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: 220, fontSize: 13 }}>
+            🔍 <b>Face check</b> — {scan.running ? `checking… ${scan.done.toLocaleString()} done, ${scan.left.toLocaleString()} to go` : scan.left ? `${scan.left.toLocaleString()} photos not checked for faces yet` : 'all photos checked for faces'}
+            <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Only counts faces — it never works out who anyone is. Keep this tab open while it runs; you can stop any time and carry on later.</div>
+          </div>
+          {scan.running ? <button className="btn btn-sm" onClick={() => { scanStop.current = true }}>Stop</button>
+            : scan.left > 0 && <button className="btn btn-sm btn-primary" onClick={runScan}>Start face check</button>}
+        </div>
+      )}
+      {filter === 'nofaces' && <div style={{ fontSize: 12, color: '#EF9F27', marginBottom: 8 }}>No faces were found in these photos. <b>Look at each one</b> — tiny or turned-away faces can be missed — then tick the ones where no one can be recognised and press 🙈 No one recognisable.</div>}
       {filter === 'unchecked' && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 8 }}>Tick photos from the same occasion, then tag who’s in them (or “No one recognisable”). Nothing can be used until it’s checked.</div>}
 
       {selected.size > 0 && (
@@ -236,6 +273,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                     {thumbs[it.path] ? <img src={thumbs[it.path]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 26 }}>{it.kind === 'video' ? '🎬' : '🖼'}</div>}
                     {it.kind === 'video' && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 14 }}>▶️</span>}
+                    {it.status === 'unchecked' && it.face_count != null && it.face_count >= 0 && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 11, background: 'rgba(0,0,0,0.6)', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{it.face_count ? `👤 ${it.face_count}` : 'no faces'}</span>}
                     {it.status === 'checked' && <span style={{ position: 'absolute', bottom: 4, right: 4, fontSize: 12, background: ok ? '#1D9E75' : '#E24B4A', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{ok ? '✓' : '⚠'}</span>}
                     <button onClick={e => { e.stopPropagation(); setSelected(s => { const n = new Set(s); n.has(it.id) ? n.delete(it.id) : n.add(it.id); return n }) }}
                       style={{ position: 'absolute', top: 4, left: 4, width: 28, height: 28, borderRadius: 14, border: '2px solid #fff', background: on ? '#EC4899' : 'rgba(0,0,0,0.35)', color: '#fff', fontSize: 14, padding: 0 }}>{on ? '✓' : ''}</button>
@@ -295,7 +333,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
 
       {sortFor && <SortItems count={sortFor.length} first={items?.find(i => i.id === sortFor[0])} onClose={() => setSortFor(null)}
         onSave={patch => { patchItems(sortFor, () => ({ ...patch, sorted_by_hand: true })); setSortFor(null) }} />}
-      {tagFor && <TagPeople students={students} count={tagFor.length} onClose={() => setTagFor(null)}
+      {tagFor && <TagPeople students={students} count={tagFor.length} items={(items || []).filter(i => tagFor.includes(i.id))} onClose={() => setTagFor(null)}
         onSave={ids => { addPeople(tagFor, ids); setTagFor(null) }} />}
       {boutFor && <PickAthlete students={students} title="Add this video to whose 🥊 Fights?" onClose={() => setBoutFor(null)}
         onPick={async id => { const it = boutFor; setBoutFor(null)
@@ -436,9 +474,10 @@ function DuplicatesReport() {
   )
 }
 
-export function TagPeople({ students, count, onSave, onClose }) {
+export function TagPeople({ students, count, items = [], onSave, onClose }) {
   const [q, setQ] = useState('')
   const [picked, setPicked] = useState([])
+  const hints = usePeopleHints(students, items)
   const list = Object.values(students)
   const nameOf = s => `${s.members?.first_name || ''} ${s.members?.last_name || ''}`.trim()
   const matches = q.trim().length < 2 ? [] : list.filter(s => nameOf(s).toLowerCase().includes(q.trim().toLowerCase()) && !picked.includes(s.id)).slice(0, 8)
@@ -459,6 +498,26 @@ export function TagPeople({ students, count, onSave, onClose }) {
             </span>
           ) })}
         </div>
+        {hints?.groups?.length > 0 && (
+          <div style={{ marginTop: 10 }}>
+            <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 4 }}>Suggestions — only tick people you can actually see:</div>
+            {hints.groups.map(g => (
+              <div key={g.label} style={{ marginBottom: 6 }}>
+                <div style={{ fontSize: 13, fontWeight: 600 }}>{g.label}
+                  {g.ids.length > 1 && <button className="btn btn-sm" style={{ marginLeft: 6, fontSize: 11, padding: '1px 6px' }} onClick={() => setPicked(p => [...new Set([...p, ...g.ids])])}>add all {g.ids.length}</button>}
+                </div>
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 3 }}>
+                  {g.ids.filter(id => !picked.includes(id)).map(id => (
+                    <button key={id} className="btn btn-sm" style={{ fontSize: 13 }} onClick={() => setPicked(p => [...p, id])}>
+                      + {nameOf(students[id])}{students[id]?.media_restriction !== 'Yes' ? ' ⚠' : ''}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {hints === null && items.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8 }}>Looking for who was training then…</div>}
         {picked.some(id => students[id]?.media_restriction !== 'Yes') && <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 8 }}>Anyone without media consent makes these unusable — that’s still worth recording, so they’re never posted by mistake.</div>}
         <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8 }}>People are added to what’s already tagged. Only current students can be tagged — if someone recognisable isn’t in the app, bin the photo.</div>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
@@ -562,4 +621,51 @@ function FolderChooser({ folders, onClose }) {
       </div>
     </div>
   )
+}
+
+// 👥 Who might be in these photos/videos -- from data the club already has, never from faces:
+// names in the folder / file name, who was on the register when it was taken, and the grading list that day.
+function usePeopleHints(students, items) {
+  const [hints, setHints] = useState(null)
+  const key = items.map(i => i.id).join(',')
+  useEffect(() => {
+    let live = true
+    ;(async () => {
+      const groups = []
+      const named = new Set()
+      if (Object.keys(students).length) {
+        const suggest = buildMatcher(students)
+        items.forEach(it => suggest(it.path).forEach(id => named.add(id)))
+      }
+      if (named.size) groups.push({ label: '📛 Named in the folder / file name', ids: [...named] })
+      const days = [...new Set(items.map(i => i.taken_at && String(i.taken_at).slice(0, 10)).filter(Boolean))]
+      if (days.length === 1) {
+        const day = days[0]
+        const mins = items.filter(i => i.taken_at).map(i => { const d = new Date(i.taken_at); return d.getUTCHours() * 60 + d.getUTCMinutes() })
+        const [{ data: att }, { data: gr }] = await Promise.all([
+          supabase.from('attendance').select('student_id, classes(name, start_time, end_time)').eq('session_date', day).eq('present', true),
+          supabase.from('grading_expressions').select('student_id').eq('grading_date', day),
+        ])
+        const toMin = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0) }
+        const byClass = {}, sameDay = new Set()
+        ;(att || []).forEach(a => {
+          if (!students[a.student_id]) return
+          const c = a.classes
+          // camera times can be an hour out (summer time), so allow an hour either side of the class
+          const during = c?.start_time && mins.some(m => m >= toMin(c.start_time) - 60 && m <= toMin(c.end_time || c.start_time) + 60)
+          if (during) (byClass[c.name] ||= new Set()).add(a.student_id)
+          else sameDay.add(a.student_id)
+        })
+        Object.entries(byClass).forEach(([name, ids]) => groups.push({ label: `🕒 In ${name} when this was taken`, ids: [...ids] }))
+        const grading = (gr || []).map(g => g.student_id).filter(id => students[id])
+        if (grading.length) groups.push({ label: '🥋 On the grading list that day', ids: [...new Set(grading)] })
+        const inClass = new Set(Object.values(byClass).flatMap(s => [...s]))
+        const rest = [...sameDay].filter(id => !inClass.has(id))
+        if (rest.length) groups.push({ label: '📅 Trained that day', ids: rest })
+      }
+      if (live) setHints({ groups })
+    })().catch(() => live && setHints({ groups: [] }))
+    return () => { live = false }
+  }, [key, Object.keys(students).length])
+  return hints
 }

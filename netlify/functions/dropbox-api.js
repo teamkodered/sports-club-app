@@ -192,7 +192,8 @@ exports.handler = async (event) => {
         const paths = (body.paths || []).slice(0, 25)
         if (!paths.length) return json(200, { thumbs: {} })
         const dbx = await client()
-        const r = await dbx.contentJson('files/get_thumbnail_batch', { entries: paths.map(p => ({ path: p, format: 'jpeg', size: 'w256h256', mode: 'fitone_bestfit' })) })
+        const size = ['w256h256', 'w480h320', 'w640h480'].includes(body.size) ? body.size : 'w256h256'
+        const r = await dbx.contentJson('files/get_thumbnail_batch', { entries: paths.map(p => ({ path: p, format: 'jpeg', size, mode: 'fitone_bestfit' })) })
         const thumbs = {}
         r.entries.forEach((en, i) => { if (en['.tag'] === 'success') thumbs[paths[i]] = 'data:image/jpeg;base64,' + en.thumbnail })
         return json(200, { thumbs })
