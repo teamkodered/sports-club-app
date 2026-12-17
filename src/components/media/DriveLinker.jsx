@@ -193,7 +193,7 @@ export default function DriveLinker({ students: studentList, onChanged }) {
         <button className="btn btn-sm" style={{ marginBottom: 8, marginRight: 6 }} onClick={() => setAdding('__all__')}>👤 Set one athlete for all {Math.min(shown.length, limit)} shown</button>
       )}
       {show === 'ready' && shown.length > 0 && (
-        <button className="btn btn-sm" style={{ marginBottom: 8 }} onClick={() => setTicked(new Set(shown.slice(0, limit).map(v => v.id)))}>Tick all shown</button>
+        <button className="btn btn-sm" style={{ marginBottom: 8 }} onClick={() => setTicked(new Set(shown.map(v => v.id)))}>Tick all {shown.length} ready</button>
       )}
       {shown.slice(0, limit).map(v => {
         const c = cur(v), on = ticked.has(v.id), row = linked.get(v.id)
