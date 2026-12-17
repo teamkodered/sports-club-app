@@ -81,9 +81,11 @@ export default function BoutsMatcher({ students, onOpen }) {
 
   async function load() {
     try {
-      const vids = await fetchAll(() => supabase.from('media_items').select('id, dropbox_id, path, name, taken_at, event_name, discipline, category')
+      const { data: vids, error: ve } = await fetchAll(() => supabase.from('media_items').select('id, dropbox_id, path, name, taken_at, event_name, discipline, category')
         .eq('kind', 'video').eq('missing', false).eq('is_duplicate', false).eq('category', 'fight').order('taken_at', { ascending: false, nullsFirst: false }).order('id'))
-      const ff = await fetchAll(() => supabase.from('fight_footage').select('id, media_item_id').not('media_item_id', 'is', null).order('id'))
+      if (ve) throw new Error(ve.message)
+      const { data: ff, error: fe } = await fetchAll(() => supabase.from('fight_footage').select('id, media_item_id').not('media_item_id', 'is', null).order('id'))
+      if (fe) throw new Error(fe.message)
       setLinked(new Map(ff.map(r => [r.media_item_id, r.id])))
       setItems(vids)
     } catch (e) { setErr(e.message) }

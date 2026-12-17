@@ -67,8 +67,9 @@ export default function DriveLinker({ students: studentList, onChanged }) {
         const j = await call('list', { folder_id: f.id })
         for (const v of j.videos) all.push({ ...v, path: `${f.name}/${v.path}` })
       }
-      const ff = await fetchAll(() => supabase.from('fight_footage').select('id, source_ref, access_mode').eq('source', 'gdrive').order('id'))
-      setLinked(new Map(ff.map(r => [r.source_ref, r])))
+      const { data: ff, error: fe } = await fetchAll(() => supabase.from('fight_footage').select('id, source_ref, access_mode').eq('source', 'gdrive').order('id'))
+      if (fe) throw new Error(fe.message)
+      setLinked(new Map((ff || []).map(r => [r.source_ref, r])))
       setVids(all)
     } catch (e) { setErr(e.message) }
   }
