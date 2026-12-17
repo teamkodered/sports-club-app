@@ -189,6 +189,9 @@ export default function DriveLinker({ students: studentList, onChanged }) {
           <button className="btn btn-sm" onClick={() => setTicked(new Set())}>Untick</button>
         </div>
       )}
+      {show === 'check' && shown.length > 0 && (
+        <button className="btn btn-sm" style={{ marginBottom: 8, marginRight: 6 }} onClick={() => setAdding('__all__')}>👤 Set one athlete for all {Math.min(shown.length, limit)} shown</button>
+      )}
       {show === 'ready' && shown.length > 0 && (
         <button className="btn btn-sm" style={{ marginBottom: 8 }} onClick={() => setTicked(new Set(shown.slice(0, limit).map(v => v.id)))}>Tick all shown</button>
       )}
@@ -228,7 +231,13 @@ export default function DriveLinker({ students: studentList, onChanged }) {
       })}
       {shown.length > limit && <button className="btn" style={{ width: '100%' }} onClick={() => setLimit(l => l + 150)}>Show more ({shown.length - limit} left)</button>}
       {adding && <PickAthlete students={students} title="Who’s in this video?" onClose={() => setAdding(null)}
-        onPick={id => { const v = vids.find(x => x.id === adding); setEdit(v, { who: [...new Set([...cur(v).who, id])] }); setAdding(null) }} />}
+        onPick={id => {
+          if (adding === '__all__') {   // e.g. every video in "Duane Reid Jnr" -> pick which Duane Reid once
+            setEdits(e => { const n = { ...e }; for (const v of shown.slice(0, limit)) n[v.id] = { ...(n[v.id] || {}), who: [id] }; return n })
+            setAdding(null); return
+          }
+          const v = vids.find(x => x.id === adding); setEdit(v, { who: [...new Set([...cur(v).who, id])] }); setAdding(null)
+        }} />}
       {playing && <FightFootagePlayer videoUrl={playing.url} title={playing.title} footageId={playing.footageId} isCoach autoPlay onClose={() => setPlaying(null)} />}
     </div>
   )
