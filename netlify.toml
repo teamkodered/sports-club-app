@@ -50,3 +50,7 @@
 # Media library: keep the Dropbox index up to date (read-only)
 [functions."dropbox-sync"]
   schedule = "7 * * * *"
+
+# 📒 QuickBooks -> Standing orders: new money-in every morning at 06:20 UTC (read-only in QuickBooks)
+[functions."quickbooks-sync"]
+  schedule = "20 6 * * *"

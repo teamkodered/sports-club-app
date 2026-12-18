@@ -21,6 +21,7 @@ import PostsPanel from '../components/crm/PostsPanel.jsx'
 import WinBackPanel from '../components/crm/WinBackPanel.jsx'
 import MarketingReport from '../components/crm/MarketingReport.jsx'
 import AdminPushToggle from '../components/shared/AdminPushToggle.jsx'
+import QuickBooksPanel from '../components/crm/QuickBooksPanel.jsx'
 import ShowAdmin from '../components/crm/ShowAdmin.jsx'
 import StudentReportsAdmin from '../components/crm/StudentReportsAdmin.jsx'
 import NoticesPanel from '../components/shared/NoticesPanel.jsx'
@@ -4352,6 +4353,9 @@ export default function CRM() {
               </div>
             )
           })()}
+
+          {/* 📒 QuickBooks auto-import (admins only, read-only in QuickBooks) */}
+          {isAdmin && !viewAs && <QuickBooksPanel onSynced={loadPastUploads} />}
 
           <div className="card" style={{ marginBottom: 16 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: showUploadHelp ? 6 : 12, position: 'relative' }}>

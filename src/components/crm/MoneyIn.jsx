@@ -84,7 +84,9 @@ export default function MoneyIn({ adhocKeywords = [] }) {
       // The same line in several uploads (NatWest exports overlap) counts once.
       const kws = adhocKeywords.map(w => String(w).toLowerCase()).filter(Boolean)
       const seen = new Set()
-      ;(so.data || []).forEach(u => {
+      // 📒 months QuickBooks brings in (per venue): those come from QuickBooks, not also from an uploaded statement
+      const fed = new Set((so.data || []).filter(u => u.source === 'quickbooks' && u.statement_month).map(u => `${u.venue || 'kr-centre'}|${u.statement_month}`))
+      ;[...(so.data || [])].sort((a, b) => (b.source === 'quickbooks') - (a.source === 'quickbooks')).forEach(u => {
         const venueOf = u.venue || 'kr-centre', up = new Date(u.uploaded_at)
         const fits = d => d && d <= new Date(up.getTime() + 2 * 864e5) && d >= new Date(up.getTime() - 75 * 864e5)
         ;(u.payments || []).forEach(p => {
@@ -99,6 +101,7 @@ export default function MoneyIn({ adhocKeywords = [] }) {
           const id = `${venueOf}|${dayKey || keyFor(up, 'month')}|${String(p.name || '').toLowerCase().trim()}|${amt}`
           if (seen.has(id)) return; seen.add(id)
           const at = u.statement_month ? new Date(u.statement_month + '-15T12:00:00') : dayKey ? d : up
+          if (u.source !== 'quickbooks' && fed.has(`${venueOf}|${keyFor(at, 'month')}`)) return
           out.push({ at, src: kws.some(w => text.includes(w)) ? 'adhoc' : 'so', amount: amt, venue: venueOf, byPaid: true })
         })
       })
