@@ -140,7 +140,7 @@ export default function PostsPanel() {
           {ideas === null && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Finding things to post…</div>}
           {ideas && shownIdeas.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing new in this period. Try a longer period, or add your own post in the Calendar.</div>}
           {shownIdeas.filter(i => i.type !== 'plan').map(i => (
-            <IdeaCard key={i.key} i={i} copied={copied === i.key}
+            <IdeaCard key={i.key} i={i} students={students} copied={copied === i.key}
               onPlan={mediaId => planIdea(i, mediaId)}
               onCopy={() => { copyText(i.caption); flash(i.key) }}
               onPreview={mediaId => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: mediaId ? [mediaId] : [], names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
@@ -152,7 +152,7 @@ export default function PostsPanel() {
             </div>
           )}
           {shownIdeas.filter(i => i.type === 'plan').map(i => (
-            <IdeaCard key={i.key} i={i} copied={copied === i.key}
+            <IdeaCard key={i.key} i={i} students={students} copied={copied === i.key}
               onPlan={mediaId => planIdea(i, mediaId)}
               onCopy={() => { copyText(i.caption); flash(i.key) }}
               onPreview={mediaId => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: mediaId ? [mediaId] : [], names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}

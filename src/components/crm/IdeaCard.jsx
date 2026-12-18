@@ -2,16 +2,33 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { BRANDS } from '../../lib/postIdeas.js'
 import { suggestForIdea } from '../../lib/postMedia.js'
-import { dbx } from './MediaLibrary.jsx'
+import { dbx, TagPeople } from './MediaLibrary.jsx'
+import { postName } from '../../lib/postIdeas.js'
 
 // One idea on 💡 Ideas: folded to a single line until tapped. Open, it shows who's in it,
 // suggested pictures from the Library (tap one to use it), the caption, preview and "Add to calendar".
 const thumbCache = {}
 const fmt = d => (d ? new Date(d + (String(d).length === 10 ? 'T12:00:00' : '')).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '')
 
-function IdeaMedia({ idea, chosen, setChosen }) {
+function IdeaMedia({ idea, chosen, setChosen, students }) {
   const [items, setItems] = useState(null)
   const [thumbs, setThumbs] = useState({})
+  const [tagging, setTagging] = useState(false)
+  const [big, setBig] = useState(null)
+  // consent check right here: tag who's in it (media consent can be switched in the same box) or "no one recognisable"
+  async function check(it, patch) {
+    const { data, error } = await supabase.from('media_items').update({ ...patch, status: 'checked', checked_at: new Date().toISOString() })
+      .eq('id', it.id).select('id, path, kind, status, consent_ok, student_ids, taken_at')
+    if (error || !data?.length) return alert('Not saved: ' + (error?.message || 'no permission'))
+    setItems(list => list.map(x => x.id === it.id ? data[0] : x))           // the database decides consent
+  }
+  async function view(it) {
+    setBig({ id: it.id, src: thumbs[it.path] })
+    try {
+      if (it.kind === 'video') { const r = await dbx('link', { path: it.path }); setBig(b => b?.id === it.id ? { ...b, video: r.url } : b) }
+      else { const r = await dbx('image', { path: it.path }); setBig(b => b?.id === it.id ? { ...b, src: r.dataUrl } : b) }
+    } catch { /* keep the preview */ }
+  }
   async function load() {
     setItems(null)
     const list = await suggestForIdea(supabase, idea)
@@ -41,12 +58,40 @@ function IdeaMedia({ idea, chosen, setChosen }) {
             </div>
           ))}
         </div>}
-      {chosen && items?.find(r => r.id === chosen && !ok(r)) && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>This one hasn’t had its consent check yet — do that on the calendar post before it can be approved.</div>}
+      {(() => {
+        const it = chosen && items?.find(r => r.id === chosen)
+        if (!it) return null
+        const tagged = (it.student_ids || []).map(id => students[id]).filter(Boolean)
+        const noC = tagged.filter(s => s.media_restriction !== 'Yes')
+        return (
+          <div style={{ marginTop: 6, fontSize: 13 }}>
+            <div>
+              {it.status !== 'checked' ? <span style={{ color: '#EF9F27' }}>Consent not checked yet — say who’s in it, or that no one is recognisable.</span>
+                : !tagged.length ? <span style={{ color: '#1D9E75' }}>✓ No one recognisable</span>
+                : tagged.map(s => <span key={s.id} style={{ marginRight: 8, color: s.media_restriction === 'Yes' ? '#1D9E75' : '#E24B4A' }}>{postName(s)} {s.media_restriction === 'Yes' ? '✓' : '⚠'}</span>)}
+            </div>
+            {it.status === 'checked' && !ok(it) && <div style={{ color: '#E24B4A', marginTop: 2 }}>⚠ Can’t be used{noC.length ? ` — no media consent: ${noC.map(postName).join(', ')}` : ''}. Pick another picture.</div>}
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+              <button className="btn btn-sm" onClick={() => view(it)}>🔍 View</button>
+              <button className="btn btn-sm" onClick={() => setTagging(true)}>👤 Tag people</button>
+              <button className="btn btn-sm" onClick={() => check(it, { no_one_identifiable: true, student_ids: [] })}>🙈 No one recognisable</button>
+            </div>
+            {tagging && <TagPeople students={students} count={1} items={[it]} onClose={() => setTagging(false)}
+              onSave={ids => { setTagging(false); check(it, { student_ids: [...new Set([...(it.student_ids || []), ...ids])], no_one_identifiable: false }) }} />}
+          </div>
+        )
+      })()}
+      {big && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }} onClick={() => setBig(null)}>
+          {big.video ? <video src={big.video} controls muted playsInline autoPlay style={{ maxWidth: '100%', maxHeight: '90vh' }} onClick={e => e.stopPropagation()} />
+            : big.src ? <img src={big.src} alt="" style={{ maxWidth: '100%', maxHeight: '90vh', objectFit: 'contain' }} /> : <div style={{ color: '#fff' }}>Loading…</div>}
+        </div>
+      )}
     </div>
   )
 }
 
-export default function IdeaCard({ i, onPlan, onPreview, onGraphic, onCopy, copied }) {
+export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphic, onCopy, copied }) {
   const [open, setOpen] = useState(false)
   const [cap, setCap] = useState(false)
   const [chosen, setChosen] = useState(null)
@@ -69,7 +114,7 @@ export default function IdeaCard({ i, onPlan, onPreview, onGraphic, onCopy, copi
         ) : count > 0 && <div style={{ fontSize: 14, marginTop: 6 }}>{i.people.map(p => p.name).join(', ')}</div>}
         {i.hidden > 0 && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>⚠ {i.hidden} without media consent: named as first name + initial only, never in photos or videos ({i.people.filter(p => p.noConsent).map(p => p.name).join(', ')})</div>}
         {i.note && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>ℹ {i.note}</div>}
-        <IdeaMedia idea={i} chosen={chosen} setChosen={setChosen} />
+        <IdeaMedia idea={i} chosen={chosen} setChosen={setChosen} students={students} />
         {cap && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: 'var(--bg-secondary)', borderRadius: 8, padding: 10, marginTop: 8 }}>{i.caption}</div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
           <button className="btn btn-sm" onClick={() => setCap(c => !c)}>{cap ? 'Hide caption' : '📝 Caption'}</button>
