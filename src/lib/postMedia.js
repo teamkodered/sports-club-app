@@ -24,3 +24,49 @@ export async function suggestMedia(supabase, post, exclude = []) {
   if (error) throw error
   return (data || []).map(r => (typeof r === 'string' ? r : r.kc_media_suggest))
 }
+
+// 🖼 Suggested Library photos/videos for an idea on 💡 Ideas, best first:
+//   1. photos/videos already checked and tagged with the people in the idea (consent passed)
+//   2. the right folder for the kind of post (Class champ belt winners, awards / EoY, gradings)
+//   3. taken on the day (gradings) or in the month (Class Champs)
+//   4. the right brand + type for content-plan ideas
+// Never: binned files, spare copies, missing files, or anything that failed the consent check.
+const FOLDER_HINT = { champs: '%class champ%', awards: '%award%', grading: '%grading%', record: null, pb: null }
+const base = supabase => supabase.from('media_items').select('id, path, kind, status, consent_ok, student_ids, taken_at')
+  .eq('missing', false).eq('is_duplicate', false).neq('status', 'binned').or('status.neq.checked,consent_ok.eq.true')
+  .not('path', 'ilike', '%zoom%')
+
+export async function suggestForIdea(supabase, idea, max = 8) {
+  const out = [], seen = new Set()
+  const take = rows => (rows || []).forEach(r => { if (!seen.has(r.id) && out.length < max) { seen.add(r.id); out.push(r) } })
+  const people = (idea.people || []).filter(p => !p.noConsent).map(p => p.id)
+  try {
+    if (people.length) {
+      const { data } = await base(supabase).eq('status', 'checked').eq('consent_ok', true).overlaps('student_ids', people)
+        .order('taken_at', { ascending: false, nullsFirst: false }).limit(4)
+      take(data)
+    }
+    const hint = FOLDER_HINT[idea.type] ?? (idea.type === 'awards' ? '%award%' : null)
+    if (hint) {
+      const { data } = await base(supabase).ilike('path', hint).order('taken_at', { ascending: false, nullsFirst: false }).limit(12)
+      take((data || []).sort((a, b) => (b.status === 'checked') - (a.status === 'checked')).slice(0, 4))
+      if (idea.type === 'awards') { const { data: eoy } = await base(supabase).ilike('path', '%eoy%').order('taken_at', { ascending: false, nullsFirst: false }).limit(3); take(eoy) }
+    }
+    if (idea.type === 'grading' && idea.date) {
+      const d = new Date(idea.date + 'T12:00:00'), from = new Date(d - 2 * 864e5).toISOString(), to = new Date(+d + 3 * 864e5).toISOString()
+      const { data } = await base(supabase).gte('taken_at', from).lt('taken_at', to).limit(6); take(data)
+    }
+    if (idea.type === 'champs' && idea.key) {
+      const month = idea.key.split(':')[1]
+      const { data } = await base(supabase).gte('taken_at', `${month}-01`).lt('taken_at', `${month}-31T23:59:59`).limit(6); take(data)
+    }
+    if (out.length < 3) {
+      const h = postMediaHints(idea)
+      let q = base(supabase).eq('discipline', h.discipline).eq('category', h.category)
+      if (idea.type === 'plan') q = q.eq('kind', h.kind)
+      const { data } = await q.order('taken_at', { ascending: false, nullsFirst: false }).limit(40)
+      take((data || []).sort(() => Math.random() - 0.5).slice(0, 4))
+    }
+  } catch { /* suggestions are optional */ }
+  return out
+}

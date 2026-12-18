@@ -6,6 +6,7 @@ import PostGraphic from './PostGraphic.jsx'
 import MediaLibrary from './MediaLibrary.jsx'
 import PostLook from './PostLook.jsx'
 import PostPreview from './PostPreview.jsx'
+import IdeaCard from './IdeaCard.jsx'
 
 // 📸 Admin: post ideas from real club events, a content calendar, and photos coaches send in.
 const CHANNELS = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['website', 'Website'], ['tiktok', 'TikTok']]
@@ -59,8 +60,9 @@ export default function PostsPanel() {
   const flash = k => { setCopied(k); setTimeout(() => setCopied(''), 1500) }
 
   // ── calendar actions (all show on screen straight away) ──
-  async function planIdea(idea) {
-    const row = { title: idea.title, caption: idea.caption, brand: idea.brand, idea_key: idea.key, post_date: iso(new Date()), notes: idea.note || null }
+  async function planIdea(idea, mediaId = null) {
+    const row = { title: idea.title, caption: idea.caption, brand: idea.brand, idea_key: idea.key, post_date: iso(new Date()), notes: idea.note || null,
+      ...(mediaId ? { media_item_ids: [mediaId], media_options: [mediaId], look_status: 'chosen' } : {}) }
     const { data, error } = await supabase.from('marketing_posts').insert(row).select()
     if (error || !data?.length) return alert('Could not add to the calendar: ' + (error?.message || 'no permission'))
     setPosts(p => [...p, data[0]].sort((a, b) => a.post_date.localeCompare(b.post_date)))
@@ -133,34 +135,16 @@ export default function PostsPanel() {
             <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={showPlanned} onChange={e => setShowPlanned(e.target.checked)} /> Show ones already in the calendar</label>
           </div>
           <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 10 }}>
-            Only people with media consent = Yes are included. Under-18s show as first name + initial. Ages, venues and schools are never added.
+            Photos and videos only ever show people with media consent. Anyone without it is named as first name + initial only; under-18s always first name + initial. Ages, venues and schools are never added. Tap an idea to open it.
           </div>
           {ideas === null && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Finding things to post…</div>}
           {ideas && shownIdeas.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing new in this period. Try a longer period, or add your own post in the Calendar.</div>}
           {shownIdeas.filter(i => i.type !== 'plan').map(i => (
-            <div key={i.key} className="card" style={{ padding: 14, marginBottom: 10, opacity: i.planned ? 0.55 : 1, borderLeft: `4px solid ${BRANDS[i.brand]?.colour || '#888'}` }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-                <div style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>{i.icon} {i.title}</div>
-                {i.mix ? <span className="badge badge-purple" style={{ fontSize: 11 }}>{i.mix}</span>
-                  : <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{fmt(i.date)}</span>}
-              </div>
-              {i.groups ? (
-                <div style={{ fontSize: 14, marginTop: 4, lineHeight: 1.5 }}>
-                  {i.groups.map(g => <div key={g.label}><b>{g.icon} {g.label}:</b> {g.names.join(g.ranked ? ' · ' : ', ')}</div>)}
-                </div>
-              ) : <div style={{ fontSize: 14, marginTop: 4 }}>{i.people.map(p => p.name).join(', ')}</div>}
-              {i.hidden > 0 && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>⚠ {i.hidden} without media consent: named as first name + initial only, never in photos or videos ({i.people.filter(p => p.noConsent).map(p => p.name).join(', ')})</div>}
-              {i.note && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>ℹ {i.note}</div>}
-              {openCap === i.key && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: 'var(--bg-secondary)', borderRadius: 8, padding: 10, marginTop: 8 }}>{i.caption}</div>}
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-                <button className="btn btn-sm" onClick={() => setOpenCap(openCap === i.key ? null : i.key)}>{openCap === i.key ? 'Hide caption' : '📝 Caption'}</button>
-                <button className="btn btn-sm" onClick={() => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}>👁 Preview</button>
-                <button className="btn btn-sm" onClick={() => { copyText(i.caption); flash(i.key) }}>{copied === i.key ? '✓ Copied' : 'Copy caption'}</button>
-                <button className="btn btn-sm" onClick={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })}>🎨 Graphic</button>
-                {i.planned ? <span style={{ fontSize: 13, color: '#1D9E75', alignSelf: 'center' }}>✓ In calendar</span>
-                  : <button className="btn btn-sm btn-primary" onClick={() => planIdea(i)}>📅 Add to calendar</button>}
-              </div>
-            </div>
+            <IdeaCard key={i.key} i={i} copied={copied === i.key}
+              onPlan={mediaId => planIdea(i, mediaId)}
+              onCopy={() => { copyText(i.caption); flash(i.key) }}
+              onPreview={mediaId => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: mediaId ? [mediaId] : [], names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
+              onGraphic={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })} />
           ))}
           {shownIdeas.some(i => i.type === 'plan') && (
             <div style={{ fontSize: 15, fontWeight: 700, margin: '18px 0 4px' }}>📋 From the content plan
@@ -168,29 +152,11 @@ export default function PostsPanel() {
             </div>
           )}
           {shownIdeas.filter(i => i.type === 'plan').map(i => (
-            <div key={i.key} className="card" style={{ padding: 14, marginBottom: 10, opacity: i.planned ? 0.55 : 1, borderLeft: `4px solid ${BRANDS[i.brand]?.colour || '#888'}` }}>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-                <div style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>{i.icon} {i.title}</div>
-                {i.mix ? <span className="badge badge-purple" style={{ fontSize: 11 }}>{i.mix}</span>
-                  : <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{fmt(i.date)}</span>}
-              </div>
-              {i.groups ? (
-                <div style={{ fontSize: 14, marginTop: 4, lineHeight: 1.5 }}>
-                  {i.groups.map(g => <div key={g.label}><b>{g.icon} {g.label}:</b> {g.names.join(g.ranked ? ' · ' : ', ')}</div>)}
-                </div>
-              ) : <div style={{ fontSize: 14, marginTop: 4 }}>{i.people.map(p => p.name).join(', ')}</div>}
-              {i.hidden > 0 && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>⚠ {i.hidden} without media consent: named as first name + initial only, never in photos or videos ({i.people.filter(p => p.noConsent).map(p => p.name).join(', ')})</div>}
-              {i.note && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>ℹ {i.note}</div>}
-              {openCap === i.key && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: 'var(--bg-secondary)', borderRadius: 8, padding: 10, marginTop: 8 }}>{i.caption}</div>}
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
-                <button className="btn btn-sm" onClick={() => setOpenCap(openCap === i.key ? null : i.key)}>{openCap === i.key ? 'Hide caption' : '📝 Caption'}</button>
-                <button className="btn btn-sm" onClick={() => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}>👁 Preview</button>
-                <button className="btn btn-sm" onClick={() => { copyText(i.caption); flash(i.key) }}>{copied === i.key ? '✓ Copied' : 'Copy caption'}</button>
-                <button className="btn btn-sm" onClick={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })}>🎨 Graphic</button>
-                {i.planned ? <span style={{ fontSize: 13, color: '#1D9E75', alignSelf: 'center' }}>✓ In calendar</span>
-                  : <button className="btn btn-sm btn-primary" onClick={() => planIdea(i)}>📅 Add to calendar</button>}
-              </div>
-            </div>
+            <IdeaCard key={i.key} i={i} copied={copied === i.key}
+              onPlan={mediaId => planIdea(i, mediaId)}
+              onCopy={() => { copyText(i.caption); flash(i.key) }}
+              onPreview={mediaId => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: mediaId ? [mediaId] : [], names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
+              onGraphic={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })} />
           ))}
         </div>
       )}
