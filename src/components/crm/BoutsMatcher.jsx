@@ -67,6 +67,23 @@ export async function linkBout(it, studentIds) {
   return fid
 }
 
+// put athletes on a fight video's Fights link: makes the link if there isn't one yet,
+// otherwise adds anyone not already on it. Returns how many athletes were newly added.
+export async function linkOrAddBout(it, studentIds) {
+  if (!studentIds.length) return 0
+  const { data: ex } = await supabase.from('fight_footage').select('id').eq('media_item_id', it.id).limit(1)
+  if (!ex?.length) { await linkBout(it, studentIds); return studentIds.length }
+  const fid = ex[0].id
+  const { data: on } = await supabase.from('fight_footage_athletes').select('student_id').eq('footage_id', fid)
+  const have = new Set((on || []).map(r => r.student_id))
+  const rows = studentIds.filter(id => !have.has(id)).map(student_id => ({ footage_id: fid, student_id }))
+  if (!rows.length) return 0
+  const a = await supabase.from('fight_footage_featured').insert(rows)
+  const b = await supabase.from('fight_footage_athletes').insert(rows)
+  if (a.error || b.error) throw new Error((a.error || b.error).message)
+  return rows.length
+}
+
 export default function BoutsMatcher({ students, onOpen }) {
   const [items, setItems] = useState(null)
   const [linked, setLinked] = useState(new Map())   // media_item_id -> footage id

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
-import BoutsMatcher, { linkBout, PickAthlete, buildMatcher } from './BoutsMatcher.jsx'
+import BoutsMatcher, { linkBout, linkOrAddBout, PickAthlete, buildMatcher } from './BoutsMatcher.jsx'
 import { scanBatch } from '../../lib/faceScan.js'
 
 // 📚 Media library: the club's Dropbox photos and videos, browsed and checked here.
@@ -344,7 +344,17 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       {sortFor && <SortItems count={sortFor.length} first={items?.find(i => i.id === sortFor[0])} onClose={() => setSortFor(null)}
         onSave={patch => { patchItems(sortFor, () => ({ ...patch, sorted_by_hand: true })); setSortFor(null) }} />}
       {tagFor && <TagPeople students={students} count={tagFor.length} items={(items || []).filter(i => tagFor.includes(i.id))} onClose={() => setTagFor(null)}
-        onSave={ids => { addPeople(tagFor, ids); setTagFor(null) }} />}
+        onSave={async ids => {
+          const forIds = tagFor
+          setTagFor(null)
+          await addPeople(forIds, ids)
+          // fight videos: the athletes tagged go straight into their 🥊 Fights (linked from Dropbox, nothing copied)
+          const fights = (items || []).filter(it => forIds.includes(it.id) && it.kind === 'video' && it.category === 'fight')
+          let added = 0
+          try { for (const it of fights) added += await linkOrAddBout(it, ids) }
+          catch (e) { alert('Tagged, but not added to Fights: ' + e.message) }
+          if (added) alert(`✓ Tagged and added to ${added === 1 ? 'the athlete’s' : 'the athletes’'} 🥊 Fights.`)
+        }} />}
       {boutFor && <PickAthlete students={students} title="Add this video to whose 🥊 Fights?" onClose={() => setBoutFor(null)}
         onPick={async id => { const it = boutFor; setBoutFor(null)
           try { await linkBout(it, [id]); alert('✓ Added. They can watch it in their 🥊 Fights (played from Dropbox, nothing copied).') }
