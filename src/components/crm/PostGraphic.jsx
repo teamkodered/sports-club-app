@@ -31,7 +31,7 @@ function wrapLines(ctx, words, maxW) {
   return lines
 }
 
-async function draw(canvas, o) {
+export async function draw(canvas, o) {
   const W = 1080, H = o.size === 'story' ? 1920 : 1080
   canvas.width = W; canvas.height = H
   const ctx = canvas.getContext('2d')

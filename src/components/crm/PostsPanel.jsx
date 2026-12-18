@@ -5,6 +5,7 @@ import { loadPostIdeas, postName, consentOk, BRANDS } from '../../lib/postIdeas.
 import PostGraphic from './PostGraphic.jsx'
 import MediaLibrary from './MediaLibrary.jsx'
 import PostLook from './PostLook.jsx'
+import PostPreview from './PostPreview.jsx'
 
 // 📸 Admin: post ideas from real club events, a content calendar, and photos coaches send in.
 const CHANNELS = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['website', 'Website'], ['tiktok', 'TikTok']]
@@ -27,6 +28,7 @@ export default function PostsPanel() {
   const [moments, setMoments] = useState([])
   const [students, setStudents] = useState({})
   const [graphic, setGraphic] = useState(null)
+  const [preview, setPreview] = useState(null)
   const [openCap, setOpenCap] = useState(null)
   const [copied, setCopied] = useState('')
 
@@ -142,12 +144,17 @@ export default function PostsPanel() {
                 {i.mix ? <span className="badge badge-purple" style={{ fontSize: 11 }}>{i.mix}</span>
                   : <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{fmt(i.date)}</span>}
               </div>
-              <div style={{ fontSize: 14, marginTop: 4 }}>{i.people.map(p => p.name).join(', ')}</div>
-              {i.hidden > 0 && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>⚠ {i.hidden} left out — no media consent on their record</div>}
+              {i.groups ? (
+                <div style={{ fontSize: 14, marginTop: 4, lineHeight: 1.5 }}>
+                  {i.groups.map(g => <div key={g.label}><b>{g.icon} {g.label}:</b> {g.names.join(g.ranked ? ' · ' : ', ')}</div>)}
+                </div>
+              ) : <div style={{ fontSize: 14, marginTop: 4 }}>{i.people.map(p => p.name).join(', ')}</div>}
+              {i.hidden > 0 && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>⚠ {i.hidden} without media consent: named as first name + initial only, never in photos or videos ({i.people.filter(p => p.noConsent).map(p => p.name).join(', ')})</div>}
               {i.note && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>ℹ {i.note}</div>}
               {openCap === i.key && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: 'var(--bg-secondary)', borderRadius: 8, padding: 10, marginTop: 8 }}>{i.caption}</div>}
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
                 <button className="btn btn-sm" onClick={() => setOpenCap(openCap === i.key ? null : i.key)}>{openCap === i.key ? 'Hide caption' : '📝 Caption'}</button>
+                <button className="btn btn-sm" onClick={() => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}>👁 Preview</button>
                 <button className="btn btn-sm" onClick={() => { copyText(i.caption); flash(i.key) }}>{copied === i.key ? '✓ Copied' : 'Copy caption'}</button>
                 <button className="btn btn-sm" onClick={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })}>🎨 Graphic</button>
                 {i.planned ? <span style={{ fontSize: 13, color: '#1D9E75', alignSelf: 'center' }}>✓ In calendar</span>
@@ -167,12 +174,17 @@ export default function PostsPanel() {
                 {i.mix ? <span className="badge badge-purple" style={{ fontSize: 11 }}>{i.mix}</span>
                   : <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{fmt(i.date)}</span>}
               </div>
-              <div style={{ fontSize: 14, marginTop: 4 }}>{i.people.map(p => p.name).join(', ')}</div>
-              {i.hidden > 0 && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>⚠ {i.hidden} left out — no media consent on their record</div>}
+              {i.groups ? (
+                <div style={{ fontSize: 14, marginTop: 4, lineHeight: 1.5 }}>
+                  {i.groups.map(g => <div key={g.label}><b>{g.icon} {g.label}:</b> {g.names.join(g.ranked ? ' · ' : ', ')}</div>)}
+                </div>
+              ) : <div style={{ fontSize: 14, marginTop: 4 }}>{i.people.map(p => p.name).join(', ')}</div>}
+              {i.hidden > 0 && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>⚠ {i.hidden} without media consent: named as first name + initial only, never in photos or videos ({i.people.filter(p => p.noConsent).map(p => p.name).join(', ')})</div>}
               {i.note && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>ℹ {i.note}</div>}
               {openCap === i.key && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: 'var(--bg-secondary)', borderRadius: 8, padding: 10, marginTop: 8 }}>{i.caption}</div>}
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
                 <button className="btn btn-sm" onClick={() => setOpenCap(openCap === i.key ? null : i.key)}>{openCap === i.key ? 'Hide caption' : '📝 Caption'}</button>
+                <button className="btn btn-sm" onClick={() => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}>👁 Preview</button>
                 <button className="btn btn-sm" onClick={() => { copyText(i.caption); flash(i.key) }}>{copied === i.key ? '✓ Copied' : 'Copy caption'}</button>
                 <button className="btn btn-sm" onClick={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })}>🎨 Graphic</button>
                 {i.planned ? <span style={{ fontSize: 13, color: '#1D9E75', alignSelf: 'center' }}>✓ In calendar</span>
@@ -219,6 +231,7 @@ export default function PostsPanel() {
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                     <button className="btn btn-sm" onClick={() => setOpenCap(openCap === p.id ? null : p.id)}>{openCap === p.id ? 'Done' : '📝 Caption'}</button>
                     {p.caption && <button className="btn btn-sm" onClick={() => { copyText(p.caption); flash(p.id) }}>{copied === p.id ? '✓ Copied' : 'Copy caption'}</button>}
+                    <button className="btn btn-sm" onClick={() => setPreview({ ...p, headline: p.title, showNames: false })}>👁 Preview</button>
                     <button className="btn btn-sm" onClick={() => setGraphic({ brand: p.brand || 'KR', headline: p.title, showNames: false })}>🎨 Graphic</button>
                     {p.status !== 'posted' && <button className="btn btn-sm" onClick={() => updatePost(p.id, { status: p.status === 'skipped' ? 'planned' : 'skipped' })}>{p.status === 'skipped' ? 'Un-skip' : 'Skip'}</button>}
                     <button className="btn btn-sm btn-danger" onClick={() => deletePost(p)}>Delete</button>
@@ -276,6 +289,7 @@ export default function PostsPanel() {
       {view === 'library' && <MediaLibrary students={students}
         onUseInGraphic={(dataUrl, names) => setGraphic({ photo: dataUrl, names: names.join('\n'), showNames: names.length > 0 })} />}
 
+      {preview && <PostPreview post={preview} onClose={() => setPreview(null)} />}
       {graphic && <PostGraphic initial={graphic} moments={usableMoments} onClose={() => setGraphic(null)} />}
     </div>
   )

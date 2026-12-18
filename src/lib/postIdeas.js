@@ -30,10 +30,19 @@ export function postName(st) {
   return `${first}${last ? ' ' + last[0].toUpperCase() + '.' : ''}`   // child or age unknown
 }
 export const consentOk = st => st?.media_restriction === 'Yes'
+// Names in captions and graphics: everyone can be NAMED. Anyone without media consent is always
+// first name + last initial (whatever their age), and is never in a photo or video -- the
+// post's Look only offers media that has passed the consent check.
+export function nameFor(st) {
+  if (!st) return ''
+  if (consentOk(st)) return postName(st)
+  const first = (st.members?.first_name || '').trim(), last = (st.members?.last_name || '').trim()
+  return `${first}${last ? ' ' + last[0].toUpperCase() + '.' : ''}`
+}
 const listNames = names => names.length <= 1 ? (names[0] || '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
 const plural = (n, one, many) => (n === 1 ? one : many)
 
-// split people into who can be shown and how many are left out
+// everyone named; noPhoto = how many have no media consent (named only, never in photos)
 function pick(ids, byId) {
   const seen = new Set(), people = []
   let hidden = 0
@@ -41,8 +50,9 @@ function pick(ids, byId) {
     if (!id || seen.has(id)) continue
     seen.add(id)
     const st = byId[id]
-    if (st && consentOk(st)) people.push({ id, name: postName(st) })
-    else hidden++
+    if (!st) continue
+    people.push({ id, name: nameFor(st), noConsent: !consentOk(st) })
+    if (!consentOk(st)) hidden++
   }
   return { people, hidden }
 }
@@ -70,7 +80,7 @@ export async function loadPostIdeas(days = 30) {
     const [date, brand] = k.split('|')
     const { people, hidden } = pick(rows.map(r => r.student_id), byId)
     const byBelt = {}
-    rows.forEach(r => { if (consentOk(byId[r.student_id])) (byBelt[(r.grading_for || 'New').trim()] ||= []).push(postName(byId[r.student_id])) })
+    rows.forEach(r => { if (byId[r.student_id]) (byBelt[(r.grading_for || 'New').trim()] ||= []).push(nameFor(byId[r.student_id])) })
     const lines = Object.entries(byBelt).map(([belt, names]) => `🥋 ${belt}: ${listNames([...new Set(names)])}`)
     add({
       key: `grading:${date}:${brand}`, type: 'grading', icon: '🥋', date, brand, people, hidden,
@@ -94,8 +104,8 @@ export async function loadPostIdeas(days = 30) {
     const [month, brand] = k.split('|')
     const { people, hidden } = pick(rows.map(r => r.student_id), byId)
     const wins = {}
-    rows.forEach(r => { if (consentOk(byId[r.student_id])) wins[r.student_id] = (wins[r.student_id] || 0) + 1 })
-    const names = Object.entries(wins).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${postName(byId[id])}${n > 1 ? ` ×${n}` : ''}`)
+    rows.forEach(r => { if (byId[r.student_id]) wins[r.student_id] = (wins[r.student_id] || 0) + 1 })
+    const names = Object.entries(wins).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${nameFor(byId[id])}${n > 1 ? ` ×${n}` : ''}`)
     const monthName = new Date(month + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
     const done = month < todayIso.slice(0, 7)
     add({
@@ -112,9 +122,10 @@ export async function loadPostIdeas(days = 30) {
   if (lastYear) {
     const rows = aw.filter(a => a.year === lastYear)
     const { people, hidden } = pick(rows.map(r => r.winner_student_id), byId)
-    const lines = rows.filter(r => consentOk(byId[r.winner_student_id])).map(r => `🏆 ${r.name}: ${postName(byId[r.winner_student_id])}`)
+    const groups = awardGroups(rows, byId)
+    const lines = groups.map(g => `${g.icon} ${g.label}: ${g.names.join(g.ranked ? ' · ' : ', ')}`)
     add({
-      key: `awards:${lastYear}`, type: 'awards', icon: '🏆', date: `${lastYear}-12-31`, brand: 'KR', people, hidden,
+      key: `awards:${lastYear}`, type: 'awards', icon: '🏆', date: `${lastYear}-12-31`, brand: 'KR', people, hidden, groups,
       title: `Club award winners ${lastYear}`, headline: `Award winners ${lastYear}`, subline: 'KR Centre club awards',
       caption: `Our ${lastYear} club award winners! 🏆\n\n${lines.join('\n')}\n\nWell deserved, every one of you. ${TAGS} #Awards`,
     })
@@ -138,10 +149,10 @@ export async function loadPostIdeas(days = 30) {
 
   // 4. Coach-confirmed PBs
   const { data: pbs } = await supabase.from('points_pending').select('student_id, label, detail, decided_at').eq('kind', 'pb').eq('status', 'approved').gte('decided_at', since)
-  const okPbs = (pbs || []).filter(p => consentOk(byId[p.student_id]))
+  const okPbs = (pbs || []).filter(p => byId[p.student_id])
   if (okPbs.length) {
     const { people, hidden } = pick((pbs || []).map(p => p.student_id), byId)
-    const lines = okPbs.map(p => `💪 ${postName(byId[p.student_id])} — ${p.label.replace(/^PB:\s*/, '').replace(/\s*\(.*\)\s*$/, '')}: ${String(p.detail || '').replace(/\s*\(was.*\)$/, '')}`)
+    const lines = okPbs.map(p => `💪 ${nameFor(byId[p.student_id])} — ${p.label.replace(/^PB:\s*/, '').replace(/\s*\(.*\)\s*$/, '')}: ${String(p.detail || '').replace(/\s*\(was.*\)$/, '')}`)
     const last = okPbs.map(p => String(p.decided_at).slice(0, 10)).sort().pop()
     add({
       key: `pbs:${last}`, type: 'pb', icon: '💪', date: last, brand: 'F2F', people, hidden,
@@ -221,3 +232,26 @@ export const PLAN_IDEAS = [
   { slug: 'quality-kickboxing', mix: 'Promote', icon: '🥋', brand: 'PKA', title: 'Quality kickboxing — what makes us different', headline: 'Quality kickboxing', subline: 'Qualified coaches · proven pathway', caption: 'Quality kickboxing 🥋 Qualified coaches, a proven grading pathway and a club that feels like family.' },
   { slug: 'share-kode-red', mix: 'Share', icon: '🔴', brand: 'PKA', title: 'Share a Team Kode Red post', headline: 'Team Kode Red', subline: 'Our competition team', caption: 'Our Team Kode Red fighters doing the club proud 🔴' },
 ]
+
+// Awards in a set order, winners of the same award together (Best newcomer: A, B, C);
+// numbered awards (Dragon House #1, #2, #3) become one ranked line: 1st A · 2nd B · 3rd C.
+const AWARD_ORDER = ['student of the year', 'most improved', 'most committed', 'most determined', 'best newcomer',
+  'coaches fighter', 'fighters fighter', 'junior leader', 'tinys leader', 'kr athlete league winner', 'krba athlete league winner',
+  'athlete league', 'student house winner', 'dragon house', 'ice house', 'jet house', 'super house']
+const ORD = ['1st', '2nd', '3rd', '4th', '5th']
+export function awardGroups(rows, byId) {
+  const g = {}
+  rows.forEach(r => {
+    const st = byId[r.winner_student_id]; if (!st) return
+    const m = String(r.name).match(/^(.*?)\s*#\s*(\d+)\s*$/)
+    const label = (m ? m[1] : r.name).trim()
+    const k = label.toLowerCase()
+    ;(g[k] ||= { label, ranked: !!m, icon: /house/i.test(label) ? '🏠' : /league/i.test(label) ? '📊' : '🏆', items: [] })
+      .items.push({ pos: m ? Number(m[2]) : 0, name: nameFor(st) })
+  })
+  const rank = k => { const i = AWARD_ORDER.findIndex(o => k.startsWith(o)); return i < 0 ? 99 : i }
+  return Object.entries(g).sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0])).map(([, v]) => ({
+    label: v.label, icon: v.icon, ranked: v.ranked,
+    names: v.ranked ? v.items.sort((a, b) => a.pos - b.pos).map(x => `${ORD[x.pos - 1] || x.pos + 'th'} ${x.name}`) : v.items.map(x => x.name),
+  }))
+}
