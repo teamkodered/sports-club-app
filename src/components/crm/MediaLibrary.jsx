@@ -480,6 +480,26 @@ export function TagPeople({ students, count, items = [], onSave, onClose }) {
   const hints = usePeopleHints(students, items)
   const list = Object.values(students)
   const nameOf = s => `${s.members?.first_name || ''} ${s.members?.last_name || ''}`.trim()
+  const [, bump] = useState(0)
+  const nameCount = useMemo(() => list.reduce((m, s) => (m[nameOf(s)] = (m[nameOf(s)] || 0) + 1, m), {}), [list.length])
+  // two people with the same name (e.g. Duane Reid and Duane Reid Jnr): show the birth year to tell them apart
+  const label = s => nameOf(s) + (nameCount[nameOf(s)] > 1 && s.members?.date_of_birth ? ` (b. ${String(s.members.date_of_birth).slice(0, 4)})` : '')
+  // switch media consent on the student's own record (the profile shows the same value)
+  async function toggleConsent(st, e) {
+    e?.stopPropagation()
+    const to = st.media_restriction === 'Yes' ? 'No' : 'Yes'
+    if (!confirm(`Change ${label(st)}'s media consent to ${to === 'Yes' ? 'YES (photos and videos can be used)' : 'NO (never used)'}?\n\nThis updates their student record. Only change it if you have their (or their parent's) up-to-date answer.`)) return
+    const { data, error } = await supabase.from('students').update({ media_restriction: to }).eq('id', st.id).select('id, media_restriction')
+    if (error || !data?.length) return alert('Not saved: ' + (error?.message || 'no permission'))
+    st.media_restriction = data[0].media_restriction
+    bump(n => n + 1)
+  }
+  const ConsentBtn = ({ st }) => (
+    <span role="button" title="Tap to change media consent on their record" onClick={e => toggleConsent(st, e)}
+      style={{ marginLeft: 6, fontSize: 12, padding: '1px 7px', borderRadius: 10, cursor: 'pointer', border: '1px solid', borderColor: st.media_restriction === 'Yes' ? '#1D9E75' : '#E24B4A', color: st.media_restriction === 'Yes' ? '#1D9E75' : '#E24B4A' }}>
+      {st.media_restriction === 'Yes' ? '✓ media consent' : 'no media consent'} ⇄
+    </span>
+  )
   const matches = q.trim().length < 2 ? [] : list.filter(s => nameOf(s).toLowerCase().includes(q.trim().toLowerCase()) && !picked.includes(s.id)).slice(0, 8)
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1001, background: 'rgba(0,0,0,0.7)', padding: 12, overflowY: 'auto' }} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
@@ -488,13 +508,13 @@ export function TagPeople({ students, count, items = [], onSave, onClose }) {
         <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Type a name…" style={{ width: '100%', fontSize: 16, padding: '9px 10px' }} />
         {matches.map(s => (
           <button key={s.id} className="btn" style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 4, fontSize: 15 }} onClick={() => { setPicked(p => [...p, s.id]); setQ('') }}>
-            {nameOf(s)}{s.media_restriction !== 'Yes' && <span style={{ color: '#E24B4A', fontSize: 13 }}> — no media consent</span>}
+            {label(s)}<ConsentBtn st={s} />
           </button>
         ))}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
           {picked.map(id => { const s = students[id]; return (
             <span key={id} className={`badge ${s.media_restriction === 'Yes' ? 'badge-green' : 'badge-red'}`} style={{ fontSize: 13, padding: '5px 8px', cursor: 'pointer' }} onClick={() => setPicked(p => p.filter(x => x !== id))}>
-              {nameOf(s)} {s.media_restriction === 'Yes' ? '✓' : '⚠'} ✕
+              {label(s)} {s.media_restriction === 'Yes' ? '✓' : '⚠'} ✕<ConsentBtn st={s} />
             </span>
           ) })}
         </div>
@@ -509,7 +529,7 @@ export function TagPeople({ students, count, items = [], onSave, onClose }) {
                 <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 3 }}>
                   {g.ids.filter(id => !picked.includes(id)).map(id => (
                     <button key={id} className="btn btn-sm" style={{ fontSize: 13 }} onClick={() => setPicked(p => [...p, id])}>
-                      + {nameOf(students[id])}{students[id]?.media_restriction !== 'Yes' ? ' ⚠' : ''}
+                      + {label(students[id])}{students[id]?.media_restriction !== 'Yes' ? ' ⚠' : ''}
                     </button>
                   ))}
                 </div>
