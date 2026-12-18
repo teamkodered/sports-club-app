@@ -144,6 +144,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       const { data, error } = await supabase.from('media_items').update(p).eq('id', it.id).select('id, consent_ok')
       if (error || !data?.length) { alert('Not saved: ' + (error?.message || 'no permission')); loadItems(page); return }
       setItems(list => list.map(x => x.id === it.id ? { ...x, consent_ok: data[0].consent_ok } : x))   // the database decides consent
+      setViewing(v => v?.id === it.id ? { ...v, consent_ok: data[0].consent_ok } : v)
     }
     setSelected(new Set())
     if (viewing && ids.includes(viewing.id)) setViewing(v => ({ ...v, ...patchFn(v) }))
@@ -315,7 +316,16 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                   <span key={s.id} style={{ marginRight: 8, color: s.media_restriction === 'Yes' ? '#1D9E75' : '#E24B4A' }}>{postName(s)} {s.media_restriction === 'Yes' ? '✓' : '⚠ no consent'}</span>
                 ))}
             </div>
-            {viewing.status === 'checked' && !usable(viewing) && <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>⚠ Can’t be used — someone tagged hasn’t got media consent.</div>}
+            {viewing.status === 'checked' && !usable(viewing) && (() => {
+              const tagged = viewing.student_ids || []
+              const noConsent = tagged.map(id => students[id]).filter(s => s && s.media_restriction !== 'Yes')
+              const unknown = tagged.filter(id => !students[id]).length
+              const why = [
+                noConsent.length && `no media consent: ${noConsent.map(s => postName(s)).join(', ')}`,
+                unknown && `${unknown} tagged ${unknown === 1 ? 'person is' : 'people are'} no longer in the app`,
+              ].filter(Boolean).join(' · ')
+              return <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>⚠ Can’t be used — {why || 'consent was changed since it was tagged; it updates the next time the tags are edited'}</div>
+            })()}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
               <button className="btn btn-sm" onClick={() => setTagFor([viewing.id])}>👤 Tag people</button>
               <button className="btn btn-sm" onClick={() => markNoOne([viewing.id])}>🙈 No one recognisable</button>
