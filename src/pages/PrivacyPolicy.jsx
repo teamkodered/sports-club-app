@@ -35,6 +35,12 @@ export default function PrivacyPolicy() {
             data with any other third party. You can revoke this access at any time through your Whoop account settings or
             by disconnecting within this app.
           </p>
+          <p style={{ marginBottom: 16 }}>
+            Club administrators may connect the club's QuickBooks Online account. This is read-only: it is used only to read
+            deposits and payments received, so standing order payments can be matched to members. Nothing in QuickBooks is changed,
+            the connection keys are stored securely on our servers (never in your browser), and the data isn't sold or shared.
+            The connection can be removed at any time from the app or from QuickBooks.
+          </p>
 
           <h2 style={{ fontSize: 16, fontWeight: 600, marginTop: 20, marginBottom: 8 }}>4. Data storage and security</h2>
           <p style={{ marginBottom: 16 }}>

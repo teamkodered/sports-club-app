@@ -54,6 +54,7 @@ const CRM = lazyPage(() => import('./pages/CRM.jsx'))
 const LeagueViews = lazyPage(() => import('./pages/LeagueViews.jsx'))
 const LeaguePublic = lazyPage(() => import('./pages/LeaguePublic.jsx'))
 const PrivacyPolicy = lazyPage(() => import('./pages/PrivacyPolicy.jsx'))
+const TermsOfUse = lazyPage(() => import('./pages/TermsOfUse.jsx'))
 const LeagueBoard = lazyPage(() => import('./pages/LeagueBoard.jsx'))
 const PolarCallback = lazyPage(() => import('./pages/PolarCallback.jsx'))
 const Profile = lazyPage(() => import('./pages/Profile.jsx'))
@@ -198,6 +199,7 @@ function App() {
           {/* Polar sends athletes back here after they approve; forward the code to the server to finish connecting */}
           <Route path="/wearables/polar-callback" element={<PolarCallback />} />
           <Route path="/privacy"         element={<PrivacyPolicy />} />
+          <Route path="/terms"           element={<TermsOfUse />} />
           <Route path="/results-public"  element={<LeagueBoard />} />
           <Route path="/checkin-public"  element={<CheckInPublic />} />
           <Route path="/course-interest" element={<CourseInterest />} />
