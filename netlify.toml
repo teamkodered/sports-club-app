@@ -54,3 +54,7 @@
 # 📒 QuickBooks -> Standing orders: new money-in every morning at 06:20 UTC (read-only in QuickBooks)
 [functions."quickbooks-sync"]
   schedule = "20 6 * * *"
+
+# 🟢 Google Drive: weekly check for new videos not yet added to athletes -- Monday 07:10 UTC (read-only in Drive)
+[functions."drive-new-videos"]
+  schedule = "10 7 * * 1"

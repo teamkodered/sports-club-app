@@ -193,7 +193,7 @@ export default function DriveLinker({ students: studentList, onChanged }) {
     <div>
       <div className="card" style={{ padding: 12, marginBottom: 8, fontSize: 13, color: 'var(--text-secondary)' }}>
         🟢 <b style={{ color: 'var(--text)' }}>{usable.length}</b> videos in the club Drive · <b style={{ color: 'var(--text)' }}>{linked.size}</b> added · {pkaCount > 0 && <>{pkaCount} PKA left out for now · </>}
-        <div style={{ marginTop: 4 }}>Athletes and types come from the folder names. 👁 = the athlete can watch it (switch on or off any time). Videos stream from Drive, nothing is copied.</div>
+        <div style={{ marginTop: 4 }}>Athletes and types come from the folder names. 👁 = the athlete can watch it (switch on or off any time). Videos stream from Drive, nothing is copied. New videos are checked every Monday morning and admins get a phone notification when there are some to add.</div>
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
         {[['ready', `Ready (${readyCount})`], ['check', `Need an athlete (${checkCount})`], ['added', `✓ Added (${linked.size})`]].map(([k, l]) =>

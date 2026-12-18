@@ -140,3 +140,8 @@ exports.handler = async event => {
   }
 }
 module.exports.playLink = playLink
+
+// shared with drive-new-videos (weekly check)
+exports.videosUnder = videosUnder
+exports.listAll = listAll
+exports.FOLDER = FOLDER
