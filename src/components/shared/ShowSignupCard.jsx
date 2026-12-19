@@ -162,6 +162,14 @@ export default function ShowSignupCard({ studentIds = [] }) {
               </div>
             </section>
 
+            <section className="ss-sec">
+              <div className="ss-lab">TICKETS</div>
+              {step('standard_qty', 'Standard seat', open.price_standard)}
+              {step('table_qty', 'Table seat', open.price_table)}
+              <div className="ss-total"><span>{tickets} ticket{tickets === 1 ? '' : 's'}</span><b>{money(total)}</b></div>
+              <small className="ss-sub">Under 16s must come with an adult.{tickets >= 5 ? ' 5 or more: a coach will be in touch.' : ''}</small>
+            </section>
+
             {(asks(open, 'bout', kid) || asks(open, 'pads', kid) || asks(open, 'leader', kid)) && (
               <section className="ss-sec">
                 <div className="ss-lab">TAKING PART ON THE NIGHT</div>
@@ -170,14 +178,6 @@ export default function ShowSignupCard({ studentIds = [] }) {
                 {asks(open, 'leader', kid) && <div className="ss-q"><b>Would you like to be a leader on the night?</b>{yn('leader')}</div>}
               </section>
             )}
-
-            <section className="ss-sec">
-              <div className="ss-lab">TICKETS</div>
-              {step('standard_qty', 'Standard seat', open.price_standard)}
-              {step('table_qty', 'Table seat', open.price_table)}
-              <div className="ss-total"><span>{tickets} ticket{tickets === 1 ? '' : 's'}</span><b>{money(total)}</b></div>
-              <small className="ss-sub">Under 16s must come with an adult.{tickets >= 5 ? ' 5 or more: a coach will be in touch.' : ''}</small>
-            </section>
 
             {(asks(open, 'photographer', kid) || asks(open, 'sponsor', kid) || asks(open, 'raffle', kid)) && (
               <section className="ss-sec">

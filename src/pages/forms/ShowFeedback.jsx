@@ -67,7 +67,7 @@ export default function ShowFeedback() {
     {Q.map(([k, l]) => <div key={k} className="card sf-q"><b>{l} <i>*</i></b>{yn(k)}</div>)}
     <div className="card sf-q"><b>Would you / your child like to take part in our next show? <i>*</i></b>
       <div className="sf-seg">{[['yes', 'Yes'], ['maybe', 'Maybe'], ['no', 'No']].map(([v, l]) => <button key={v} type="button" className={f.take_part === v ? 'on' : ''} aria-pressed={f.take_part === v} onClick={() => set('take_part', v)}>{l}</button>)}</div>
-      {f.take_part === 'yes' && <small>Brilliant -- add your name at the end so we can get you involved.</small>}
+      {(f.take_part === 'yes' || f.take_part === 'maybe') && <small>Brilliant -- add your name at the end so we can get you involved.</small>}
     </div>
     <div className="card sf-q"><b>Would you like to sponsor the event next year? <i>*</i></b>
       <div className="sf-col">{[[true, 'Yes'], [false, 'No']].map(([v, l]) => <button key={l} type="button" className={f.sponsor === v ? 'on' : ''} aria-pressed={f.sponsor === v} onClick={() => set('sponsor', v)}>{l}</button>)}</div>
@@ -77,7 +77,7 @@ export default function ShowFeedback() {
       <div className="sf-col">{FAVOURITES.map(o => <button key={o} type="button" className={f.favourite === o ? 'on' : ''} aria-pressed={f.favourite === o} onClick={() => set('favourite', o)}>{o}</button>)}</div>
     </div>
     <div className="card sf-q"><b>What did you think of the venue? <i>*</i></b>
-      <div className="sf-col">{RATING.map((l, i) => <button key={l} type="button" className={f.venue_rating === i + 1 ? 'on' : ''} aria-pressed={f.venue_rating === i + 1} onClick={() => set('venue_rating', i + 1)}>{i + 1} · {l}</button>)}</div>
+      <div className="sf-col">{RATING.map((l, i) => [l, i]).reverse().map(([l, i]) => <button key={l} type="button" className={f.venue_rating === i + 1 ? 'on' : ''} aria-pressed={f.venue_rating === i + 1} onClick={() => set('venue_rating', i + 1)}>{i + 1} · {l}</button>)}</div>
     </div>
     <div className="card sf-q"><label htmlFor="sf-c"><b>Comments and / or suggestions…</b></label>
       <textarea id="sf-c" rows={4} value={f.comments} onChange={e => set('comments', e.target.value)} /></div>
