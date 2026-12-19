@@ -43,7 +43,7 @@ import { NoteText, DoneTick, doneCardStyle, isCompletedPdp } from '../components
 import { DailyCharts, WorkoutCard, hrSessionAsWorkout } from '../components/shared/WearableCharts.jsx'
 import LiveHeartRate from '../components/shared/LiveHeartRate.jsx'
 import * as NativeHr from '../lib/nativeHr.js'
-import { useLiveHeartRate } from '../lib/liveHr.js'
+import { useLiveHeartRate, isIosBluefy, BLUEFY_KEEP_OPEN } from '../lib/liveHr.js'
 import LiveHrTable from '../components/shared/LiveHrTable.jsx'
 import WattBikePanel from '../components/shared/WattBikePanel.jsx'
 import MediaViewer from '../components/shared/MediaViewer.jsx'
@@ -5639,7 +5639,7 @@ export default function AthleteApp() {
     // only ask when a Whoop / Polar is connected (any check in -- scheduled class, open gym or PT)
     const hasStrapWearable = (wearableConnections || []).some(c => c.provider === 'whoop' || c.provider === 'polar')
     if (!live.connected && !hasStrapWearable) return
-    if (live.connected) { live.start({ classId: att?.class_id || null, attendanceId: att?.id || null }); setLiveHrPrompt({ already: true }); setTimeout(() => setLiveHrPrompt(p => p?.already ? null : p), 2500) }
+    if (live.connected) { live.start({ classId: att?.class_id || null, attendanceId: att?.id || null }); setLiveHrPrompt({ already: true }); setTimeout(() => setLiveHrPrompt(p => p?.already ? null : p), isIosBluefy() ? 6000 : 2500) }
     else setPendingLiveHr({ classId: att?.class_id || null, attendanceId: att?.id || null, whoop: (wearableConnections || []).some(c => c.provider === 'whoop') })
   }
   // the live heart rate question waits until the weigh-in after check in has been saved or skipped
@@ -6578,6 +6578,11 @@ export default function AthleteApp() {
               <button type="button" aria-label="Not now" className="btn btn-sm" onClick={() => { try { localStorage.setItem('kc_suggest_ci', `${new Date().toISOString().split('T')[0]}:${suggestCheckIn.classId}`) } catch { /* */ } setSuggestCheckIn(null) }}>✕</button>
             </div>
           )}
+          {live.recording && !live.dropped && isIosBluefy() && (
+            <div style={{ position: 'fixed', left: 12, right: 12, bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))', zIndex: 548, padding: '8px 12px', borderRadius: 12, border: '1px solid #F5C54288', background: '#2A2410', color: '#F5C542', fontSize: 12, fontWeight: 600, pointerEvents: 'none' }}>
+              ❤️ {live.bpm ? `${live.bpm} bpm · ` : ''}recording -- keep this screen open, don't lock the phone or switch apps
+            </div>
+          )}
           {live.recording && live.dropped && (
             <button type="button" onClick={() => live.connect()}
               style={{ position: 'fixed', left: 12, right: 12, bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))', zIndex: 550, padding: '10px 14px', borderRadius: 12, border: '1px solid #E24B4A', background: '#2A1414', color: '#fff', fontSize: 13, textAlign: 'left', cursor: 'pointer' }}>
@@ -6591,6 +6596,7 @@ export default function AthleteApp() {
                   <>
                     <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>❤️ Live heart rate on iPhone <span style={{ fontSize: 11, color: 'var(--text-tertiary)', fontWeight: 500 }}>(testing)</span></h3>
                     <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '0 0 10px' }}>iPhones can't connect heart rate straps in Safari. Open Klass Champ in the free <b>Bluefy</b> browser to connect your strap and record your heart rate in class. (You'll need to log in once inside Bluefy.)</p>
+                    <p style={{ fontSize: 12, color: '#F5C542', margin: '0 0 10px', fontWeight: 600 }}>📱 In Bluefy, keep the screen open during class -- don't lock the phone or switch apps, or your heart rate stops sending.</p>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       <a className="btn btn-primary" style={{ justifyContent: 'center', textDecoration: 'none' }} href={`bluefy://open?url=${encodeURIComponent(window.location.origin + '/athlete-app')}`}>Open in Bluefy</a>
                       <a className="btn" style={{ justifyContent: 'center', textDecoration: 'none' }} href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055" target="_blank" rel="noreferrer">Get Bluefy (App Store)</a>
@@ -6605,7 +6611,7 @@ export default function AthleteApp() {
                     </div>
                   </>
                 ) : liveHrPrompt.already ? (
-                  <div style={{ textAlign: 'center' }}><div style={{ fontSize: 30 }}>❤️</div><b>{live.device?.name || 'Heart rate'} live broadcast on</b><p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '6px 0 0' }}>Recording this class -- checking out saves it.</p></div>
+                  <div style={{ textAlign: 'center' }}><div style={{ fontSize: 30 }}>❤️</div><b>{live.device?.name || 'Heart rate'} live broadcast on</b><p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '6px 0 0' }}>Recording this class -- checking out saves it.</p>{isIosBluefy() && <p style={{ fontSize: 12, color: '#F5C542', margin: '8px 0 0', fontWeight: 600 }}>📱 {BLUEFY_KEEP_OPEN}</p>}</div>
                 ) : (
                   <>
                     <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 6 }}>❤️ Show your heart rate live this class?</h3>
@@ -6615,8 +6621,9 @@ export default function AthleteApp() {
                       <p style={{ fontSize: 13, color: 'var(--text-secondary)', margin: '6px 0 6px' }}>{liveHrPrompt.whoop ? <>In the Whoop app: tap <b>More</b> (•••) → <b>Device settings</b> → turn on <b>Heart Rate Broadcast</b>, then connect here.</> : <>Put your strap on, then connect.</>}</p>
                       <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: 0 }}>✓ Once connected, it reconnects and starts recording automatically each time you check in to a session.</p>
                     </details>
+                    {isIosBluefy() && <p style={{ fontSize: 12, color: '#F5C542', margin: '0 0 10px', fontWeight: 600 }}>📱 {BLUEFY_KEEP_OPEN}</p>}
                     <div style={{ display: 'flex', gap: 8 }}>
-                      <button type="button" className="btn btn-primary" style={{ flex: 2, justifyContent: 'center' }} onClick={async () => { const p = liveHrPrompt; if (await live.connect()) { live.start({ classId: p.classId, attendanceId: p.attendanceId }); setLiveHrPrompt({ already: true }); setTimeout(() => setLiveHrPrompt(x => x?.already ? null : x), 2500) } }}>
+                      <button type="button" className="btn btn-primary" style={{ flex: 2, justifyContent: 'center' }} onClick={async () => { const p = liveHrPrompt; if (await live.connect()) { live.start({ classId: p.classId, attendanceId: p.attendanceId }); setLiveHrPrompt({ already: true }); setTimeout(() => setLiveHrPrompt(x => x?.already ? null : x), isIosBluefy() ? 6000 : 2500) } }}>
                         {liveHrPrompt.whoop ? 'Connect to Whoop' : 'Connect strap'}
                       </button>
                       <button type="button" className="btn" style={{ flex: 1, justifyContent: 'center' }} onClick={() => setLiveHrPrompt(null)}>Not today</button>
