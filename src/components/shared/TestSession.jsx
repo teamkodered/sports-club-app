@@ -6,6 +6,8 @@ import PunchCountTool from './PunchCountTool.jsx'
 import BleepTestPlayer from './BleepTestPlayer.jsx'
 import PhotoMeasureTool from './PhotoMeasureTool.jsx'
 import HrrTestTool from './HrrTestTool.jsx'
+import ActivityTimer from './ActivityTimer.jsx'
+import { useLiveHeartRate, bluetoothSupported, isIosBluefy, BLUEFY_KEEP_OPEN } from '../../lib/liveHr.js'
 import { supabase } from '../../lib/supabase.js'
 import { TEST_CATEGORIES, bestByTest, lowerIsBetter, saveTestResults } from '../../lib/testResults.js'
 
@@ -135,7 +137,14 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
       if (dob) { const age = Math.floor((Date.now() - new Date(dob)) / 31557600000); if (age > 5 && age < 90) setHrMax(220 - age) }
     }, () => {})
   }, [studentId])
-  const [catKey, setCatKey] = useState(initialCat && TEST_CATEGORIES.some(c => c.key === initialCat) ? initialCat : TEST_CATEGORIES[0].key)
+  // ❤️ live heart rate strap (athlete app): asked for when a hard test starts, recorded through the test,
+  // then used for the 1-min recovery. Coaches read the athlete's live feed instead.
+  const live = useLiveHeartRate({ studentId: hrrMode === 'self' ? studentId : null })
+  const [strapAsk, setStrapAsk] = useState(null), [strapBusy, setStrapBusy] = useState(false)
+  const iphoneNoBt = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent) && !bluetoothSupported()
+  const begin = fn => { setStrapAsk(null); if (live.connected && !live.recording) live.start(); fn() }
+  const withStrap = fn => () => { if (hrrMode === 'self' && !live.connected) setStrapAsk(() => fn); else begin(fn) }
+  const [catKey, setCatKey] = useState(initialCat && TEST_CATEGORIES.some(c => c.key === initialCat) ? initialCat : TEST_CATEGORIES.find(c => c.key !== 'heart').key)
   const [history, setHistory] = useState([])
   const [vals, setVals] = useState({})      // name -> value (single-set tests)
   const [actStart, setActStart] = useState(null)   // live activity timer (fixed load circuit)
@@ -199,7 +208,7 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
 
         <div className="ts-label">TEST</div>
         <div className="ts-cats">
-          {[...TEST_CATEGORIES].sort((a, b) => a.label.localeCompare(b.label)).map(c => {   // A-Z
+          {[...TEST_CATEGORIES].filter(c => c.key !== 'heart' || catKey === 'heart').sort((a, b) => a.label.localeCompare(b.label)).map(c => {   // A-Z (HRR is recorded during the tests now)
             const n = filledCount(c)
             return <button key={c.key} type="button" className={catKey === c.key ? 'on' : ''} onClick={() => setCatKey(c.key)}>{c.icon} {c.label}{n ? <b> {n}</b> : null}</button>
           })}
@@ -208,8 +217,8 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
         {['jumps', 'punch', 'bleep', 'stretches', 'fixedload', 'heart'].includes(cat.key) && (
           <div className="ts-measure">
             {cat.key === 'bleep' && <>
-              <button type="button" className="ts-measure-btn" onClick={() => setTool('bleep20')}>▶ Run 20 m bleep test</button>
-              <button type="button" className="ts-measure-btn" onClick={() => setTool('bleep10')}>▶ Run 10 m bleep test</button>
+              <button type="button" className="ts-measure-btn" onClick={withStrap(() => setTool('bleep20'))}>▶ Run 20 m bleep test</button>
+              <button type="button" className="ts-measure-btn" onClick={withStrap(() => setTool('bleep10'))}>▶ Run 10 m bleep test</button>
             </>}
             {cat.key === 'stretches' && <button type="button" className="ts-measure-btn" onClick={() => setTool('photo')}>📷 Measure from photo</button>}
             {cat.key === 'heart' && (() => {
@@ -243,7 +252,7 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
                   if (HRR_AFTER[cat.key]) setTimeout(() => setTool(`hrr-after:${HRR_AFTER[cat.key]}`), 50)
                 }}>⏹ Stop activity · start recovery <small style={{ display: 'block', fontSize: 13, fontStyle: 'normal' }}>⏱ {mmss}</small></button>
               ) : (
-                <button type="button" className="ts-measure-btn" style={{ borderColor: '#1D9E75', color: '#22B14C' }} onClick={() => { setActStart(Date.now()); setActNow(Date.now()) }}>
+                <button type="button" className="ts-measure-btn" style={{ borderColor: '#1D9E75', color: '#22B14C' }} onClick={withStrap(() => { setActStart(Date.now()); setActNow(Date.now()) })}>
                   ▶ Start activity <small style={{ display: 'block', fontSize: 11, opacity: 0.75, fontStyle: 'normal', textTransform: 'none' }}>{(name || '').replace(/^Fixed load circuit - /, '')} circuit</small>
                 </button>
               )
@@ -259,20 +268,35 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
             </>}
           </div>
         )}
-        {/* ❤️ HR recovery straight after a hard test (1 min standing, auto-stops) */}
-        {HRR_AFTER[cat.key] && (
+        {/* Watt bike / Timed run / Body weight max reps: ▶ Start activity (asks for the strap) -> ⏹ Stop -> 1-min recovery */}
+        {['wattbike', 'timedrun', 'bodyweight'].includes(cat.key) && (
           <div className="ts-measure">
-            <button type="button" className="ts-measure-btn" onClick={() => setTool(`hrr-after:${HRR_AFTER[cat.key]}`)}>❤️ HR recovery <small style={{ display: 'block', fontSize: 11, opacity: 0.75, fontStyle: 'normal', textTransform: 'none', letterSpacing: 0 }}>1 min after the {HRR_AFTER[cat.key].toLowerCase()}</small></button>
+            <ActivityTimer label={cat.label.toLowerCase()} afterTest={HRR_AFTER[cat.key]} studentId={studentId} studentName={studentName} mode={hrrMode || 'coach'}
+              onRecovery={r => r?.pct != null && setVals(p => ({ ...p, [`HRR % (after ${HRR_AFTER[cat.key]})`]: String(r.pct) }))} />
           </div>
         )}
+        {/* ❤️ connect the strap before the test starts, so heart rate is read all the way through and for the recovery */}
+        {strapAsk && (
+          <div style={{ border: '1px solid #E24B4A66', background: '#E24B4A14', borderRadius: 12, padding: 12, margin: '8px 0' }}>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>❤️ Connect your heart rate strap first?</div>
+            <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 10px' }}>{iphoneNoBt ? 'On iPhone, open Klass Champ in the free Bluefy app to connect a strap. Or start without one.' : `Your heart rate is recorded through the ${cat.label.toLowerCase()} and the 1-min recovery is worked out for you.${isIosBluefy() ? ` ${BLUEFY_KEEP_OPEN}` : ''}`}</p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+              {!iphoneNoBt && <button type="button" className="btn btn-primary" style={{ justifyContent: 'center', minHeight: 44 }} disabled={strapBusy}
+                onClick={async () => { setStrapBusy(true); const ok = await live.connect(); setStrapBusy(false); if (ok) begin(strapAsk) }}>{strapBusy ? 'Connecting…' : '🔗 Connect & start'}</button>}
+              <button type="button" className="btn" style={{ justifyContent: 'center', minHeight: 44, gridColumn: iphoneNoBt ? '1 / -1' : undefined }} onClick={() => begin(strapAsk)}>Start without strap</button>
+            </div>
+            {live.status && !live.connected && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '8px 0 0' }}>{live.status}</p>}
+          </div>
+        )}
+        {hrrMode === 'self' && live.connected && <p style={{ fontSize: 12, color: '#22B14C', margin: '6px 0' }}>❤️ {live.bpm ? `${live.bpm} bpm` : 'Strap connected'}{live.recording ? ' · recording' : ''}</p>}
         {tool?.startsWith?.('hrr-after:') ? createPortal(
-          <HrrTestTool zIndex={700} variant="recovery" afterTest={tool.slice(10)} mode={hrrMode || 'coach'} studentId={studentId} studentName={studentName} onClose={() => setTool(null)}
+          <HrrTestTool zIndex={700} variant="recovery" afterTest={tool.slice(10)} mode={hrrMode || 'coach'} studentId={studentId} studentName={studentName} onClose={() => { setTool(null); if (live.recording) live.stop() }}
             onResult={r => setVals(p => ({ ...p, [`HRR % (after ${tool.slice(10)})`]: String(r.pct) }))} />, document.body)
         : tool === 'hrr' ? createPortal(
           <HrrTestTool zIndex={700} mode={hrrMode || 'coach'} variant={(HRR_METHODS.find(x => x.key === hrrMethod) || {}).effort && hrrTimer === 'full' ? 'wattbike' : 'recovery'} afterTest={(HRR_METHODS.find(x => x.key === hrrMethod) || {}).effort ? null : (HRR_METHODS.find(x => x.key === hrrMethod)?.label || '').replace(/^After /, '')} studentId={studentId} studentName={studentName} onClose={() => setTool(null)}
             onResult={r => setVals(p => ({ ...p, 'Heart Rate Recovery (1 min)': String(r.hrr), ...(r.pct != null || (r.peak && r.hrr != null) ? { [(HRR_METHODS.find(x => x.key === hrrMethod) || HRR_METHODS[0]).pct]: String(r.pct ?? Math.round(r.hrr / r.peak * 100)) } : {}), ...(r.peak != null ? { 'HRR start heart rate (bpm)': String(r.peak) } : {}), ...(r.end != null ? { 'HRR end heart rate (bpm)': String(r.end) } : {}), ...(r.watts ? { 'HRR Watt bike watts (1 min)': String(r.watts) } : {}), ...(r.dist ? { 'HRR Watt bike distance (1 min)': String(r.dist) } : {}) }))} />, document.body)
         : tool === 'bleep20' || tool === 'bleep10' ? createPortal(
-          <BleepTestPlayer zIndex={700} course={tool === 'bleep10' ? 10 : 20} runners={[{ id: 'me', name: studentName || 'Athlete' }]} onClose={() => setTool(null)}
+          <BleepTestPlayer zIndex={700} course={tool === 'bleep10' ? 10 : 20} liveBpm={hrrMode === 'self' && live.connected ? live.bpm : null} runners={[{ id: 'me', name: studentName || 'Athlete' }]} onClose={() => setTool(null)}
             onDone={res => { if (res.me) { setVals(p => ({ ...p, [tool === 'bleep10' ? 'Bleep test (10m)' : 'Bleep test']: res.me })); setTimeout(() => setTool('hrr-after:Bleep test'), 50) } }} />, document.body)
         : tool === 'photo' ? createPortal(
           <PhotoMeasureTool zIndex={700} tests={cat.key === 'stretches' ? cat.tests.map(t => t.name) : []} onClose={() => setTool(null)}

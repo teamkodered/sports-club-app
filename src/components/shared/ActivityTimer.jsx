@@ -10,7 +10,7 @@ export default function ActivityTimer({ label = 'activity', afterTest, studentId
   // heart rate strap: asked for at the START (so the effort is recorded too), not at the end
   const live = useLiveHeartRate({ studentId: mode === 'self' ? studentId : null })
   const [askStrap, setAskStrap] = useState(false), [connecting, setConnecting] = useState(false)
-  const go = () => { setAskStrap(false); setStart(Date.now()); setNow(Date.now()) }
+  const go = () => { setAskStrap(false); setStart(Date.now()); setNow(Date.now()); if (live.connected && !live.recording) live.start() }
   const iphoneNoBt = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent) && !bluetoothSupported()
   useEffect(() => { if (!start) return; const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t) }, [start])
   const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
@@ -20,7 +20,7 @@ export default function ActivityTimer({ label = 'activity', afterTest, studentId
     <>
       {start ? (
         <button type="button" className="btn" style={{ ...btn, borderColor: '#E24B4A', color: '#FF6B6B' }} onClick={() => {
-          const s = Math.max(1, Math.round((Date.now() - start) / 1000)); setStart(null); setLast(s); onStop?.(s); if (afterTest) setHrr(true)
+          const s = Math.max(1, Math.round((Date.now() - start) / 1000)); setStart(null); setLast(s); onStop?.(s); if (afterTest) setHrr(true); else if (live.recording) live.stop()
         }}>⏹ STOP ACTIVITY · START RECOVERY<small style={{ fontSize: 13, fontStyle: 'normal' }}>⏱ {fmt(secs)}</small></button>
       ) : (
         <button type="button" className="btn" style={{ ...btn, borderColor: '#1D9E75', color: '#22B14C' }} onClick={() => { if (mode === 'self' && !live.connected) setAskStrap(true); else go() }}>
@@ -43,11 +43,12 @@ export default function ActivityTimer({ label = 'activity', afterTest, studentId
           {live.status && !live.connected && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '8px 0 0' }}>{live.status}</p>}
         </div>
       )}
+      {start && live.connected && <p style={{ fontSize: 12, color: '#22B14C', margin: '0 0 8px', fontWeight: 600 }}>❤️ {live.bpm ? `${live.bpm} bpm` : 'Strap connected'} · recording</p>}
       {start && live.connected && isIosBluefy() && <p style={{ fontSize: 12, color: '#F5C542', margin: '0 0 8px', fontWeight: 600 }}>📱 {BLUEFY_KEEP_OPEN}</p>}
       {hrr && createPortal(
         <div role="dialog" aria-modal="true" onMouseDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()}>
           <HrrTestTool zIndex={700} variant="recovery" afterTest={afterTest} mode={mode} studentId={studentId} studentName={studentName}
-            onClose={() => setHrr(false)} onResult={r => onRecovery?.(r)} />
+            onClose={() => { setHrr(false); if (live.recording) live.stop() }} onResult={r => onRecovery?.(r)} />
         </div>, document.body)}
     </>
   )

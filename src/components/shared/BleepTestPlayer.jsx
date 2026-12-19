@@ -29,7 +29,7 @@ function buildSchedule(course) {
 
 const vo2 = (level, shuttle, of) => 3.46 * (level + shuttle / of) + 12.2 // common 20 m estimate
 
-export default function BleepTestPlayer({ course = 20, runners: fixedRunners, candidates, onDone, onClose, zIndex = 480 }) {
+export default function BleepTestPlayer({ course = 20, runners: fixedRunners, candidates, onDone, onClose, zIndex = 480, liveBpm = null }) {
   const schedule = useMemo(() => buildSchedule(course), [course])
   const ctxRef = useRef(null)
   const t0Ref = useRef(0)
@@ -153,6 +153,7 @@ export default function BleepTestPlayer({ course = 20, runners: fixedRunners, ca
                   <div style={{ fontSize: 13, color: 'var(--text-secondary, #9A9A9A)' }}>LEVEL</div>
                   <div style={{ fontSize: 64, fontWeight: 800, fontFamily: 'Orbitron, monospace', lineHeight: 1 }}>{current.level}</div>
                   <div style={{ fontSize: 18, marginTop: 6 }}>Shuttle {current.shuttle} of {current.of}</div>
+                  {liveBpm != null && <div style={{ fontSize: 16, marginTop: 4, color: '#FF6B6B', fontWeight: 700 }}>❤️ {liveBpm} bpm</div>}
                   <div style={{ height: 10, borderRadius: 5, background: 'var(--bg-secondary, #1A1F24)', overflow: 'hidden', margin: '12px 0 6px' }}>
                     <div style={{ width: `${shuttleFrac * 100}%`, height: '100%', background: '#1D9E75' }} />
                   </div>
