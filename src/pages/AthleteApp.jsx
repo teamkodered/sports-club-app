@@ -6772,14 +6772,11 @@ export default function AthleteApp() {
                           </div>
                           <div className="field"><label>Add exercise</label>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                              {grp.key === 'circuit' && !circuitPicking ? (
-                                // Fixed load circuit: one Record button, then pick the colour
-                                <button type="button" className="btn btn-sm neon-opt" onClick={() => setCircuitPicking(true)}>+ Record circuit</button>
-                              ) : <>
+                              {/* Fixed load circuit: the colours show straight away -- tap one to record it */}
+                              {<>
                               {grp.exercises.filter(x => !groupEntries.some(e => e.type === x)).map(x => (
                                 <button key={x} type="button" className="btn btn-sm neon-opt" onClick={() => { if (bwPk.picking) { bwPk.pick(x); return } upsertExercise(x, cur => ({ ...cur, sets: cur.sets || [] })); setCircuitPicking(false) }} style={bwPk.gold.has(x) ? pdpGoldStyle(true) : undefined}>{grp.key === 'circuit' && <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', marginRight: 6, background: ({ Red: '#E24B4A', Yellow: '#F5C542', Green: '#1D9E75', Blue: '#378ADD', Black: '#111', }[x]), border: '1px solid #666', verticalAlign: 'middle' }} />}{bwPk.picking || grp.key === 'circuit' ? '' : '+ '}{x}</button>
                               ))}
-                                {grp.key === 'circuit' && <button type="button" className="btn btn-sm" onClick={() => setCircuitPicking(false)}>Cancel</button>}
                               </>}
                               {grp.exercises.every(x => groupEntries.some(e => e.type === x)) && <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>All added</span>}
                             </div>
