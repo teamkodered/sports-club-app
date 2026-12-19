@@ -9159,6 +9159,11 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                     {/* Live heart rate from a Bluetooth strap (Polar H10) -- saved as an Other session on today's log */}
                     <LiveHeartRate live={live} age={(() => { const d = student?.members?.date_of_birth; if (!d) return null; const b = new Date(d), n = new Date(); return n.getFullYear() - b.getFullYear() - ((n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) ? 1 : 0) })()}
             onSave={async hr => { await saveHrSession(hr) }} />
+                    {/* no wearable account connected -> a clear button to connect one (Whoop, Polar, Garmin...) */}
+                    {!(wearableConnections || []).length && (
+                      <button type="button" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: 11, fontSize: 14, marginBottom: 8 }}
+                        onClick={() => { setCheckInDrawerOpen(false); setWearSettingsOpen(true); setTab('whoop') }}>⌚ Connect wearable</button>
+                    )}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
                       <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{(wearableConnections || []).length ? `${(wearableConnections || []).length} connected` : 'Nothing connected'}</span>
                       <button type="button" className="btn btn-sm" title="Wearable connections" onClick={() => { setCheckInDrawerOpen(false); setWearSettingsOpen(true); setTab('whoop') }}>⚙</button>
