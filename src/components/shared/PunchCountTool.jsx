@@ -76,7 +76,7 @@ function detectHits(series, sensitivity, slow) {
   return { hits: accepted.map(i => series[i].t).sort((a, b) => a - b), resid, thresh }
 }
 
-export default function PunchCountTool({ mode = 'punches', title, onSave, onClose, initialUrl = null, zIndex = 480, onSwitchMode, onFile }) {
+export default function PunchCountTool({ mode = 'punches', title, onSave, onClose, initialUrl = null, zIndex = 480, onSwitchMode, onFile, record = false }) {
   // Count <-> Reps can be switched in place (only with onSwitchMode, i.e. opened on a video
   // from View iT / the media viewer): each analysis keeps both signals, so it re-counts instantly.
   const [cmode, setCmode] = useState(mode)
@@ -254,8 +254,15 @@ export default function PunchCountTool({ mode = 'punches', title, onSave, onClos
                 ? 'Film side-on with the phone kept still (on a stand or ledge), one athlete in view, starting in the start position (e.g. top of the push-up). Normal speed is fine. Then choose the video.'
                 : 'Film the round with the phone kept still (on a stand or ledge), with the bag or pads clearly in view. Normal speed is fine. Then choose the video.'}
             </p>
+            {record && (
+              // ● Record now: straight into the phone camera
+              <label style={{ ...btn, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', boxSizing: 'border-box', height: 52, fontSize: 16, fontWeight: 800, background: '#E24B4A', borderColor: '#E24B4A', color: '#fff', marginBottom: 8 }}>
+                ● Start recording
+                <input type="file" accept="video/*" capture="environment" style={{ display: 'none' }} onChange={e => pickFile(e.target.files?.[0])} />
+              </label>
+            )}
             <label style={{ ...btn, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', boxSizing: 'border-box' }}>
-              Choose / record video
+              {record ? 'Or choose a video already filmed' : 'Choose / record video'}
               <input type="file" accept="video/*" style={{ display: 'none' }} onChange={e => pickFile(e.target.files?.[0])} />
             </label>
             <label style={{ ...btn, marginTop: 8, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', boxSizing: 'border-box' }}>

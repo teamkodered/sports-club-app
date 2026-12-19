@@ -155,8 +155,10 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
     if (/Stretch|Splits/.test(name)) return { icon: '📷', label: 'Measure from photo', go: () => setTool('photo') }
     return null
   }
-  const [recNow, setRecNow] = useState(false)   // ● Record jump now -> set-up steps, then the camera
+  const [recNow, setRecNow] = useState(false)   // ● Record now -> set-up steps, then the camera
+  const [punchPick, setPunchPick] = useState(null)   // punch type to start on when recording from a card
   const [catKey, setCatKey] = useState(initialCat && TEST_CATEGORIES.some(c => c.key === initialCat) ? initialCat : TEST_CATEGORIES.find(c => c.key !== 'heart').key)
+  useEffect(() => { setStrapAsk(null) }, [catKey])   // the strap question only shows after a Start is pressed, for that test
   const [history, setHistory] = useState([])
   const [vals, setVals] = useState({})      // name -> value (single-set tests)
   const [actStart, setActStart] = useState(null)   // live activity timer (fixed load circuit)
@@ -270,6 +272,13 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
             })()}
           </div>
         )}
+        {/* 🥊 Punch: record options up top (the strap question only appears after a Start) */}
+        {cat.key === 'punch' && (
+          <div className="ts-measure">
+            <button type="button" className="ts-measure-btn" style={{ borderColor: '#E24B4A', color: '#FF6B6B' }} onClick={() => { setRecNow(true); setPunchPick(null); setTool('punch') }}>● Record punch speed <small style={{ display: 'block', fontSize: 11, opacity: 0.75, fontStyle: 'normal', textTransform: 'none' }}>jab, cross or hooks · slo-mo</small></button>
+            <button type="button" className="ts-measure-btn" style={{ borderColor: '#E24B4A', color: '#FF6B6B' }} onClick={() => { setRecNow(true); setTool('count') }}>● Record a round <small style={{ display: 'block', fontSize: 11, opacity: 0.75, fontStyle: 'normal', textTransform: 'none' }}>punches per round / minute</small></button>
+          </div>
+        )}
         {/* Watt bike / Timed run / Body weight max reps: ▶ Start activity (asks for the strap) -> ⏹ Stop -> 1-min recovery */}
         {['wattbike', 'timedrun', 'bodyweight'].includes(cat.key) && (
           <div className="ts-measure">
@@ -308,7 +317,7 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
             saveLabel={v => `Use ${v}s for ${tool.slice(6).replace(/^Fixed load circuit - /, '')}`}
             onResult={v => { setVals(p => ({ ...p, [tool.slice(6)]: String(v) })); keepVideo(tool.slice(6)) }} />, document.body)
         : tool?.startsWith?.('reps:') ? createPortal(
-          <PunchCountTool mode="reps" title={`📹 Count reps · ${tool.slice(5)}`} zIndex={700} onFile={f => { toolFile.current = f }} onClose={() => setTool(null)}
+          <PunchCountTool mode="reps" record={recNow} title={`📹 Count reps · ${tool.slice(5)}`} zIndex={700} onFile={f => { toolFile.current = f }} onClose={() => { setTool(null); setRecNow(false) }}
             onSave={({ perRound }) => {
               const name = tool.slice(5)
               // fills the first empty set, or adds a new one
@@ -316,9 +325,9 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
               keepVideo(`${name} reps`)
             }} />, document.body)
         : tool && createPortal(tool === 'count'
-          ? <PunchCountTool zIndex={700} onFile={f => { toolFile.current = f }} onClose={() => setTool(null)}
+          ? <PunchCountTool zIndex={700} record={recNow} onFile={f => { toolFile.current = f }} onClose={() => { setTool(null); setRecNow(false) }}
               onSave={({ perRound, perMinute }) => { setVals(p => ({ ...p, 'Punches per round': String(perRound), 'Punches per minute': String(perMinute) })); keepVideo('Punch count') }} />
-          : <VideoMeasureTool mode={tool} record={recNow} zIndex={700} onFile={f => { toolFile.current = f }} onClose={() => { setTool(null); setRecNow(false) }}
+          : <VideoMeasureTool mode={tool} record={recNow} punchType={punchPick || undefined} zIndex={700} onFile={f => { toolFile.current = f }} onClose={() => { setTool(null); setRecNow(false); setPunchPick(null) }}
               saveLabel={(v, m) => m?.mode === 'longjump' ? `Use ${v} cm for Long Jump` : tool === 'jump' ? `Use ${v} cm for Vertical Jump` : `Use ${v} ms for ${m?.punchType || 'Jab'}`}
               onResult={(v, m) => {
                 const name = m?.mode === 'longjump' ? 'Long Jump (distance)' : tool === 'jump' ? 'Vertical Jump (distance)' : `${m?.punchType || 'Jab'} time (ms)`
@@ -353,6 +362,7 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
                     ))}
                     <button type="button" className="btn btn-sm" onClick={() => setSets(p => ({ ...p, [t.name]: [...(p[t.name] || ['']), ''] }))}>+ Set</button>
                     <button type="button" className="btn btn-sm" title="Count the reps from a video" onClick={() => setTool(`reps:${t.name}`)}>📹 Count</button>
+                    <button type="button" className="btn btn-sm" style={{ borderColor: '#E24B4A', color: '#FF6B6B', fontWeight: 700 }} title="Film a set now and count the reps" onClick={() => { setRecNow(true); setTool(`reps:${t.name}`) }}>● Record</button>
                   </div>
                   {hint}
                 </div>
@@ -405,10 +415,15 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
               <div key={t.name} className="ts-test">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <label className="ts-test-name" htmlFor={`ts-${t.name}`} style={{ flex: 1 }}>{TEST_SHOWN_AS[t.name] || t.name}</label>
-                  {(t.name === 'Vertical Jump (distance)' || t.name === 'Long Jump (distance)') && (
-                    <button type="button" className="btn btn-sm" style={{ whiteSpace: 'nowrap', borderColor: '#E24B4A', color: '#FF6B6B', fontWeight: 700, marginBottom: 6 }}
-                      onClick={() => { setRecNow(true); setTool(t.name === 'Long Jump (distance)' ? 'longjump' : 'jump') }}>● Record jump now</button>
-                  )}
+                  {(() => {
+                    // ● Record now: straight into the camera for this test (set-up steps first)
+                    const rec = t.name === 'Vertical Jump (distance)' || t.name === 'Long Jump (distance)' ? { label: 'Record jump now', go: () => setTool(t.name === 'Long Jump (distance)' ? 'longjump' : 'jump') }
+                      : / time \(ms\)$/.test(t.name) ? { label: 'Record now', go: () => { setPunchPick(t.name.replace(/ time \(ms\)$/, '')); setTool('punch') } }
+                      : t.name === 'Punches per round' || t.name === 'Punches per minute' ? { label: 'Record round', go: () => setTool('count') }
+                      : null
+                    return rec && <button type="button" className="btn btn-sm" style={{ whiteSpace: 'nowrap', borderColor: '#E24B4A', color: '#FF6B6B', fontWeight: 700, marginBottom: 6 }}
+                      onClick={() => { setRecNow(true); rec.go() }}>● {rec.label}</button>
+                  })()}
                 </div>
                 <div className="ts-one">
                   <input id={`ts-${t.name}`} type="number" inputMode="decimal" step="any" value={vals[t.name] ?? ''} onChange={e => setVals(p => ({ ...p, [t.name]: e.target.value }))} />

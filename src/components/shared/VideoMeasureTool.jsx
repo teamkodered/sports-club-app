@@ -16,7 +16,7 @@ import { keepMedia } from '../../lib/filePick.js'
 const G = 9.81
 const fmt = (n, d = 2) => (n == null || isNaN(n) ? '—' : Number(n).toFixed(d))
 
-export default function VideoMeasureTool({ mode: modeProp = 'jump', defaultDistance = '', saveLabel, onResult, onClose, initialUrl = null, switchable = false, zIndex = 480, onCount, onReps, onFile, record = false }) {
+export default function VideoMeasureTool({ mode: modeProp = 'jump', defaultDistance = '', saveLabel, onResult, onClose, initialUrl = null, switchable = false, zIndex = 480, onCount, onReps, onFile, record = false, punchType: punchPreset }) {
   // initialUrl: measure an already-uploaded video (opened from the media viewer); switchable: Jump / Sprint / Punch toggle
   const [mode, setMode] = useState(modeProp)
   const videoRef = useRef(null)
@@ -30,7 +30,7 @@ export default function VideoMeasureTool({ mode: modeProp = 'jump', defaultDista
   const [b, setB] = useState(null) // landing / finish
   const [distance, setDistance] = useState(String(defaultDistance || ''))
   const [saving, setSaving] = useState(false)
-  const [punchType, setPunchType] = useState('Jab')
+  const [punchType, setPunchType] = useState(punchPreset || 'Jab')
   // Long jump (Oct 2026): measured on the frames, not timed -- set a scale from something of
   // known length on the floor, tap the take-off toe and the landing heel (points in video pixels)
   const [vdim, setVdim] = useState({ w: 16, h: 9 })
@@ -96,7 +96,24 @@ export default function VideoMeasureTool({ mode: modeProp = 'jump', defaultDista
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: 14 }}>
-        {!url && record && (isJump || isLong) ? (
+        {!url && record && isPunch ? (
+          // ● Record now (punch speed): set-up steps, then the phone camera
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>Set up for an accurate {punchType.toLowerCase()} speed reading</div>
+            <ol style={{ fontSize: 14, lineHeight: 1.5, margin: '0 0 14px', paddingLeft: 20 }}>
+              {['Phone side-on to the punch, about 2 m away at shoulder height.', 'Keep the phone still -- on a stand, a bench, or held against something.', 'Glove AND the pad / bag in the picture the whole time.', 'Use Slo-mo (240 fps if your phone has it) -- more frames = more accurate.', 'Start recording, stand in guard for a second, throw one ' + punchType.toLowerCase() + ', back to guard, stop recording.'].map((t, i) => <li key={i} style={{ marginBottom: 4 }}>{t}</li>)}
+            </ol>
+            <label style={{ ...btn, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', boxSizing: 'border-box', height: 52, fontSize: 16, fontWeight: 800, background: '#E24B4A', borderColor: '#E24B4A', color: '#fff' }}>
+              ● Start recording
+              <input type="file" accept="video/*" capture="environment" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) { onFile?.(f); setUrl(URL.createObjectURL(f)); setA(null); setB(null) } }} />
+            </label>
+            <p style={{ fontSize: 12, color: 'var(--text-tertiary, #9A9A9A)', margin: '8px 0 0' }}>After you stop, the video opens here -- step to the first move and the impact frames and the speed is worked out.</p>
+            <label style={{ ...btn, marginTop: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', boxSizing: 'border-box' }}>
+              Or choose a video already filmed
+              <input type="file" accept="video/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) { onFile?.(f); setUrl(URL.createObjectURL(f)); setA(null); setB(null) } }} />
+            </label>
+          </div>
+        ) : !url && record && (isJump || isLong) ? (
           // ● Record now: set-up steps for an accurate reading, then straight into the camera
           <div>
             <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>Set up for an accurate {isLong ? 'long jump' : 'vertical jump'} reading</div>
