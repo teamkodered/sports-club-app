@@ -71,6 +71,8 @@ const SVG = {
   '🎭': [PURPLE, '<path d="M3 4h10v6a5 5 0 0 1-10 0z"/><path d="M6 8h.01M10 8h.01M6 12c1 1 3 1 4 0"/><path d="M13 9h8v6a5 5 0 0 1-8.5 3.5"/><path d="M15.5 12h.01M18.5 12h.01M15.5 16.5c1-1 2-1 3 0"/>'],
   '🎬': [SILVER, '<rect x="3" y="9" width="18" height="12" rx="1.5"/><path d="M3 9l17-5 .8 3L3.8 12"/><path d="M8 7.5l2.5 2.5M13 6l2.5 2.5"/>'],
   '⚖': [SILVER, '<path d="M12 3v18M7 21h10M4 7h16"/><path d="M6.5 7l-3 7a3 3 0 0 0 6 0zM17.5 7l-3 7a3 3 0 0 0 6 0z"/>'],
+  kettlebell: [GOLD, '<path d="M8.5 9.5V7a3.5 3.5 0 0 1 7 0v2.5"/><path d="M7 21h10a2 2 0 0 0 2-2.3 7 7 0 1 0-14 0A2 2 0 0 0 7 21z"/><path d="M10 14.5h4"/>'],
+  barbell: [GOLD, '<circle cx="12" cy="7.5" r="1.8"/><path d="M2.5 4.5h19M4.5 2.5v4M19.5 2.5v4M8 4.5l2 5.5h4l2-5.5M10 10l-1 5-2 6M14 10l1 5 2 6M9.5 15h5"/>'],
   '✅': [GREEN, '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7.5 12.5l3 3 6-7"/>'],
   '🧩': [PURPLE, '<path d="M4 8h3.5a2 2 0 1 1 4 0H15v3.5a2 2 0 1 1 0 4V19H4v-3.5a2 2 0 1 0 0-4z"/>'],
   '💡': [GOLD, '<path d="M9 17.5h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.3 1 2.1v1.5h5V16c0-.8.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>'],

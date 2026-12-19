@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import AppEmoji from './AppEmoji.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { matchClass, workoutDate, workoutRange, fmtTime } from '../../lib/sessionMatch.js'
 
@@ -13,7 +14,7 @@ const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { week
 export const OTHER_SESSION_PRESETS = ['Bout/Comp', 'External Sparring', 'Squad training session', 'Training in other sport'] // A-Z
 const norm = a => String(a || 'Other').trim().replace(/\s+/g, ' ').toLowerCase().replace(/^\w/, c => c.toUpperCase())
 
-export default function OtherSessions({ studentId, canAdd = true, title = 'Other sessions', todaysOther = [], onSaveOther, history = [] }) {
+export default function OtherSessions({ studentId, canAdd = true, title = 'Other sessions', todaysOther = [], onSaveOther, history = [], bar = false }) {
   const [rows, setRows] = useState(null)
   const [adding, setAdding] = useState(null)
   const [open, setOpen] = useState(false)
@@ -58,11 +59,27 @@ export default function OtherSessions({ studentId, canAdd = true, title = 'Other
 
   const total = (rows || []).reduce((n, r) => n + (r.minutes || 0), 0)
   return (
-    <div className="oth">
+    <div className="oth" style={bar ? { marginTop: 0, border: 'none', ...(open ? { gridColumn: '1 / -1' } : {}) } : undefined}>
+      {bar ? (
+        // same card as SnC / Tests in the Physical section
+        <button type="button" className="neon-snc-bar" onClick={() => setOpen(v => !v)} aria-expanded={open} style={{
+          display: 'flex', alignItems: 'stretch', width: '100%', padding: 0, cursor: 'pointer', color: 'inherit',
+          background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden', fontFamily: 'var(--font-sans)',
+        }}>
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, padding: '8px 4px', borderRight: '1px solid var(--border)', minWidth: 0 }}>
+            <span style={{ fontSize: 16 }}><AppEmoji e="🏃" /></span>
+            <span style={{ fontSize: 9, fontWeight: 500, textAlign: 'center', lineHeight: 1.05 }}>{title}</span>
+          </span>
+          <span style={{ width: 58, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px 4px' }}>
+            <span style={{ fontSize: 8, color: 'var(--text-tertiary)', textAlign: 'center', lineHeight: 1.3 }}>{todaysOther.length ? `Logged ${todaysOther.length}×` : 'Not logged'}</span>
+          </span>
+        </button>
+      ) : (
       <button type="button" className="oth-head" onClick={() => setOpen(v => !v)} aria-expanded={open}>
-        <span>🏃 {title}</span>
+        <span><AppEmoji e="🏃" /> {title}</span>
         <span className="oth-sum">{open ? '▾' : '▸'}</span>
       </button>
+      )}
       {open && (
         <div className="oth-body">
           <p className="oth-hint">Training outside the club timetable -- logged here, wearable workouts are added automatically.</p>

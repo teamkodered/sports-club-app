@@ -10859,7 +10859,7 @@ export default function AthleteProfiles() {
                         padding: '8px 4px', background: 'none', border: 'none', borderRight: '1px solid var(--border)', cursor: 'pointer',
                         minWidth: 0,
                       }}>
-                        <span style={{ fontSize: 16 }}>🏋️</span>
+                        <span style={{ fontSize: 16 }}><AppEmoji e="kettlebell" /></span>
                         <span style={{ fontSize: 9, fontWeight: 500, whiteSpace: 'nowrap' }}>SnC</span>
                       </button>
                       <button onClick={() => { if (!showSncCards) closeOtherPhysical('snc'); setShowSncCards(v => !v) }} style={{
@@ -10876,14 +10876,29 @@ export default function AthleteProfiles() {
                       background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden', fontFamily: 'var(--font-sans)',
                     }}>
                       <span style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, padding: '8px 4px', borderRight: '1px solid var(--border)', minWidth: 0 }}>
-                        <span style={{ fontSize: 16 }}>📋</span>
+                        <span style={{ fontSize: 16 }}><AppEmoji e="📋" /></span>
                         <span style={{ fontSize: 9, fontWeight: 500, whiteSpace: 'nowrap' }}>Tests</span>
                       </span>
                       <span style={{ width: 58, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px 4px' }}>
                         <span style={{ fontSize: 8, color: 'var(--text-tertiary)', textAlign: 'center', lineHeight: 1.3 }}>{todaysTest && Object.values(todaysTest).some(v => v !== '' && v != null) ? 'Logged today' : 'Log results'}</span>
                       </span>
                     </button>
-                    {selected?.id && <OtherSessions studentId={selected.id} history={f2fData || []} todaysOther={todaysOtherSession} onSaveOther={list => savePhysicalField('other_session', list, setTodaysOtherSession)} />}
+                    {/* Compound Lifts (Weights): same card as SnC / Tests, left of Other sessions -- opens its panel under the row */}
+                    {(() => { const n = todaysBodyweight.filter(e => bodyweightMatchesGroup(e, 'compound_lifts')).length; return (
+                    <button type="button" className={`neon-snc-bar neon-compound${showCompoundLifts ? ' is-active' : ''}`} onClick={() => { if (!showCompoundLifts) closeOtherPhysical('compound'); setShowCompoundLifts(v => !v) }} style={{
+                      display: 'flex', alignItems: 'stretch', width: '100%', padding: 0, cursor: 'pointer', color: 'inherit',
+                      background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden', fontFamily: 'var(--font-sans)',
+                    }}>
+                      <span style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, padding: '8px 4px', borderRight: '1px solid var(--border)', minWidth: 0 }}>
+                        <span style={{ fontSize: 16 }}><AppEmoji e="barbell" /></span>
+                        <span style={{ fontSize: 9, fontWeight: 500, textAlign: 'center', lineHeight: 1.05 }}>Compound lifts</span>
+                      </span>
+                      <span style={{ width: 58, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '8px 4px' }}>
+                        <span style={{ fontSize: 8, color: 'var(--text-tertiary)', textAlign: 'center', lineHeight: 1.3 }}>{n ? `Logged ${n}×` : 'Not logged'}</span>
+                      </span>
+                    </button>
+                    ) })()}
+                    {selected?.id && <OtherSessions studentId={selected.id} bar history={f2fData || []} todaysOther={todaysOtherSession} onSaveOther={list => savePhysicalField('other_session', list, setTodaysOtherSession)} />}
                     </div>
                     <div style={{
                       display: 'flex', alignItems: 'stretch', width: '100%',
@@ -10985,13 +11000,8 @@ export default function AthleteProfiles() {
                   )}
                   {/* Compound Lifts (Weights): its own card under Physical (same exercises + saved entries as before) */}
                   {(!activePhysicalCategory || showCompoundLifts) && (() => { const complete = todaysBodyweight.some(e => bodyweightMatchesGroup(e, 'compound_lifts')); return (
-                    <div style={{ marginBottom: 8 }}>
-                      <button className={`neon-q neon-q-physical neon-compound${showCompoundLifts ? ' is-active' : ''}${complete ? ' is-done' : ''}`} type="button" onClick={() => { if (!showCompoundLifts) closeOtherPhysical('compound'); setShowCompoundLifts(v => !v) }}
-                        style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 6, padding: '14px 12px', borderRadius: 'var(--radius)', cursor: 'pointer', fontFamily: 'var(--font-sans)', border: '2px solid var(--border)', background: 'var(--bg-secondary)' }}>
-                        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>Compound Lifts (Weights)</span>
-                        <span style={{ fontSize: 22 }}>🏋️</span>
-                      </button>
-                      {showCompoundLifts && <div style={{ marginTop: 8 }}>{renderBwPanel('compound_lifts')}</div>}
+                    <div style={{ marginBottom: showCompoundLifts ? 8 : 0 }}>
+                      {showCompoundLifts && <div>{renderBwPanel('compound_lifts')}</div>}
                     </div>
                   ) })()}
 
