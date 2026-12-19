@@ -49,7 +49,11 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
     } catch (e) { alert('Could not get options: ' + e.message) }
     setBusy(false)
   }
-  const choose = id => onPatch({ media_item_ids: [id], use_graphic: false, look_status: 'chosen' })
+  // several pictures per post: tap "Add to post" on each; "Remove from post" takes one off
+  const choose = id => {
+    const next = chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id]
+    return onPatch({ media_item_ids: next, use_graphic: false, look_status: next.length ? 'chosen' : 'options' })
+  }
   const chooseGraphic = () => onPatch({ media_item_ids: [], use_graphic: true, look_status: 'chosen' })
 
   async function open(it) {
@@ -76,7 +80,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
           {it?.kind === 'video' && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 14 }}>▶️</span>}
           {it && <span style={{ position: 'absolute', bottom: 4, right: 4, fontSize: 11, background: usable(it) ? '#1D9E75' : it.status === 'checked' ? '#E24B4A' : '#EF9F27', color: '#fff', borderRadius: 10, padding: '0 6px' }}>
             {usable(it) ? '✓' : it.status === 'checked' ? '⚠' : 'check'}</span>}
-          {on && <span style={{ position: 'absolute', top: 4, left: 4, fontSize: 11, background: '#1D9E75', color: '#fff', borderRadius: 10, padding: '0 6px' }}>Chosen</span>}
+          {on && <span style={{ position: 'absolute', top: 4, left: 4, fontSize: 11, fontWeight: 700, background: '#1D9E75', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{chosen.indexOf(id) + 1}</span>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>{label}{it?.taken_at ? ` · ${fmtDate(it.taken_at)}` : ''}</div>
       </div>
@@ -91,7 +95,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 700 }}>Look</span>
         <span className={`badge ${approved ? 'badge-green' : post.look_status === 'chosen' ? 'badge-blue' : 'badge-gray'}`} style={{ fontSize: 11 }}>
-          {approved ? '✓ Approved' : post.look_status === 'chosen' ? 'Chosen — needs approval' : 'Options ready — pick one'}
+          {approved ? '✓ Approved' : post.look_status === 'chosen' ? 'Chosen — needs approval' : 'Options ready — add one or more'}
         </span>
         {busy && <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Finding options…</span>}
       </div>
@@ -141,7 +145,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
               <button className="btn btn-sm" onClick={() => setTagFor(viewing)}>👤 Tag people</button>
               <button className="btn btn-sm" onClick={() => patchItem(viewing, { no_one_identifiable: true, student_ids: [] })}>🙈 No one recognisable</button>
-              {!approved && <button className="btn btn-sm btn-primary" onClick={() => { choose(viewing.id); setViewing(null) }}>Choose this</button>}
+              {!approved && <button className="btn btn-sm btn-primary" onClick={() => { choose(viewing.id); setViewing(null) }}>{chosen.includes(viewing.id) ? 'Remove from post' : '➕ Add to post'}</button>}
             </div>
           </div>
         </div>

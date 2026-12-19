@@ -60,9 +60,9 @@ export default function PostsPanel() {
   const flash = k => { setCopied(k); setTimeout(() => setCopied(''), 1500) }
 
   // ── calendar actions (all show on screen straight away) ──
-  async function planIdea(idea, mediaId = null) {
+  async function planIdea(idea, mediaIds = []) {
     const row = { title: idea.title, caption: idea.caption, brand: idea.brand, idea_key: idea.key, post_date: iso(new Date()), notes: idea.note || null,
-      ...(mediaId ? { media_item_ids: [mediaId], media_options: [mediaId], look_status: 'chosen' } : {}) }
+      ...(mediaIds.length ? { media_item_ids: mediaIds, media_options: mediaIds, look_status: 'chosen' } : {}) }
     const { data, error } = await supabase.from('marketing_posts').insert(row).select()
     if (error || !data?.length) return alert('Could not add to the calendar: ' + (error?.message || 'no permission'))
     setPosts(p => [...p, data[0]].sort((a, b) => a.post_date.localeCompare(b.post_date)))
@@ -141,9 +141,9 @@ export default function PostsPanel() {
           {ideas && shownIdeas.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing new in this period. Try a longer period, or add your own post in the Calendar.</div>}
           {shownIdeas.filter(i => i.type !== 'plan').map(i => (
             <IdeaCard key={i.key} i={i} students={students} copied={copied === i.key}
-              onPlan={mediaId => planIdea(i, mediaId)}
+              onPlan={ids => planIdea(i, ids)}
               onCopy={() => { copyText(i.caption); flash(i.key) }}
-              onPreview={mediaId => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: mediaId ? [mediaId] : [], names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
+              onPreview={ids => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: ids, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
               onGraphic={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })} />
           ))}
           {shownIdeas.some(i => i.type === 'plan') && (
@@ -153,9 +153,9 @@ export default function PostsPanel() {
           )}
           {shownIdeas.filter(i => i.type === 'plan').map(i => (
             <IdeaCard key={i.key} i={i} students={students} copied={copied === i.key}
-              onPlan={mediaId => planIdea(i, mediaId)}
+              onPlan={ids => planIdea(i, ids)}
               onCopy={() => { copyText(i.caption); flash(i.key) }}
-              onPreview={mediaId => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: mediaId ? [mediaId] : [], names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
+              onPreview={ids => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: ids, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
               onGraphic={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })} />
           ))}
         </div>

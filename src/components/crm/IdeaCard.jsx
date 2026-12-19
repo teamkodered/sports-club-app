@@ -11,6 +11,12 @@ const thumbCache = {}
 const fmt = d => (d ? new Date(d + (String(d).length === 10 ? 'T12:00:00' : '')).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '')
 
 function IdeaMedia({ idea, chosen, setChosen, students }) {
+  const [active, setActive] = useState(null)   // the picture whose consent panel is showing
+  function tap(id) {
+    if (!chosen.includes(id)) { setChosen([...chosen, id]); setActive(id) }
+    else if (active !== id) setActive(id)
+    else { setChosen(chosen.filter(x => x !== id)); setActive(null) }
+  }
   const [items, setItems] = useState(null)
   const [thumbs, setThumbs] = useState({})
   const [tagging, setTagging] = useState(false)
@@ -41,25 +47,25 @@ function IdeaMedia({ idea, chosen, setChosen, students }) {
   const ok = r => r.status === 'checked' && r.consent_ok
   return (
     <div style={{ marginTop: 10 }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>🖼 Suggested pictures <span style={{ fontWeight: 400, color: 'var(--text-tertiary)' }}>— tap one to use it, or leave none for the club graphic</span>
+      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>🖼 Suggested pictures <span style={{ fontWeight: 400, color: 'var(--text-tertiary)' }}>— tap to add (you can pick several; tap again to see its consent, a third time to remove). None = the club graphic</span>
         <button className="btn btn-sm" style={{ marginLeft: 6, fontSize: 11, padding: '1px 6px' }} onClick={load}>🔄</button>
       </div>
       {items === null ? <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Looking in the Library…</div>
         : !items.length ? <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Nothing suitable found — the club graphic will be used.</div>
         : <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
           {items.map(r => (
-            <div key={r.id} onClick={() => setChosen(chosen === r.id ? null : r.id)} title={r.path}
-              style={{ position: 'relative', width: 92, height: 92, flexShrink: 0, borderRadius: 8, overflow: 'hidden', cursor: 'pointer', background: 'var(--bg-secondary)', outline: chosen === r.id ? '3px solid #1D9E75' : 'none' }}>
+            <div key={r.id} onClick={() => tap(r.id)} title={r.path}
+              style={{ position: 'relative', width: 92, height: 92, flexShrink: 0, borderRadius: 8, overflow: 'hidden', cursor: 'pointer', background: 'var(--bg-secondary)', outline: chosen.includes(r.id) ? (active === r.id ? '3px solid #fff' : '3px solid #1D9E75') : 'none' }}>
               {thumbs[r.path] ? <img src={thumbs[r.path]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                 : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 22 }}>{r.kind === 'video' ? '🎬' : '🖼'}</div>}
               {r.kind === 'video' && <span style={{ position: 'absolute', bottom: 3, left: 3, fontSize: 12 }}>▶️</span>}
               <span style={{ position: 'absolute', bottom: 3, right: 3, fontSize: 10, background: ok(r) ? '#1D9E75' : '#EF9F27', color: '#fff', borderRadius: 8, padding: '0 5px' }}>{ok(r) ? '✓' : 'check'}</span>
-              {chosen === r.id && <span style={{ position: 'absolute', top: 3, left: 3, fontSize: 10, background: '#1D9E75', color: '#fff', borderRadius: 8, padding: '0 5px' }}>Chosen</span>}
+              {chosen.includes(r.id) && <span style={{ position: 'absolute', top: 3, left: 3, fontSize: 11, fontWeight: 700, background: '#1D9E75', color: '#fff', borderRadius: 8, padding: '0 6px' }}>{chosen.indexOf(r.id) + 1}</span>}
             </div>
           ))}
         </div>}
       {(() => {
-        const it = chosen && items?.find(r => r.id === chosen)
+        const it = active && chosen.includes(active) && items?.find(r => r.id === active)
         if (!it) return null
         const tagged = (it.student_ids || []).map(id => students[id]).filter(Boolean)
         const noC = tagged.filter(s => s.media_restriction !== 'Yes')
@@ -94,7 +100,7 @@ function IdeaMedia({ idea, chosen, setChosen, students }) {
 export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphic, onCopy, copied }) {
   const [open, setOpen] = useState(false)
   const [cap, setCap] = useState(false)
-  const [chosen, setChosen] = useState(null)
+  const [chosen, setChosen] = useState([])
   const count = i.people?.length || 0
   const summary = [count ? `${count} ${count === 1 ? 'person' : 'people'}` : '', i.hidden ? `${i.hidden} named only` : '', i.mix || ''].filter(Boolean).join(' · ')
   return (
@@ -122,7 +128,7 @@ export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphi
           <button className="btn btn-sm" onClick={onCopy}>{copied ? '✓ Copied' : 'Copy caption'}</button>
           <button className="btn btn-sm" onClick={onGraphic}>🎨 Graphic</button>
           {i.planned ? <span style={{ fontSize: 13, color: '#1D9E75', alignSelf: 'center' }}>✓ In calendar</span>
-            : <button className="btn btn-sm btn-primary" onClick={() => onPlan(chosen)}>📅 Add to calendar{chosen ? ' with this picture' : ''}</button>}
+            : <button className="btn btn-sm btn-primary" onClick={() => onPlan(chosen)}>📅 Add to calendar{chosen.length ? ` with ${chosen.length} picture${chosen.length === 1 ? '' : 's'}` : ''}</button>}
         </div>
       </>}
     </div>

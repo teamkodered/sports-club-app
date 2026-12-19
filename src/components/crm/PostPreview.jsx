@@ -13,17 +13,24 @@ const HANDLE = { KR: 'teamkodered', PKA: 'pka.kickboxing', KRBA: 'krba.boxing', 
 export default function PostPreview({ post, onClose }) {
   const brand = BRANDS[post.brand] || BRANDS.KR
   const ref = useRef(null)
-  const [media, setMedia] = useState(null)      // { thumb, kind } of the chosen, consent-checked Library file
+  const [slides, setSlides] = useState([])     // [{ thumb, kind }] chosen, consent-checked Library files (a carousel when several)
+  const [at, setAt] = useState(0)
+  const [skipped, setSkipped] = useState(0)     // chosen but not passed the consent check -> not shown
+  const media = slides[at] || null
   const [more, setMore] = useState(false)
 
   useEffect(() => {
-    const id = (post.media_item_ids || [])[0]
-    if (!id || post.use_graphic) return
+    const ids = post.use_graphic ? [] : (post.media_item_ids || [])
+    if (!ids.length) return
     ;(async () => {
-      const { data } = await supabase.from('media_items').select('path, kind, status, consent_ok').eq('id', id).limit(1)
-      const it = data?.[0]
-      if (!it || it.status !== 'checked' || !it.consent_ok) return          // never preview media that hasn't passed
-      try { const r = await dbx('thumbs', { paths: [it.path], size: 'w640h480' }); setMedia({ thumb: r.thumbs?.[it.path], kind: it.kind }) } catch { /* graphic instead */ }
+      const { data } = await supabase.from('media_items').select('id, path, kind, status, consent_ok').in('id', ids)
+      const ok = ids.map(id => (data || []).find(r => r.id === id)).filter(it => it && it.status === 'checked' && it.consent_ok)   // never preview media that hasn't passed
+      setSkipped(ids.length - ok.length)
+      if (!ok.length) return
+      try {
+        const r = await dbx('thumbs', { paths: ok.map(it => it.path), size: 'w640h480' })
+        setSlides(ok.map(it => ({ thumb: r.thumbs?.[it.path], kind: it.kind })).filter(x => x.thumb))
+      } catch { /* graphic instead */ }
     })()
   }, [post.id])
 
@@ -52,8 +59,14 @@ export default function PostPreview({ post, onClose }) {
           <div style={{ position: 'relative', aspectRatio: '1 / 1', background: '#111' }}>
             {media?.thumb ? <img src={media.thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
               : <canvas ref={ref} style={{ width: '100%', height: '100%', display: 'block' }} />}
-            {media?.kind === 'video' && <span style={{ position: 'absolute', top: 10, right: 10, fontSize: 18 }}>🎬</span>}
+            {media?.kind === 'video' && <span style={{ position: 'absolute', top: 10, left: 10, fontSize: 18 }}>🎬</span>}
+            {slides.length > 1 && <>
+              <span style={{ position: 'absolute', top: 10, right: 10, fontSize: 12, background: 'rgba(0,0,0,0.6)', borderRadius: 12, padding: '2px 8px' }}>{at + 1}/{slides.length}</span>
+              {at > 0 && <button onClick={() => setAt(at - 1)} style={{ position: 'absolute', left: 6, top: '50%', transform: 'translateY(-50%)', width: 30, height: 30, borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,0.85)', fontSize: 16, cursor: 'pointer' }}>‹</button>}
+              {at < slides.length - 1 && <button onClick={() => setAt(at + 1)} style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', width: 30, height: 30, borderRadius: '50%', border: 'none', background: 'rgba(255,255,255,0.85)', fontSize: 16, cursor: 'pointer' }}>›</button>}
+            </>}
           </div>
+          {slides.length > 1 && <div style={{ display: 'flex', justifyContent: 'center', gap: 4, paddingTop: 8 }}>{slides.map((_, n) => <span key={n} onClick={() => setAt(n)} style={{ width: 6, height: 6, borderRadius: '50%', cursor: 'pointer', background: n === at ? '#0095f6' : '#555' }} />)}</div>}
           <div style={{ padding: '8px 12px 2px', fontSize: 22, display: 'flex', gap: 14 }}><span>♡</span><span>💬</span><span>➤</span><span style={{ marginLeft: 'auto' }}>🔖</span></div>
           <div style={{ padding: '4px 12px 14px', fontSize: 14, lineHeight: 1.4, whiteSpace: 'pre-wrap' }}>
             <b>{HANDLE[post.brand] || HANDLE.KR}</b> {short ? caption.slice(0, 140).trimEnd() + '… ' : caption}
@@ -61,7 +74,8 @@ export default function PostPreview({ post, onClose }) {
           </div>
         </div>
         <div style={{ color: '#bbb', fontSize: 12, marginTop: 8, lineHeight: 1.4 }}>
-          {media?.thumb ? 'Picture: the chosen Library file (passed the consent check).' : 'Picture: the club-style graphic — choose a photo or video in the post’s Look to use one instead.'}
+          {slides.length ? `Pictures: ${slides.length} chosen Library file${slides.length === 1 ? '' : 's'} (passed the consent check).` : 'Picture: the club-style graphic — choose photos or videos to use instead.'}
+          {skipped > 0 && ` ${skipped} chosen picture${skipped === 1 ? ' isn’t' : 's aren’t'} shown — consent not checked or not passed yet.`}
           {' '}Only people with media consent are ever in photos or videos; anyone else is named as first name + initial only.
         </div>
       </div>
