@@ -21,6 +21,12 @@ export default function ShowSignupCard({ studentIds = [] }) {
   const [editPhone, setEditPhone] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  // 🎭 card hidden once everyone's sent; it comes back once a week in the last 6 weeks before the show as a reminder.
+  // ✕ hides it for a week. Kept on this phone.
+  const hideKey = id => `kc_show_hide_${id}`
+  const [hidden, setHidden] = useState(() => { const o = {}; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k?.startsWith('kc_show_hide_')) o[k.slice(13)] = Number(localStorage.getItem(k)) || 0 } } catch { /* private mode */ } return o })
+  const hideFor = (id, days = 7) => { const until = Date.now() + days * 864e5; setHidden(h => ({ ...h, [id]: until })); try { localStorage.setItem(hideKey(id), String(until)) } catch { /* ignore */ } }
+  const [toast, setToast] = useState('')
   const ids = studentIds.filter(Boolean)
   const key = ids.join(',')
   // 💬 a show asking for feedback (once it's over)
@@ -96,7 +102,12 @@ export default function ShowSignupCard({ studentIds = [] }) {
     if (error || !data?.length) { setMsg("Couldn't send it: " + (error?.message || 'not saved') + ' -- check your signal and try again.'); return }
     setMine(m => ({ ...m, [`${open.id}|${who}`]: data[0] }))
     const next = kids.find(k => k.id !== who && !mine[`${open.id}|${k.id}`])
-    setMsg(`✓ Sent for ${kid.members?.first_name}.${next ? ` Signing up ${next.members?.first_name} too? Pick them above.` : ''}`)
+    if (next) { setMsg(`✓ Sent for ${kid.members?.first_name}. Signing up ${next.members?.first_name} too? Pick them above.`); return }
+    // all done: close the form and tuck the card away until the weekly reminder
+    setToast(`✓ Sent for ${kid.members?.first_name} -- we'll remind you nearer the show.`)
+    hideFor(open.id)
+    setOpen(null); setMsg('')
+    setTimeout(() => setToast(''), 5000)
   }
 
   const yn = (k) => (
@@ -119,16 +130,24 @@ export default function ShowSignupCard({ studentIds = [] }) {
   return (
     <>
       {fbCards}
+      {toast && <div className="card ss-card"><div className="ss-done" style={{ flex: 1 }}>{toast}</div></div>}
       {events.map(ev => {
         const done = kids.filter(k => mine[`${ev.id}|${k.id}`])
+        const allDone = kids.length > 0 && done.length >= kids.length
+        const daysTo = ev.event_date ? (new Date(ev.event_date + 'T12:00:00') - Date.now()) / 864e5 : null
+        if ((hidden[ev.id] || 0) > Date.now()) return null                         // ✕ hidden for the week
+        if (allDone && !(daysTo != null && daysTo <= 42)) return null              // all sent: only as a reminder in the last 6 weeks
         return (
           <div key={ev.id} className="card ss-card">
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="ss-kicker">🎭 {ev.name}</div>
+              <div className="ss-kicker">🎭 {allDone ? 'Reminder · ' : ''}{ev.name}</div>
               <div className="ss-sub">{[showDate(ev.event_date), ev.doors && `Doors ${ev.doors}`, ev.venue].filter(Boolean).join(' · ')}</div>
               {done.length > 0 && <div className="ss-done">✓ Sent for {done.map(k => k.members?.first_name).join(', ')}</div>}
             </div>
-            <button type="button" className="btn btn-primary" onClick={() => start(ev)}>{done.length ? 'View / change' : 'Sign up'}</button>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
+              <button type="button" className="btn btn-primary" onClick={() => start(ev)}>{done.length ? 'View / change' : 'Sign up'}</button>
+              <button type="button" className="ss-link" style={{ fontSize: 12, color: 'var(--text-tertiary)' }} onClick={() => hideFor(ev.id)}>✕ Hide for a week</button>
+            </div>
           </div>
         )
       })}
