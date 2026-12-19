@@ -144,6 +144,16 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
   const iphoneNoBt = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/i.test(navigator.userAgent) && !bluetoothSupported()
   const begin = fn => { setStrapAsk(null); if (live.connected && !live.recording) live.start(); fn() }
   const withStrap = fn => () => { if (hrrMode === 'self' && !live.connected) setStrapAsk(() => fn); else begin(fn) }
+  // 📹 / 📷 measuring tool for one test -- shown inside that test's card, to the right of its box
+  const measureFor = name => {
+    if (/^Fixed load circuit/.test(name)) return { icon: '📹', label: 'Time from video', go: () => setTool(`timer:${name}`) }
+    if (name === 'Vertical Jump (distance)') return { icon: '📹', label: 'Measure from video', go: () => setTool('jump') }
+    if (name === 'Long Jump (distance)') return { icon: '📹', label: 'Measure from video', go: () => setTool('longjump') }
+    if (/ time \(ms\)$/.test(name)) return { icon: '📹', label: 'Speed from video', go: () => setTool('punch') }
+    if (name === 'Punches per round' || name === 'Punches per minute') return { icon: '📹', label: 'Count from video', go: () => setTool('count') }
+    if (/Stretch|Splits/.test(name)) return { icon: '📷', label: 'Measure from photo', go: () => setTool('photo') }
+    return null
+  }
   const [catKey, setCatKey] = useState(initialCat && TEST_CATEGORIES.some(c => c.key === initialCat) ? initialCat : TEST_CATEGORIES.find(c => c.key !== 'heart').key)
   const [history, setHistory] = useState([])
   const [vals, setVals] = useState({})      // name -> value (single-set tests)
@@ -214,13 +224,12 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
           })}
         </div>
 
-        {['jumps', 'punch', 'bleep', 'stretches', 'fixedload', 'heart'].includes(cat.key) && (
+        {['bleep', 'fixedload', 'heart'].includes(cat.key) && (
           <div className="ts-measure">
             {cat.key === 'bleep' && <>
               <button type="button" className="ts-measure-btn" onClick={withStrap(() => setTool('bleep20'))}>▶ Run 20 m bleep test</button>
               <button type="button" className="ts-measure-btn" onClick={withStrap(() => setTool('bleep10'))}>▶ Run 10 m bleep test</button>
             </>}
-            {cat.key === 'stretches' && <button type="button" className="ts-measure-btn" onClick={() => setTool('photo')}>📷 Measure from photo</button>}
             {cat.key === 'heart' && (() => {
               const m = HRR_METHODS.find(x => x.key === hrrMethod)
               return (
@@ -257,15 +266,6 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
                 </button>
               )
             })()}
-            {cat.key === 'fixedload' && <button type="button" className="ts-measure-btn" onClick={() => setTool(`timer:${flColour || cat.tests[0]?.name}`)}>📹 Time circuit from video ({(flColour || cat.tests[0]?.name || '').replace(/^Fixed load circuit - /, '')})</button>}
-            {cat.key === 'jumps' && <>
-              <button type="button" className="ts-measure-btn" onClick={() => setTool('jump')}>📹 Open jump measuring</button>
-              <button type="button" className="ts-measure-btn" onClick={() => setTool('longjump')}>📹 Open long jump measuring</button>
-            </>}
-            {cat.key === 'punch' && <>
-              <button type="button" className="ts-measure-btn" onClick={() => setTool('punch')}>📹 Open punch speed</button>
-              <button type="button" className="ts-measure-btn" onClick={() => setTool('count')}>📹 Open punch counter</button>
-            </>}
           </div>
         )}
         {/* Watt bike / Timed run / Body weight max reps: ▶ Start activity (asks for the strap) -> ⏹ Stop -> 1-min recovery */}
@@ -405,6 +405,7 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
                 <div className="ts-one">
                   <input id={`ts-${t.name}`} type="number" inputMode="decimal" step="any" value={vals[t.name] ?? ''} onChange={e => setVals(p => ({ ...p, [t.name]: e.target.value }))} />
                   <span>{t.unit}</span>
+                  {(() => { const m = measureFor(t.name); return m && <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }} onClick={m.go}>{m.icon} {m.label}</button> })()}
                 </div>
                 {cat.key === 'heart' && /^HRR (start|end) heart rate/.test(t.name) && parseFloat(vals[t.name]) > 0 && <div className="ts-hint" style={{ color: '#E24B4A' }}>{Math.round(parseFloat(vals[t.name]) / hrMax * 100)}% of max heart rate ({hrMax})</div>}
                 {hint}
