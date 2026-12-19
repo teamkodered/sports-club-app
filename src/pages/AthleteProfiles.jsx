@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, Fragment } from 'react'
+import AppEmoji from '../components/shared/AppEmoji.jsx'
 import { TestsThisWeekCoach } from '../components/shared/TestsThisWeek.jsx'
 import { useSearchParams, useNavigate } from 'react-router-dom'
 import { TEST_CATEGORIES } from '../lib/testResults.js'
@@ -1261,12 +1262,12 @@ function ModuleButton({ b, sorted, moduleSubType, setModuleSubType, colour, setT
         )}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minWidth: 0 }}>
           {/* emoji above the name, so long names (Bodyweight, Stretch flows) never run into it */}
-          {isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, lineHeight: 1 }}>{b.icon}</span>}
+          {isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, lineHeight: 1 }}><AppEmoji e={b.icon} /></span>}
           {b.key !== 'test' && <span style={{ fontSize: large ? 14 : 9, fontWeight: 600, whiteSpace: 'nowrap' }}>{b.label}</span>}
           {b.key !== 'test' && currentSubType && <span style={{ fontSize: large ? 10 : 7, color: colour, fontWeight: 600, textAlign: 'center', lineHeight: 1.2 }}>{shortSubType(currentSubType)}</span>}
           {canCycle && <span className="neon-type-dots" aria-hidden="true">{subTypeOptions.map(o => <i key={o} className={o === currentSubType ? 'on' : ''} />)}</span>}
         </div>
-        {!isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, flexShrink: 0 }}>{b.icon}</span>}
+        {!isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, flexShrink: 0 }}><AppEmoji e={b.icon} /></span>}
       </button>
 
       {/* Right: recent/PB (or last-logged), tap to view results --
@@ -7582,7 +7583,7 @@ export default function AthleteProfiles() {
                     return (
                       <div className={`card coach-stat coach-stat-${c.key} coach-stat-open`} style={{ marginBottom: 14, padding: 14 }}>
                         <button type="button" onClick={() => toggleCard(c.key)} style={{ all: 'unset', cursor: 'pointer', display: 'flex', width: '100%', alignItems: 'center', gap: 10 }}>
-                          <span style={{ fontSize: 18 }}>{c.icon}</span>
+                          <span style={{ fontSize: 18 }}><AppEmoji e={c.icon} /></span>
                           <span style={{ flex: 1, minWidth: 0 }}>
                             <span className="coach-stat-title" style={{ display: 'block', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{c.label}</span>
                             <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{c.count}/{teamCount} · {range}</span>
@@ -7626,7 +7627,7 @@ export default function AthleteProfiles() {
                       }}>
                         <span
                           style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: (c.key === 'all_sessions' || c.key === 'pdp' || c.key === 'f2f_sessions') ? 'pointer' : 'default' }}>
-                          <span style={{ fontSize: 13 }}>{c.icon}</span>
+                          <span style={{ fontSize: 13 }}><AppEmoji e={c.icon} /></span>
                           <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text)' }}>{c.label}</span>
                         </span>
                         {/* Click the pct/count/date-range area to reveal
@@ -8958,7 +8959,7 @@ export default function AthleteProfiles() {
                       background: 'var(--bg-secondary)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)',
                     }}>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                        {pil.img ? <img src={pil.img} alt="" className="coach-pillar-img" /> : <span style={{ fontSize: 18 }}>{section.icon}</span>}
+                        {pil.img ? <img src={pil.img} alt="" className="coach-pillar-img" /> : <span style={{ fontSize: 18 }}><AppEmoji e={section.icon} /></span>}
                         <span className="coach-pillar-title">{section.label}</span>
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -9238,7 +9239,7 @@ export default function AthleteProfiles() {
                         background: 'var(--bg-secondary)', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)',
                       }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                          <span style={{ fontSize: 14 }}>{c.icon}</span>
+                          <span style={{ fontSize: 14 }}><AppEmoji e={c.icon} /></span>
                           <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text)' }}>{c.label}</span>
                         </span>
                         <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
@@ -10281,7 +10282,7 @@ export default function AthleteProfiles() {
                 return cats.map(cat => (
                   <div key={cat.key} className={`card ${extraClass}`} style={{ marginBottom: 8 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>{cat.icon} {cat.key === 'stretches' ? 'Ranges' : cat.key === 'wattbike' ? 'Single set' : cat.label}</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}><AppEmoji e={cat.icon} /> {cat.key === 'stretches' ? 'Ranges' : cat.key === 'wattbike' ? 'Single set' : cat.label}</span>
                       {cat.key === 'jumps' && <button type="button" className="btn btn-sm" style={{ fontSize: 11, marginRight: 6 }} onClick={e => { e.stopPropagation(); setVideoTool({ mode: 'jump', label: v => `Save ${v} cm as Vertical Jump`, onSave: v => saveTestValue('Vertical Jump (distance)', String(v)) }) }}>📹 Measure from video</button>}
 {cat.key === 'jumps' && <button type="button" className="btn btn-sm" style={{ fontSize: 11, marginRight: 6 }} onClick={e => { e.stopPropagation(); setVideoTool({ mode: 'longjump', label: v => `Save ${v} cm as Long Jump`, onSave: v => saveTestValue('Long Jump (distance)', String(v)) }) }}>📹 Long jump</button>}
                       {cat.key === 'punch' && <><button type="button" className="btn btn-sm" style={{ fontSize: 11, marginRight: 6 }} onClick={e => { e.stopPropagation(); setVideoTool({ mode: 'punch', label: (v, m) => `Save ${v} ms as ${m?.punchType || 'Jab'}`, onSave: (v, m) => saveTestValue(`${m?.punchType || 'Jab'} time (ms)`, String(v)) }) }}>📹 Punch speed</button><button type="button" className="btn btn-sm" style={{ fontSize: 11, marginRight: 6 }} onClick={e => { e.stopPropagation(); setVideoTool({ mode: 'count' }) }}>📹 Count punches</button></>}
@@ -10654,7 +10655,7 @@ export default function AthleteProfiles() {
                         return (
                           <button key={c.key} type="button" className="btn btn-sm" onClick={() => openOnlyPhysicalPanel('run', on ? null : c.key)}
                             style={{ justifyContent: 'flex-start', gap: 6, minHeight: 44, background: on ? '#E6B80026' : undefined, borderColor: on ? '#E6B800' : c.done ? '#1D9E75' : undefined, color: 'var(--text)' }}>
-                            <span style={{ fontSize: 18 }}>{c.icon}</span><span style={{ flex: 1, textAlign: 'left' }}>{c.label}</span>{c.done && <span style={{ color: '#1D9E75' }}>✓</span>}
+                            <span style={{ fontSize: 18 }}><AppEmoji e={c.icon} /></span><span style={{ flex: 1, textAlign: 'left' }}>{c.label}</span>{c.done && <span style={{ color: '#1D9E75' }}>✓</span>}
                           </button>
                         )
                       })}
@@ -10783,7 +10784,7 @@ export default function AthleteProfiles() {
                           background: complete ? '#1D9E7512' : 'var(--bg-secondary)',
                         }}>
                           <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.2 }}>{qName(qcfg, 'physical', grp.label)}</span>{pdpInfo('physical', `bw:${grp.key}`).links.length > 0 && <em className="neon-pdp-chip" aria-label="Linked to PDP">PDP</em>}
-                          <span style={{ fontSize: 22 }}>{grp.icon}</span>
+                          <span style={{ fontSize: 22 }}><AppEmoji e={grp.icon} /></span>
                         </button>
                       )
                     })}
@@ -10793,7 +10794,7 @@ export default function AthleteProfiles() {
                       <button key={key} className={`neon-q neon-q-physical${active ? ' is-active' : ''}${complete ? ' is-done' : ''}`} type="button" onClick={() => openOnlyPhysicalPanel('bodyweight', active ? null : key)}
                         style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '14px 8px', borderRadius: 'var(--radius)', cursor: 'pointer', fontFamily: 'var(--font-sans)', border: '2px solid var(--border)', background: 'var(--bg-secondary)' }}>
                         <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.2 }}>{tc.label}</span>
-                        <span style={{ fontSize: 22 }}>{tc.icon}</span>
+                        <span style={{ fontSize: 22 }}><AppEmoji e={tc.icon} /></span>
                       </button>
                     ) })}
                   </div>
@@ -11215,7 +11216,7 @@ export default function AthleteProfiles() {
                         }}>
                           <CoachQuestionProgressBarsVertical sectionKey="mentality" questionLabel={q.label} />{pdpInfo('mentality', q.key).links.length > 0 && <em className="neon-pdp-chip" aria-label="Linked to PDP">PDP</em>}{(q.key === 'meditation' || q.key === 'coldWater' || q.key === 'sleep') && wearableSuggestionsFor(q.key).length > 0 && <em className="neon-wear-chip" aria-label="Wearable suggestion available">⌚</em>}
                           <span style={{ flex: 1, fontSize: active ? 13 : 11, fontWeight: active ? 700 : 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.2 }}>{qName(qcfg, MENTALITY_KEYSET.has(q.key) ? 'mentality' : 'wellbeing', q.label)}</span>
-                          <span style={{ fontSize: active ? 26 : 20, flexShrink: 0 }}>{q.icon}</span>
+                          <span style={{ fontSize: active ? 26 : 20, flexShrink: 0 }}><AppEmoji e={q.icon} /></span>
                         </button>
                       )
                     })}
@@ -11528,7 +11529,7 @@ export default function AthleteProfiles() {
                         }}>
                           <CoachQuestionProgressBarsVertical sectionKey="wellbeing" questionLabel={q.label} />{(q.key === 'meditation' || q.key === 'coldWater' || q.key === 'sleep') && wearableSuggestionsFor(q.key).length > 0 && <em className="neon-wear-chip" aria-label="Wearable suggestion available">⌚</em>}
                           <span style={{ flex: 1, fontSize: active ? 13 : 11, fontWeight: active ? 700 : 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.2 }}>{qName(qcfg, MENTALITY_KEYSET.has(q.key) ? 'mentality' : 'wellbeing', q.label)}</span>
-                          <span style={{ fontSize: active ? 26 : 20, flexShrink: 0 }}>{q.icon}</span>
+                          <span style={{ fontSize: active ? 26 : 20, flexShrink: 0 }}><AppEmoji e={q.icon} /></span>
                         </button>
                       )
                     })}
@@ -11711,7 +11712,7 @@ export default function AthleteProfiles() {
                         border: `1px solid ${l.colour}30`, borderRadius: 'var(--border-radius-lg)',
                         cursor: 'pointer', fontFamily: 'var(--font-sans)',
                       }}>
-                        <span className="neon-emoji" style={{ fontSize: 24 }}>{l.icon}</span><NeonTileIcon name={l.label} />
+                        <span className="neon-emoji" style={{ fontSize: 24 }}><AppEmoji e={l.icon} /></span><NeonTileIcon name={l.label} />
                         <span style={{ fontSize: 12, fontWeight: 500, color: l.colour }}>{l.label}</span>
                       </button>
                     ))}
@@ -13506,7 +13507,7 @@ export default function AthleteProfiles() {
                           return (
                             <div key={ei} style={{ marginTop: 6 }}>
                               <div style={{ fontSize: 11, fontWeight: 600, color: opts.colour, marginBottom: 4 }}>
-                                {opts.icon} {label}
+                                <AppEmoji e={opts.icon} /> {label}
                                 {e.max_wattage ? ` · Max: ${e.max_wattage}W` : ''}
                                 {e.avg_wattage ? ` · Avg: ${e.avg_wattage}W` : ''}
                                 {e.total_distance ? ` · ${e.total_distance}km` : ''}
@@ -13599,12 +13600,12 @@ export default function AthleteProfiles() {
                                   : q.key === 'outdoors' ? `${w.totalMinutes} min`
                                   : q.key === 'screenFree' ? (w.hours ? `${w.hours}h` : w.custom)
                                   : (w.count > 0 ? `x${w.count}` : '')
-                                return <p key={q.key} style={{ fontSize: 12, margin: '4px 0' }}>{q.icon} {q.label}{detail ? `: ${detail}` : ''}</p>
+                                return <p key={q.key} style={{ fontSize: 12, margin: '4px 0' }}><AppEmoji e={q.icon} /> {q.label}{detail ? `: ${detail}` : ''}</p>
                               })}
                               {MENTALITY_QUESTIONS.filter(q => isMentalityQComplete(q.key, s.mentality_log)).map(q => {
                                 const m = s.mentality_log[q.key]
                                 const detail = m?.type || (m?.count > 0 ? `x${m.count}` : '')
-                                return <p key={q.key} style={{ fontSize: 12, margin: '4px 0' }}>{q.icon} {q.label}{detail ? `: ${detail}` : ''}</p>
+                                return <p key={q.key} style={{ fontSize: 12, margin: '4px 0' }}><AppEmoji e={q.icon} /> {q.label}{detail ? `: ${detail}` : ''}</p>
                               })}
                               {s.other_session && renderSetDetail(s.other_session, { icon: '📦', colour: '#666', unit: '', fallbackLabel: 'Other session', getLabel: e => e.type })}
                             </>

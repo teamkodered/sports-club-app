@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import AppEmoji from './AppEmoji.jsx'
 import { supabase } from '../../lib/supabase.js'
 import { testWeek, slotsFor, itemDone, TEST_PLAN } from '../../lib/testPlan.js'
 
@@ -9,7 +10,7 @@ export function TestsThisWeek({ sessions, junior = false, onOpen }) {
   const tw = testWeek()
   const head = (
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 }}>
-      <b style={{ fontSize: 13 }}>📋 Tests this week</b>
+      <b style={{ fontSize: 13 }}><AppEmoji e="📋" /> Tests this week</b>
       <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{tw.week === 5 ? 'Catch-up week' : `Test week ${tw.week}`} · {fmt(tw.from)}–{fmt(tw.to)}</span>
     </div>
   )

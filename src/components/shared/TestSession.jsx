@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import AppEmoji from './AppEmoji.jsx'
 import { TestsThisWeek } from './TestsThisWeek.jsx'
 import { createPortal } from 'react-dom'
 import VideoMeasureTool from './VideoMeasureTool.jsx'
@@ -220,15 +221,15 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
         <div className="ts-cats">
           {[...TEST_CATEGORIES].filter(c => c.key !== 'heart' || catKey === 'heart').sort((a, b) => a.label.localeCompare(b.label)).map(c => {   // A-Z (HRR is recorded during the tests now)
             const n = filledCount(c)
-            return <button key={c.key} type="button" className={catKey === c.key ? 'on' : ''} onClick={() => setCatKey(c.key)}>{c.icon} {c.label}{n ? <b> {n}</b> : null}</button>
+            return <button key={c.key} type="button" className={catKey === c.key ? 'on' : ''} onClick={() => setCatKey(c.key)}><AppEmoji e={c.icon} /> {c.label}{n ? <b> {n}</b> : null}</button>
           })}
         </div>
 
         {['bleep', 'fixedload', 'heart'].includes(cat.key) && (
           <div className="ts-measure">
             {cat.key === 'bleep' && <>
-              <button type="button" className="ts-measure-btn" onClick={withStrap(() => setTool('bleep20'))}>▶ Run 20 m bleep test</button>
-              <button type="button" className="ts-measure-btn" onClick={withStrap(() => setTool('bleep10'))}>▶ Run 10 m bleep test</button>
+              <button type="button" className="ts-measure-btn" onClick={withStrap(() => setTool('bleep20'))}><AppEmoji e="▶" /> Run 20 m bleep test</button>
+              <button type="button" className="ts-measure-btn" onClick={withStrap(() => setTool('bleep10'))}><AppEmoji e="▶" /> Run 10 m bleep test</button>
             </>}
             {cat.key === 'heart' && (() => {
               const m = HRR_METHODS.find(x => x.key === hrrMethod)
@@ -259,10 +260,10 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
                   const v = Math.max(1, Math.round((Date.now() - actStart) / 1000))
                   setActStart(null); setVals(p => ({ ...p, [name]: String(v) }))
                   if (HRR_AFTER[cat.key]) setTimeout(() => setTool(`hrr-after:${HRR_AFTER[cat.key]}`), 50)
-                }}>⏹ Stop activity · start recovery <small style={{ display: 'block', fontSize: 13, fontStyle: 'normal' }}>⏱ {mmss}</small></button>
+                }}><AppEmoji e="⏹" /> Stop activity · start recovery <small style={{ display: 'block', fontSize: 13, fontStyle: 'normal' }}><AppEmoji e="⏱" /> {mmss}</small></button>
               ) : (
                 <button type="button" className="ts-measure-btn" style={{ borderColor: '#1D9E75', color: '#22B14C' }} onClick={withStrap(() => { setActStart(Date.now()); setActNow(Date.now()) })}>
-                  ▶ Start activity <small style={{ display: 'block', fontSize: 11, opacity: 0.75, fontStyle: 'normal', textTransform: 'none' }}>{(name || '').replace(/^Fixed load circuit - /, '')} circuit</small>
+                  <AppEmoji e="▶" /> Start activity <small style={{ display: 'block', fontSize: 11, opacity: 0.75, fontStyle: 'normal', textTransform: 'none' }}>{(name || '').replace(/^Fixed load circuit - /, '')} circuit</small>
                 </button>
               )
             })()}
@@ -278,17 +279,17 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
         {/* ❤️ connect the strap before the test starts, so heart rate is read all the way through and for the recovery */}
         {strapAsk && (
           <div style={{ border: '1px solid #E24B4A66', background: '#E24B4A14', borderRadius: 12, padding: 12, margin: '8px 0' }}>
-            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>❤️ Connect your heart rate strap first?</div>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}><AppEmoji e="❤️" /> Connect your heart rate strap first?</div>
             <p style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '0 0 10px' }}>{iphoneNoBt ? 'On iPhone, open Klass Champ in the free Bluefy app to connect a strap. Or start without one.' : `Your heart rate is recorded through the ${cat.label.toLowerCase()} and the 1-min recovery is worked out for you.${isIosBluefy() ? ` ${BLUEFY_KEEP_OPEN}` : ''}`}</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
               {!iphoneNoBt && <button type="button" className="btn btn-primary" style={{ justifyContent: 'center', minHeight: 44 }} disabled={strapBusy}
-                onClick={async () => { setStrapBusy(true); const ok = await live.connect(); setStrapBusy(false); if (ok) begin(strapAsk) }}>{strapBusy ? 'Connecting…' : '🔗 Connect & start'}</button>}
+                onClick={async () => { setStrapBusy(true); const ok = await live.connect(); setStrapBusy(false); if (ok) begin(strapAsk) }}>{strapBusy ? 'Connecting…' : <><AppEmoji e="🔗" /> Connect &amp; start</>}</button>}
               <button type="button" className="btn" style={{ justifyContent: 'center', minHeight: 44, gridColumn: iphoneNoBt ? '1 / -1' : undefined }} onClick={() => begin(strapAsk)}>Start without strap</button>
             </div>
             {live.status && !live.connected && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '8px 0 0' }}>{live.status}</p>}
           </div>
         )}
-        {hrrMode === 'self' && live.connected && <p style={{ fontSize: 12, color: '#22B14C', margin: '6px 0' }}>❤️ {live.bpm ? `${live.bpm} bpm` : 'Strap connected'}{live.recording ? ' · recording' : ''}</p>}
+        {hrrMode === 'self' && live.connected && <p style={{ fontSize: 12, color: '#22B14C', margin: '6px 0' }}><AppEmoji e="❤️" /> {live.bpm ? `${live.bpm} bpm` : 'Strap connected'}{live.recording ? ' · recording' : ''}</p>}
         {tool?.startsWith?.('hrr-after:') ? createPortal(
           <HrrTestTool zIndex={700} variant="recovery" afterTest={tool.slice(10)} mode={hrrMode || 'coach'} studentId={studentId} studentName={studentName} onClose={() => { setTool(null); if (live.recording) live.stop() }}
             onResult={r => setVals(p => ({ ...p, [`HRR % (after ${tool.slice(10)})`]: String(r.pct) }))} />, document.body)
@@ -405,7 +406,7 @@ export function TestSessionModal({ studentId, studentName, onClose, onSaved, all
                 <div className="ts-one">
                   <input id={`ts-${t.name}`} type="number" inputMode="decimal" step="any" value={vals[t.name] ?? ''} onChange={e => setVals(p => ({ ...p, [t.name]: e.target.value }))} />
                   <span>{t.unit}</span>
-                  {(() => { const m = measureFor(t.name); return m && <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }} onClick={m.go}>{m.icon} {m.label}</button> })()}
+                  {(() => { const m = measureFor(t.name); return m && <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto', whiteSpace: 'nowrap' }} onClick={m.go}><AppEmoji e={m.icon} /> {m.label}</button> })()}
                 </div>
                 {cat.key === 'heart' && /^HRR (start|end) heart rate/.test(t.name) && parseFloat(vals[t.name]) > 0 && <div className="ts-hint" style={{ color: '#E24B4A' }}>{Math.round(parseFloat(vals[t.name]) / hrMax * 100)}% of max heart rate ({hrMax})</div>}
                 {hint}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import AppEmoji from '../../components/shared/AppEmoji.jsx'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../../lib/supabase.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
@@ -288,7 +289,7 @@ function ModuleCard({ mod, enabled, onToggle, children }) {
         display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', cursor: 'pointer',
         background: enabled ? mod.colour + '12' : 'var(--bg)',
       }}>
-        <span style={{ fontSize: 18 }}>{mod.icon}</span>
+        <span style={{ fontSize: 18 }}><AppEmoji e={mod.icon} /></span>
         <span style={{ fontSize: 14, fontWeight: 500, flex: 1 }}>{mod.label}</span>
         <div style={{
           width: 20, height: 20, borderRadius: '50%', border: `2px solid ${enabled ? mod.colour : 'var(--border-strong)'}`,
@@ -851,7 +852,7 @@ export default function FitToFight() {
                         border: `2px solid ${active ? '#8B5CF6' : complete ? '#8B5CF6' : 'var(--border-strong)'}`,
                         background: complete ? '#8B5CF612' : 'var(--bg-secondary)',
                       }}>
-                      <span style={{ fontSize: 18 }}>{cat.icon}</span>
+                      <span style={{ fontSize: 18 }}><AppEmoji e={cat.icon} /></span>
                       <span style={{ fontSize: 10, fontWeight: 500, textAlign: 'center', lineHeight: 1.2 }}>{cat.label}</span>
                     </button>
                   )
@@ -941,7 +942,7 @@ export default function FitToFight() {
                         border: `2px solid ${active ? '#0E9F6E' : complete ? '#0E9F6E' : 'var(--border-strong)'}`,
                         background: complete ? '#0E9F6E12' : 'var(--bg-secondary)',
                       }}>
-                      <span style={{ fontSize: 18 }}>{q.icon}</span>
+                      <span style={{ fontSize: 18 }}><AppEmoji e={q.icon} /></span>
                       <span style={{ fontSize: 10, fontWeight: 500, textAlign: 'center', lineHeight: 1.2 }}>{q.label}</span>
                     </button>
                   )
@@ -1252,7 +1253,7 @@ export default function FitToFight() {
                               <td style={{ textAlign: 'center' }}>
                                 <div style={{ display: 'flex', gap: 3, justifyContent: 'center', flexWrap: 'wrap' }}>
                                   {activeModules.map(m => (
-                                    <span key={m.key} title={m.label} style={{ fontSize: 14 }}>{m.icon}</span>
+                                    <span key={m.key} title={m.label} style={{ fontSize: 14 }}><AppEmoji e={m.icon} /></span>
                                   ))}
                                 </div>
                               </td>
@@ -1279,7 +1280,7 @@ export default function FitToFight() {
                                     if (!data) return null
                                     return (
                                       <div key={m.key} style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
-                                        <div style={{ fontSize: 12, fontWeight: 600, color: m.colour, marginBottom: 4 }}>{m.icon} {m.label}</div>
+                                        <div style={{ fontSize: 12, fontWeight: 600, color: m.colour, marginBottom: 4 }}><AppEmoji e={m.icon} /> {m.label}</div>
                                         <pre style={{ fontSize: 11, color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', fontFamily: 'var(--font-sans)', margin: 0 }}>
                                           {typeof data === 'string' ? data : JSON.stringify(data, null, 2)}
                                         </pre>

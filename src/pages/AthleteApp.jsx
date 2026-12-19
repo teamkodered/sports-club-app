@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react'
+import AppEmoji from '../components/shared/AppEmoji.jsx'
 import BringAFriend from '../components/shared/BringAFriend.jsx'
 import AwardsVote from '../components/shared/AwardsVote.jsx'
 import MonthlyReport from '../components/shared/MonthlyReport.jsx'
@@ -1211,14 +1212,14 @@ function ModuleButton({ b, sorted, moduleSubType, setModuleSubType, colour, setT
         )}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minWidth: 0 }}>
           {/* emoji above the name, so long names (Bodyweight, Stretch flows) never run into it */}
-          {isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, lineHeight: 1 }}>{b.icon}</span>}
+          {isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, lineHeight: 1 }}><AppEmoji e={b.icon} /></span>}
           {b.key !== 'test' && <span style={{ fontSize: large ? 14 : 9, fontWeight: 600, whiteSpace: 'nowrap' }}>{b.label}</span>}
           {b.key !== 'test' && currentSubType && <span style={{ fontSize: large ? 10 : 7, color: colour, fontWeight: 600, textAlign: 'center', lineHeight: 1.2 }}>{shortSubType(currentSubType)}</span>}
           {/* 🎯 this card is the month's Physical focus (centred under the name, like the other sections) */}
           {focus && <span className="neon-q-focus-row"><span className="neon-q-focus" aria-label="Monthly focus">🎯</span>{focus.sub && <span className="neon-q-focus-sub">{focus.sub}</span>}</span>}
           {canCycle && <span className="neon-type-dots" aria-hidden="true">{subTypeOptions.map(o => <i key={o} className={o === currentSubType ? 'on' : ''} />)}</span>}
         </div>
-        {!isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, flexShrink: 0 }}>{b.icon}</span>}
+        {!isPhysicalModule && <span style={{ fontSize: large ? 26 : 16, flexShrink: 0 }}><AppEmoji e={b.icon} /></span>}
       </button>
 
       {/* Right: recent/PB (or last-logged), tap to view results --
@@ -4281,7 +4282,7 @@ export default function AthleteApp() {
     const row = (t, first) => (
       <div key={t.id} style={{ padding: first ? 0 : '8px 0 0', borderTop: first ? 'none' : '1px solid #2A3138', marginTop: first ? 0 : 8 }}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: first ? 15 : 13 }}>
-          <span style={{ fontSize: first ? 20 : 16 }}>{t.icon}</span>
+          <span style={{ fontSize: first ? 20 : 16 }}><AppEmoji e={t.icon} /></span>
           <span style={{ flex: 1 }}>{t.text}{t.slot !== cur && <small style={{ display: 'block', fontSize: 10, color: '#9A9A9A' }}>from {SLOTS.find(s => s.key === t.slot)?.label.toLowerCase()}</small>}</span>
         </div>
         <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
@@ -4292,7 +4293,7 @@ export default function AthleteApp() {
         {slotMoveFor === t.id && (
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
             {SLOTS.map(sl => <button key={sl.key} type="button" className="btn btn-sm" style={{ borderColor: sl.key === t.slot ? '#F5C542' : undefined }}
-              onClick={async () => { await saveNotify({ moved: { ...notifyPrefs.moved, [t.id]: sl.key } }); setSlotMoveFor(null); flashSaved(`⏰ Moved to ${sl.label.toLowerCase()} (${notifyPrefs.times[sl.key]})`) }}>{sl.icon} {sl.label} {notifyPrefs.times[sl.key]}</button>)}
+              onClick={async () => { await saveNotify({ moved: { ...notifyPrefs.moved, [t.id]: sl.key } }); setSlotMoveFor(null); flashSaved(`⏰ Moved to ${sl.label.toLowerCase()} (${notifyPrefs.times[sl.key]})`) }}><AppEmoji e={sl.icon} /> {sl.label} {notifyPrefs.times[sl.key]}</button>)}
           </div>
         )}
       </div>
@@ -4300,7 +4301,7 @@ export default function AthleteApp() {
     return (
       <div className="card" style={{ marginBottom: 12, padding: 14, border: '1.5px solid #F5C542', boxShadow: '0 0 12px #F5C54233', background: '#14181C' }} data-tick={slotDismissTick}>
         <div style={{ display: 'flex', alignItems: 'center', marginBottom: slotShowAll ? 10 : 0 }}>
-          <b role="button" tabIndex={0} onClick={() => setSlotShowAll(v => !v)} style={{ cursor: 'pointer', flex: 1, fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase', color: '#F5C542' }}>{S.icon} {S.label} · {tasks.length} to do <span style={{ fontSize: 12, color: '#9A9A9A', fontStyle: 'normal' }}>{slotShowAll ? '▲' : '▼'}</span></b>
+          <b role="button" tabIndex={0} onClick={() => setSlotShowAll(v => !v)} style={{ cursor: 'pointer', flex: 1, fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 18, letterSpacing: 1, textTransform: 'uppercase', color: '#F5C542' }}><AppEmoji e={S.icon} /> {S.label} · {tasks.length} to do <span style={{ fontSize: 12, color: '#9A9A9A', fontStyle: 'normal' }}>{slotShowAll ? '▲' : '▼'}</span></b>
           <button type="button" className="btn btn-sm neon-opt" aria-label="Reminder times" onClick={() => { setAppSettingsOpen(true); setTimeout(() => document.querySelector('.kc-app-settings')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150) }}>⚙</button>
         </div>
         {/* starts folded: tap the title for the sections, tap a section for its tasks (one open at a time) */}
@@ -6563,7 +6564,7 @@ export default function AthleteApp() {
             <div role="dialog" aria-modal="true" onClick={() => setReminderPopup(null)} style={{ position: 'fixed', inset: 0, zIndex: 570, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '80px 16px 0' }}>
               <div className="card" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 380, padding: 18 }}>
                 <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 10 }}>🔔 Today</h3>
-                {reminderPopup.map((r, i) => <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 0', borderTop: i ? '1px solid var(--border)' : 'none', fontSize: 14 }}><span>{r.icon}</span><span>{r.text}</span></div>)}
+                {reminderPopup.map((r, i) => <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 0', borderTop: i ? '1px solid var(--border)' : 'none', fontSize: 14 }}><span><AppEmoji e={r.icon} /></span><span>{r.text}</span></div>)}
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
                   <label style={{ fontSize: 12, color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={!remindersOn} onChange={e => setReminders(!e.target.checked)} /> Turn reminders off</label>
                   <button type="button" className="btn btn-primary" style={{ marginLeft: 'auto' }} onClick={() => setReminderPopup(null)}>Got it</button>
@@ -6720,7 +6721,7 @@ export default function AthleteApp() {
                         style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: open ? 8 : 0, cursor: collapsible ? 'pointer' : undefined }}>
                         <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
                           {collapsible && <span style={{ display: 'inline-block', width: 14 }}>{open ? '▾' : '▸'}</span>}
-                          {cat.icon} {cat.key === 'stretches' ? 'Stretch ranges' : cat.key === 'wattbike' ? 'Single set' : cat.label}
+                          <AppEmoji e={cat.icon} /> {cat.key === 'stretches' ? 'Stretch ranges' : cat.key === 'wattbike' ? 'Single set' : cat.label}
                         </span>
                         {cat.key === 'jumps' && <button type="button" className="btn btn-sm" style={{ fontSize: 11, marginRight: 6 }} onClick={e => { e.stopPropagation(); setVideoTool({ mode: 'jump', label: v => `Save ${v} cm as Vertical Jump`, onSave: v => saveTestValue('Vertical Jump (distance)', String(v)) }) }}>📹 Measure from video</button>}
 {cat.key === 'jumps' && <button type="button" className="btn btn-sm" style={{ fontSize: 11, marginRight: 6 }} onClick={e => { e.stopPropagation(); setVideoTool({ mode: 'longjump', label: v => `Save ${v} cm as Long Jump`, onSave: v => saveTestValue('Long Jump (distance)', String(v)) }) }}>📹 Long jump</button>}
@@ -7190,7 +7191,7 @@ export default function AthleteApp() {
                           return (
                             <button key={c.key} type="button" className="btn btn-sm" onClick={() => openOnlyPhysicalPanel('run', on ? null : c.key)}
                               style={{ justifyContent: 'flex-start', gap: 6, minHeight: 44, background: on ? '#E6B80026' : undefined, borderColor: on ? '#E6B800' : c.done ? '#1D9E75' : undefined, color: 'var(--text)' }}>
-                              <span style={{ fontSize: 18 }}>{c.icon}</span><span style={{ flex: 1, textAlign: 'left' }}>{c.label}</span>{c.done && <span style={{ color: '#1D9E75' }}>✓</span>}
+                              <span style={{ fontSize: 18 }}><AppEmoji e={c.icon} /></span><span style={{ flex: 1, textAlign: 'left' }}>{c.label}</span>{c.done && <span style={{ color: '#1D9E75' }}>✓</span>}
                             </button>
                           )
                         })}
@@ -7354,7 +7355,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             background: complete ? '#1D9E7512' : 'var(--bg-secondary)',
                           }}>
                             <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.2 }}>{qName(qcfg, 'physical', grp.label)}</span>{pdpInfo('physical', `bw:${grp.key}`).links.length > 0 && <em className="neon-pdp-chip" aria-label="Linked to PDP">PDP</em>}
-                            <span style={{ fontSize: 22 }}>{grp.icon}</span>
+                            <span style={{ fontSize: 22 }}><AppEmoji e={grp.icon} /></span>
                             {active && !myFocus.physical && (
                               <span role="button" tabIndex={0} className="kc-setfocus" style={{ '--c': '#E6B800', display: 'block' }}
                                 onClick={e => { e.stopPropagation(); const mn = new Date().toLocaleDateString('en-GB', { month: 'long' }); if (confirm(`Make "${grp.label}" your ${mn} focus? It's locked in until the end of the month.`)) setMyFocus('physical', grp.label) }}>
@@ -7370,7 +7371,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                         <button key={key} className={`neon-q neon-q-physical${active ? ' is-active' : ''}${complete ? ' is-done' : ''}`} type="button" onClick={() => openOnlyPhysicalPanel('bodyweight', active ? null : key)}
                           style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '14px 8px', borderRadius: 'var(--radius)', cursor: 'pointer', fontFamily: 'var(--font-sans)', border: '2px solid var(--border)', background: 'var(--bg-secondary)' }}>
                           <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.2 }}>{tc.label}</span>
-                          <span style={{ fontSize: 22 }}>{tc.icon}</span>
+                          <span style={{ fontSize: 22 }}><AppEmoji e={tc.icon} /></span>
                         </button>
                       ) })}
                       {/* the open card's panel: full width, straight under the row the card is in */}
@@ -7780,7 +7781,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                           }}>
                             <QuestionProgressBarsVertical sectionKey="mentality" questionLabel={q.label} />{pdpInfo('mentality', q.key).links.length > 0 && <em className="neon-pdp-chip" aria-label="Linked to PDP">PDP</em>}{(q.key === 'meditation' || q.key === 'coldWater' || q.key === 'sleep') && (wearableSuggestionsFor(q.key).length > 0 || (q.key === 'sleep' && todaysWellbeing.sleep?.unconfirmed)) && <em className="neon-wear-chip" aria-label="Wearable suggestion available">⌚</em>}
                             <span style={{ flex: 1, fontSize: active ? 13 : 11, fontWeight: active ? 700 : 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.2 }}>{qName(qcfg, MENTALITY_KEYSET.has(q.key) ? 'mentality' : 'wellbeing', q.label)}</span>
-                            <span style={{ fontSize: active ? 26 : 20, flexShrink: 0 }}>{q.icon}</span>
+                            <span style={{ fontSize: active ? 26 : 20, flexShrink: 0 }}><AppEmoji e={q.icon} /></span>
                           </button>
                         )
                       })}
@@ -8121,7 +8122,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                           }}>
                             <QuestionProgressBarsVertical sectionKey="wellbeing" questionLabel={q.label} />{(q.key === 'meditation' || q.key === 'coldWater' || q.key === 'sleep') && (wearableSuggestionsFor(q.key).length > 0 || (q.key === 'sleep' && todaysWellbeing.sleep?.unconfirmed)) && <em className="neon-wear-chip" aria-label="Wearable suggestion available">⌚</em>}
                             <span style={{ flex: 1, fontSize: active ? 13 : 11, fontWeight: active ? 700 : 600, color: 'var(--text)', textAlign: 'center', lineHeight: 1.2 }}>{qName(qcfg, MENTALITY_KEYSET.has(q.key) ? 'mentality' : 'wellbeing', q.label)}</span>
-                            <span style={{ fontSize: active ? 26 : 20, flexShrink: 0 }}>{q.icon}</span>
+                            <span style={{ fontSize: active ? 26 : 20, flexShrink: 0 }}><AppEmoji e={q.icon} /></span>
                           </button>
                         )
                       })}
@@ -8455,7 +8456,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                     border: `1px solid ${l.colour}30`, borderRadius: 'var(--border-radius-lg)',
                     cursor: 'pointer', fontFamily: 'var(--font-sans)',
                   }}>
-                    <span className="neon-emoji" style={{ fontSize: 24 }}>{l.icon}</span><NeonTileIcon name={l.label} />
+                    <span className="neon-emoji" style={{ fontSize: 24 }}><AppEmoji e={l.icon} /></span><NeonTileIcon name={l.label} />
                     <span style={{ fontSize: 12, fontWeight: 500, color: l.colour }}>{l.label}</span>
                   </button>
                 ))}
@@ -8512,7 +8513,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                   )}
                   {remindersOn && SLOTS.map(sl => (
                     <div key={sl.key} className="kc-app-setting" style={{ cursor: 'default', opacity: notifyPrefs.off[sl.key] ? 0.5 : 1 }}>
-                      <span>{sl.icon} {sl.label}<small>tap the time to change it</small></span>
+                      <span><AppEmoji e={sl.icon} /> {sl.label}<small>tap the time to change it</small></span>
                       <input type="time" value={notifyPrefs.times[sl.key]} onChange={e => e.target.value && saveNotify({ times: { ...notifyPrefs.times, [sl.key]: e.target.value } })}
                         style={{ width: 96, padding: '6px 8px', borderRadius: 6, border: '1px solid #2A3138', background: '#0B0D10', color: 'var(--text)', fontSize: 14 }} />
                       <b role="button" tabIndex={0} style={{ cursor: 'pointer', marginLeft: 8 }} onClick={() => saveNotify({ off: { ...notifyPrefs.off, [sl.key]: !notifyPrefs.off[sl.key] } })}>{notifyPrefs.off[sl.key] ? 'OFF' : 'ON'}</b>
@@ -9797,7 +9798,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
               return (
                 <div key={p.key} className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, borderLeft: `3px solid ${p.colour}` }}>
                   <div>
-                    <div style={{ fontSize: 14, fontWeight: 600 }}>{p.icon} {p.label}</div>
+                    <div style={{ fontSize: 14, fontWeight: 600 }}><AppEmoji e={p.icon} /> {p.label}</div>
                     {conn ? (
                       <div style={{ fontSize: 11, color: conn.status === 'needs_reauth' ? '#E24B4A' : '#1D9E75' }}>
                         {conn.status === 'needs_reauth' ? '⚠️ Needs reconnecting' : '✓ Connected'}
@@ -9874,7 +9875,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
               <div onClick={() => setWearableSetup(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 250, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
                 <div className="card" onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: 'calc(var(--kc-vh, 1vh) * 88)', overflowY: 'auto', borderRadius: '16px 16px 0 0' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                    <h3 style={{ fontSize: 15, fontWeight: 700 }}>{p.icon} Set up {p.label}</h3>
+                    <h3 style={{ fontSize: 15, fontWeight: 700 }}><AppEmoji e={p.icon} /> Set up {p.label}</h3>
                     <button className="btn btn-sm" onClick={() => setWearableSetup(null)}>✕</button>
                   </div>
                   <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
