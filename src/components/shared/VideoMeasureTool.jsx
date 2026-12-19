@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import JumpCam, { jumpCamSupported } from './JumpCam.jsx'
 import { keepMedia } from '../../lib/filePick.js'
 
 // Measure from a phone video (Oct 2026):
@@ -36,6 +37,7 @@ export default function VideoMeasureTool({ mode: modeProp = 'jump', defaultDista
   const [ljStep, setLjStep] = useState('scale') // scale | toe | heel
   const [ljPts, setLjPts] = useState({ scale: [], toe: null, heel: null })
   const [ljRef, setLjRef] = useState('100')
+  const [cam, setCam] = useState(false)   // 📹 View iT cam open
   useEffect(() => () => { if (url && url.startsWith('blob:')) URL.revokeObjectURL(url) }, [url])
 
   const isJump = mode === 'jump'
@@ -115,10 +117,17 @@ export default function VideoMeasureTool({ mode: modeProp = 'jump', defaultDista
                 'Start recording, stand still for a second, jump, land, stop recording.',
               ]).map((t, i) => <li key={i} style={{ marginBottom: 4 }}>{t}</li>)}
             </ol>
-            <label style={{ ...btn, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', boxSizing: 'border-box', height: 52, fontSize: 16, fontWeight: 800, background: '#E24B4A', borderColor: '#E24B4A', color: '#fff' }}>
-              ● Start recording
+            {jumpCamSupported() && (
+              <button type="button" onClick={() => setCam(true)} style={{ ...btn, width: '100%', height: 52, fontSize: 16, fontWeight: 800, background: '#E24B4A', borderColor: '#E24B4A', color: '#fff' }}>
+                📹 Open View iT cam
+              </button>
+            )}
+            <label style={{ ...btn, marginTop: jumpCamSupported() ? 8 : 0, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', boxSizing: 'border-box', ...(jumpCamSupported() ? {} : { height: 52, fontSize: 16, fontWeight: 800, background: '#E24B4A', borderColor: '#E24B4A', color: '#fff' }) }}>
+              {jumpCamSupported() ? 'Use the phone camera app instead (Slo-mo)' : '● Start recording'}
               <input type="file" accept="video/*" capture="environment" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) { onFile?.(f); setUrl(URL.createObjectURL(f)); setA(null); setB(null) } }} />
             </label>
+            {cam && <JumpCam kind={isLong ? 'longjump' : 'jump'} zIndex={(zIndex || 480) + 50} onClose={() => setCam(false)}
+              onDone={(f, camFps) => { setCam(false); onFile?.(f); setFps([30, 60, 120, 240].reduce((b, v) => Math.abs(v - camFps) < Math.abs(b - camFps) ? v : b, 30)); setSlow(1); setUrl(URL.createObjectURL(f)); setA(null); setB(null) }} />}
             <p style={{ fontSize: 12, color: 'var(--text-tertiary, #9A9A9A)', margin: '8px 0 0' }}>After you stop, the video opens here -- step to the {isLong ? 'take-off and landing frames' : 'take-off and landing frames'} and the {isLong ? 'distance' : 'height'} is worked out.</p>
             <label style={{ ...btn, marginTop: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', boxSizing: 'border-box' }}>
               Or choose a video already filmed
@@ -149,7 +158,7 @@ export default function VideoMeasureTool({ mode: modeProp = 'jump', defaultDista
           <>
             <div style={{ position: 'relative', width: `min(100%, calc(45vh * ${vdim.w / vdim.h}))`, aspectRatio: `${vdim.w} / ${vdim.h}`, margin: '0 auto', background: '#000', borderRadius: 8, overflow: 'hidden' }}>
               <video ref={videoRef} src={url} playsInline muted preload="auto"
-                onLoadedMetadata={e => { const v = e.currentTarget; setDur(v.duration || 0); if (v.videoWidth && v.videoHeight) setVdim({ w: v.videoWidth, h: v.videoHeight }) }}
+                onLoadedMetadata={e => { const v = e.currentTarget; if (v.duration === Infinity) { const fix = () => { v.removeEventListener('timeupdate', fix); setDur(v.duration || 0); v.currentTime = 0 }; v.addEventListener('timeupdate', fix); v.currentTime = 1e7 } setDur(Number.isFinite(v.duration) ? v.duration : 0); if (v.videoWidth && v.videoHeight) setVdim({ w: v.videoWidth, h: v.videoHeight }) }}
                 onTimeUpdate={e => setT(e.currentTarget.currentTime)} onEnded={() => setPlaying(false)}
                 style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block' }} />
               {isLong && (
