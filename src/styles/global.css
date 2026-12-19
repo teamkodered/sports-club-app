@@ -1845,6 +1845,10 @@ tr.kc-flash-row > td { animation: kcFlashRow 1.6s ease 2; }
 /* test session: test pills A-Z in even columns */
 .ts-cats { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; overflow: visible !important; }
 .ts-cats button { width: 100%; justify-content: center; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* bigger test buttons: taller, larger text + icon, long names wrap onto 2 lines instead of '…' */
+.ts-cats { gap: 8px !important; }
+.ts-cats button { height: auto !important; min-height: 62px; padding: 8px 10px !important; border-radius: 14px !important; font-size: 16px !important; font-weight: 600; white-space: normal !important; line-height: 1.15; display: flex; align-items: center; gap: 8px; }
+.ts-cats button > svg, .ts-cats button > img { width: 28px !important; height: 28px !important; }
 
 /* HRR test: compact method / timer buttons and tighter boxes */
 .ts-hrr-btn { font-size: 15px !important; min-height: 42px !important; padding: 6px 12px !important; line-height: 1.2; }

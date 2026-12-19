@@ -15,7 +15,7 @@ import { keepMedia } from '../../lib/filePick.js'
 const G = 9.81
 const fmt = (n, d = 2) => (n == null || isNaN(n) ? '—' : Number(n).toFixed(d))
 
-export default function VideoMeasureTool({ mode: modeProp = 'jump', defaultDistance = '', saveLabel, onResult, onClose, initialUrl = null, switchable = false, zIndex = 480, onCount, onReps, onFile }) {
+export default function VideoMeasureTool({ mode: modeProp = 'jump', defaultDistance = '', saveLabel, onResult, onClose, initialUrl = null, switchable = false, zIndex = 480, onCount, onReps, onFile, record = false }) {
   // initialUrl: measure an already-uploaded video (opened from the media viewer); switchable: Jump / Sprint / Punch toggle
   const [mode, setMode] = useState(modeProp)
   const videoRef = useRef(null)
@@ -94,7 +94,38 @@ export default function VideoMeasureTool({ mode: modeProp = 'jump', defaultDista
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: 14 }}>
-        {!url ? (
+        {!url && record && (isJump || isLong) ? (
+          // ● Record now: set-up steps for an accurate reading, then straight into the camera
+          <div>
+            <div style={{ fontSize: 16, fontWeight: 800, marginBottom: 8 }}>Set up for an accurate {isLong ? 'long jump' : 'vertical jump'} reading</div>
+            <ol style={{ fontSize: 14, lineHeight: 1.5, margin: '0 0 14px', paddingLeft: 20 }}>
+              {(isLong ? [
+                'Phone side-on to the jump, level with the middle of it, about 3–4 m away at hip height.',
+                'Keep the phone still -- on a stand, a bench, or held against something.',
+                'Get the take-off line AND the landing area in the picture.',
+                'Lay a tape measure or something of a known length (e.g. 1 m) flat on the floor in view -- it sets the scale. You’ll enter its length after.',
+                'Good light, nothing in front of the jumper.',
+                'Start recording, then: feet behind the line, two-foot take-off, stick the landing and hold it for a second. Stop recording.',
+              ] : [
+                'Phone side-on, about 2–3 m away at hip height.',
+                'Keep the phone still -- on a stand, a bench, or held against something.',
+                'Whole body in view with the feet and floor clearly visible.',
+                'Use Slo-mo if your camera offers it (more frames = more accurate). Normal video still works.',
+                'Hands on hips (or as your test says), no tuck -- legs straight in the air, land on the same spot.',
+                'Start recording, stand still for a second, jump, land, stop recording.',
+              ]).map((t, i) => <li key={i} style={{ marginBottom: 4 }}>{t}</li>)}
+            </ol>
+            <label style={{ ...btn, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', boxSizing: 'border-box', height: 52, fontSize: 16, fontWeight: 800, background: '#E24B4A', borderColor: '#E24B4A', color: '#fff' }}>
+              ● Start recording
+              <input type="file" accept="video/*" capture="environment" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) { onFile?.(f); setUrl(URL.createObjectURL(f)); setA(null); setB(null) } }} />
+            </label>
+            <p style={{ fontSize: 12, color: 'var(--text-tertiary, #9A9A9A)', margin: '8px 0 0' }}>After you stop, the video opens here -- step to the {isLong ? 'take-off and landing frames' : 'take-off and landing frames'} and the {isLong ? 'distance' : 'height'} is worked out.</p>
+            <label style={{ ...btn, marginTop: 10, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%', boxSizing: 'border-box' }}>
+              Or choose a video already filmed
+              <input type="file" accept="video/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; if (f) { onFile?.(f); setUrl(URL.createObjectURL(f)); setA(null); setB(null) } }} />
+            </label>
+          </div>
+        ) : !url ? (
           <div>
             <p style={{ fontSize: 14, lineHeight: 1.5, marginBottom: 12 }}>
               {isJump
