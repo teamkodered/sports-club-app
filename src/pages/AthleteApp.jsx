@@ -3761,7 +3761,7 @@ export default function AthleteApp() {
         if (!monthT) continue
         const n = questionLabel
           ? sessions.filter(s => s.session_date >= from).reduce((sum, s) => sum + questionLoggedCount(key, questionLabel, s), 0)
-          : sessions.filter(s => s.session_date >= from && SECTION_FIELD_CHECK[key]?.(s)).length
+          : sessions.filter(s => s.session_date >= from).reduce((sum, s) => sum + countSectionDoneForDay(key, s, false), 0)   // a whole-section target counts questions done, so '2 per day' = 2 questions a day
         done += Math.min(n, monthT); target += monthT
       }
       out[key] = target > 0 ? { done: Math.round(done), target: Math.round(target) } : null

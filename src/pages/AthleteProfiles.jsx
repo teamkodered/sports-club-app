@@ -3799,6 +3799,7 @@ export default function AthleteProfiles() {
         const monthT = Math.max(0, ...Object.values(resolved).map(t => { const f = parseFrequencyTarget(t.target_value); return f.targetNum * (scale[f.period] || 0) }))
         if (!monthT) continue
         const n = (() => { const section = DASHBOARD_SECTIONS.find(sec => sec.key === key); const subs = section ? (questionLabel ? section.subItems.filter(sub => sub.label === questionLabel) : section.subItems) : []
+          if (!questionLabel) return f2fData.filter(s => s.session_date >= from).reduce((sum, s) => sum + countSectionDoneForDay(key, s, false), 0)
           return f2fData.filter(s => s.session_date >= from).reduce((sum, s) => sum + subs.reduce((a, sub) => a + subItemCountInSession(sub, s), 0), 0) })()
         done += Math.min(n, monthT); target += monthT
       }
