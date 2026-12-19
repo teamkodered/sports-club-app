@@ -3774,6 +3774,38 @@ export default function AthleteProfiles() {
   // number -- used to show 3 individual progress bars rather than a
   // single "X/Y" badge. Targets set for "year" aren't shown here since
   // there are only 3 bars (D/W/M).
+  // 🧍 character fill (monthly): each section = what's been done this month against the coach's targets for
+  // that section, with every target scaled to a month (a day target x days in the month, a week target x
+  // weeks in the month). Each question counts up to its own target, so over-doing one can't fill the section.
+  // null = no coach target in that section (the figure falls back to days logged).
+  function monthlyTargetFill() {
+    const now = new Date(), dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+    const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]
+    const scale = { day: dim, week: dim / 7, month: 1, year: 1 / 12 }
+    const out = {}
+    for (const key of ['technique', 'mentality', 'tactical', 'wellbeing', 'physical']) {
+      const byQuestion = {}
+      teamTargets.filter(t => t.section_key === key).forEach(t => { (byQuestion[t.question_label || ''] ||= []).push(t) })
+      let done = 0, target = 0
+      for (const [questionLabel, rows] of Object.entries(byQuestion)) {
+        const resolved = {}
+        rows.forEach(t => {
+          const f = parseFrequencyTarget(t.target_value); if (!f) return
+          if (resolved[f.period]?.student_id === selected?.id) return
+          if (t.student_id && t.student_id !== selected?.id) return
+          resolved[f.period] = t
+        })
+        // one question with a day AND a week target: use the bigger monthly amount, not both added
+        const monthT = Math.max(0, ...Object.values(resolved).map(t => { const f = parseFrequencyTarget(t.target_value); return f.targetNum * (scale[f.period] || 0) }))
+        if (!monthT) continue
+        const n = (() => { const section = DASHBOARD_SECTIONS.find(sec => sec.key === key); const subs = section ? (questionLabel ? section.subItems.filter(sub => sub.label === questionLabel) : section.subItems) : []
+          return f2fData.filter(s => s.session_date >= from).reduce((sum, s) => sum + subs.reduce((a, sub) => a + subItemCountInSession(sub, s), 0), 0) })()
+        done += Math.min(n, monthT); target += monthT
+      }
+      out[key] = target > 0 ? { done: Math.round(done), target: Math.round(target) } : null
+    }
+    return out
+  }
   function getCoachSectionProgressByPeriod(sectionKey) {
     const section = DASHBOARD_SECTIONS.find(sec => sec.key === sectionKey)
     if (!section) return { day: { done: 0, target: 0 }, week: { done: 0, target: 0 }, month: { done: 0, target: 0 } }
@@ -10606,7 +10638,7 @@ export default function AthleteProfiles() {
 
                   {/* New layout (same as the athlete app): boxer figure + square section buttons; each section opens
                       exactly as before -- every question, entry, PDP list, result and focus picker unchanged */}
-                  <BodyHome key={selected?.id} sessions={f2fData} gender={selected?.gender}
+                  <BodyHome key={selected?.id} sessions={f2fData} gender={selected?.gender} targetFill={monthlyTargetFill()}
                     openKey={showTechniqueSection ? 'technique' : showMentalitySection ? 'mentality' : showTacticalSection ? 'tactical' : showWellbeingSection ? 'wellbeing' : showPhysicalSection ? 'physical' : null} />
                   <div ref={quadRef} className={`neon-pillar-quad${(showPhysicalSection || showTechniqueSection || showTacticalSection || showMentalitySection) ? ' has-open' : ''}${showMentalitySection ? ' z-tl' : showTacticalSection ? ' z-tr' : showTechniqueSection ? ' z-bl' : showPhysicalSection ? ' z-br' : ''}`} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, alignItems: 'start', width: '100%' }}>
                   <div ref={physicalSectionRef} className={showPhysicalSection ? 'neon-opens-up' : undefined} style={{ order: showPhysicalSection ? 11 : 4, display: 'flex', flexDirection: 'column-reverse', alignItems: 'center', minWidth: 0, gridColumn: showPhysicalSection ? '1 / -1' : (showTechniqueSection ? '2' : 'auto') }}>

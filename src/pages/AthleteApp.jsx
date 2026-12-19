@@ -3735,6 +3735,39 @@ export default function AthleteApp() {
     }
     return questionLogged(sectionKey, questionLabel, s) ? 1 : 0
   }
+  // 🧍 character fill (monthly): each section = what's been done this month against the coach's targets for
+  // that section, with every target scaled to a month (a day target x days in the month, a week target x
+  // weeks in the month). Each question counts up to its own target, so over-doing one can't fill the section.
+  // null = no coach target in that section (the figure falls back to days logged).
+  function monthlyTargetFill() {
+    const now = new Date(), dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+    const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]
+    const scale = { day: dim, week: dim / 7, month: 1, year: 1 / 12 }
+    const out = {}
+    for (const key of ['technique', 'mentality', 'tactical', 'wellbeing', 'physical']) {
+      const byQuestion = {}
+      sectionTargets.filter(t => t.section_key === key).forEach(t => { (byQuestion[t.question_label || ''] ||= []).push(t) })
+      let done = 0, target = 0
+      for (const [questionLabel, rows] of Object.entries(byQuestion)) {
+        const resolved = {}
+        rows.forEach(t => {
+          const f = parseFrequencyTarget(t.target_value); if (!f) return
+          if (resolved[f.period]?.student_id === student?.id) return
+          if (t.student_id && t.student_id !== student?.id) return
+          resolved[f.period] = t
+        })
+        // one question with a day AND a week target: use the bigger monthly amount, not both added
+        const monthT = Math.max(0, ...Object.values(resolved).map(t => { const f = parseFrequencyTarget(t.target_value); return f.targetNum * (scale[f.period] || 0) }))
+        if (!monthT) continue
+        const n = questionLabel
+          ? sessions.filter(s => s.session_date >= from).reduce((sum, s) => sum + questionLoggedCount(key, questionLabel, s), 0)
+          : sessions.filter(s => s.session_date >= from && SECTION_FIELD_CHECK[key]?.(s)).length
+        done += Math.min(n, monthT); target += monthT
+      }
+      out[key] = target > 0 ? { done: Math.round(done), target: Math.round(target) } : null
+    }
+    return out
+  }
   function getSectionProgress(sectionKey) {
     // Group every target row for this section by question (blank key =
     // a whole-section target). A question can have more than one target
@@ -7143,7 +7176,7 @@ export default function AthleteApp() {
                     {/* 🎭 a show open for sign-ups */}
                     <ShowSignupCard studentIds={[student?.id]} />
                     {/* New home: boxer figure + square section buttons (the section tiles below open from the squares) */}
-                    <BodyHome sessions={sessions} gender={student?.gender}
+                    <BodyHome sessions={sessions} gender={student?.gender} targetFill={monthlyTargetFill()}
                       openKey={showTechniqueSection ? 'technique' : showMentalitySection ? 'mentality' : showTacticalSection ? 'tactical' : showWellbeingSection ? 'wellbeing' : showPhysicalSection ? 'physical' : null} />
                     <div ref={quadRef} className={`neon-pillar-quad${(showPhysicalSection || showTechniqueSection || showTacticalSection || showMentalitySection) ? ' has-open' : ''}${showMentalitySection ? ' z-tl' : showTacticalSection ? ' z-tr' : showTechniqueSection ? ' z-bl' : showPhysicalSection ? ' z-br' : ''}`} style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, alignItems: 'start', width: '100%' }}>
                     <div ref={physicalSectionRef} className={showPhysicalSection ? 'neon-opens-up' : undefined} style={{ order: showPhysicalSection ? 11 : 4, display: 'flex', flexDirection: 'column-reverse', alignItems: 'center', minWidth: 0, gridColumn: showPhysicalSection ? '1 / -1' : (showTechniqueSection ? '2' : 'auto') }}>

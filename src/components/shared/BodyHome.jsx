@@ -44,7 +44,7 @@ const secHas = (s, w) => {
 }
 const tileEl = s => document.querySelector(`.neon-pillar.${s.tile}`)
 
-export default function BodyHome({ sessions = [], gender, openKey }) {
+export default function BodyHome({ sessions = [], gender, openKey, targetFill = null }) {
   // Typing in a box inside a section: once the keyboard is up, bring the box into the visible part of the screen
   // (iPhones / Android don't always do it for boxes in the floating section)
   useEffect(() => {
@@ -153,20 +153,29 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
     if (i >= 0) { document.body.style.setProperty('--kc-bh-top', `${i * 62}px`); document.body.style.setProperty('--kc-bh-c', SECS[i].colour) }
   }, [openKey])
 
-  // this week's progress per section: days (Mon -> today) with something logged, out of 5
+  // this MONTH's progress per section (fills over the month, resets on the 1st):
+  // % of the coach's targets for that section (targetFill, scaled to the month). A section with no coach
+  // target falls back to days with something logged, out of 5 a week across the month.
+  const tfKey = JSON.stringify(targetFill || {})
   const prog = useMemo(() => {
     const now = new Date(), mon = new Date(now); mon.setDate(now.getDate() - ((now.getDay() + 6) % 7)); mon.setHours(0, 0, 0, 0)
+    const first = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]
+    const dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+    const monthList = (sessions || []).filter(s => s.session_date >= first)
     const from = mon.toISOString().split('T')[0]
     const week = (sessions || []).filter(s => s.session_date >= from)
-    const out = {}, days = {}
+    const out = {}, days = {}, basis = {}
     for (const s of SECS) {
       const hit = week.filter(w => secHas(s, w))
-      out[s.key] = Math.min(1, hit.length / 5)
+      const tf = targetFill?.[s.key]
+      if (tf && tf.target > 0) { out[s.key] = Math.min(1, tf.done / tf.target); basis[s.key] = 'target' }
+      else { out[s.key] = Math.min(1, new Set(monthList.filter(w => secHas(s, w)).map(w => w.session_date)).size / (dim / 7 * 5)); basis[s.key] = 'days' }
       days[s.key] = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = new Date(mon); d.setDate(mon.getDate() + i); const k = d.toISOString().split('T')[0]; return hit.some(w => w.session_date === k) })
     }
     out.__days = days
+    out.__basis = basis
     return out
-  }, [sessions])
+  }, [sessions, tfKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const overall = Math.round(SECS.reduce((a, s) => a + prog[s.key], 0) / SECS.length * 100)
 
   // 🔥 streaks + best month per section. A month's % = days with something logged in that section, out of
@@ -385,7 +394,7 @@ export default function BodyHome({ sessions = [], gender, openKey }) {
                 style={{ all: 'unset', cursor: 'pointer', position: 'absolute', left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%`, clipPath: clipOf(s.regions[i]) }} />
             )))}
           </div>
-          <div className="kc-bh-tot">Week · {overall}% overall</div>
+          <div className="kc-bh-tot">{new Date().toLocaleDateString('en-GB', { month: 'long' })} · {overall}% of {SECS.every(s => prog.__basis?.[s.key] === 'target') ? 'coach targets' : 'target'}</div>
         </div>
       )}
     </>
