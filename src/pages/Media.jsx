@@ -12,6 +12,7 @@ import ViewIt from './ViewIt.jsx'
 import Study from './Study.jsx'
 import AthleteMedia from '../components/media/AthleteMedia.jsx'
 import DriveLinker from '../components/media/DriveLinker.jsx'
+import OpponentsMedia from '../components/media/OpponentsMedia.jsx'
 import { loadCalendarItems } from '../lib/footageEvents.js'
 
 // Shared entry point for CCTV, Uploads, and View IT -- deliberately
@@ -157,6 +158,7 @@ export default function Media() {
         <button className={openTab === 'uploads' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('uploads')}>⬆️ Uploads {openTab === 'uploads' ? '▾' : '▸'}</button>
         <button className={openTab === 'view-it' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('view-it')}>🥊 View IT {openTab === 'view-it' ? '▾' : '▸'}</button>
         <button className={openTab === 'study' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('study')}>📚 Study {openTab === 'study' ? '▾' : '▸'}</button>
+        <button className={openTab === 'opponents' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('opponents')}>👤 Opponents {openTab === 'opponents' ? '▾' : '▸'}</button>
         {isAdmin && <button className={openTab === 'drive' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('drive')}>🟢 Google Drive {openTab === 'drive' ? '▾' : '▸'}</button>}
         {isAdmin && <button className={openTab === 'athlete-access' ? 'btn btn-primary' : 'btn'} onClick={() => toggleTab('athlete-access')}>👀 Athlete access {openTab === 'athlete-access' ? '▾' : '▸'}</button>}
       </div>
@@ -167,6 +169,7 @@ export default function Media() {
       {openTab === 'cctv' && <CctvViewer embedded />}
       {openTab === 'uploads' && <Uploads {...sharedProps} />}
       {openTab === 'view-it' && <ViewIt embedded {...sharedProps} />}
+      {openTab === 'opponents' && <OpponentsMedia students={students} />}
       {openTab === 'study' && <Study studyFootage={studyFootage} students={students} studentName={studentName} load={load} startUpload={startUpload} startBulkUpload={startBulkUpload} />}
     </div>
   )

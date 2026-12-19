@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
-import BoutsMatcher, { linkBout, linkOrAddBout, PickAthlete, buildMatcher } from './BoutsMatcher.jsx'
+import BoutsMatcher, { linkBout, linkOrAddBout, PickAthlete, buildMatcher, OpponentPicker } from './BoutsMatcher.jsx'
 import { scanBatch } from '../../lib/faceScan.js'
 
 // 📚 Media library: the club's Dropbox photos and videos, browsed and checked here.
@@ -48,6 +48,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   const [viewing, setViewing] = useState(null)
   const [tagFor, setTagFor] = useState(null)       // array of item ids to tag
   const [boutFor, setBoutFor] = useState(null)     // video being added to an athlete's 🥊 Fights
+  const [oppFor, setOppFor] = useState(null)       // video being added to 👤 Opponents (athletes / team)
   const thumbAsked = useRef(new Set())
   const [scan, setScan] = useState(null)          // { done, left, running }
   const scanStop = useRef(false)
@@ -335,6 +336,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
               )}
               {usable(viewing) && <button className="btn btn-sm" onClick={async () => { try { window.open((await dbx('link', { path: viewing.path })).url, '_blank') } catch (e) { alert(e.message) } }}>⬇ Original</button>}
               {viewing.kind === 'video' && <button className="btn btn-sm" onClick={() => setBoutFor(viewing)}>🥊 Add to athlete’s Fights</button>}
+              {viewing.kind === 'video' && <button className="btn btn-sm" onClick={() => setOppFor(viewing)}>👤 Add to Opponents</button>}
               <button className="btn btn-sm" onClick={() => { bin([viewing.id], viewing.status !== 'binned'); setViewing(null) }}>{viewing.status === 'binned' ? 'Restore' : '🗑 Bin'}</button>
             </div>
           </div>
@@ -355,6 +357,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           catch (e) { alert('Tagged, but not added to Fights: ' + e.message) }
           if (added) alert(`✓ Tagged and added to ${added === 1 ? 'the athlete’s' : 'the athletes’'} 🥊 Fights.`)
         }} />}
+      {oppFor && <OpponentPicker students={students} item={oppFor} onClose={() => setOppFor(null)} />}
       {boutFor && <PickAthlete students={students} title="Add this video to whose 🥊 Fights?" onClose={() => setBoutFor(null)}
         onPick={async id => { const it = boutFor; setBoutFor(null)
           try { await linkBout(it, [id]); alert('✓ Added. They can watch it in their 🥊 Fights (played from Dropbox, nothing copied).') }

@@ -84,6 +84,65 @@ export async function linkOrAddBout(it, studentIds) {
   return rows.length
 }
 
+// 👤 Opponent footage (Dec 2026): a video of someone our athletes may fight. One coach-only link per
+// video (tag "Opponent"), shown in each chosen athlete's 👤 Opponents folder, and -- with the "Team"
+// tag -- in Media › 👤 Opponents › Team for everyone on the coaching side. Athletes never see it
+// unless a coach switches it on. Nothing is copied (plays from Dropbox).
+export async function addOpponent(it, { studentIds = [], team = false }) {
+  const { data: ex } = await supabase.from('fight_footage').select('id, tags')
+    .eq('source', 'dropbox').eq('source_ref', it.dropbox_id).contains('tags', ['Opponent']).limit(1)
+  let fid = ex?.[0]?.id
+  if (!fid) {
+    const tags = ['Opponent', ...(team ? ['Team'] : []), ...(it.event_name ? [it.event_name] : [])]
+    const { data, error } = await supabase.from('fight_footage').insert({
+      title: boutTitle(it), kind: 'fight', source: 'dropbox', source_ref: it.dropbox_id,
+      access_mode: 'coach_only', published: true, tags, uploaded_at: it.taken_at || new Date().toISOString(),
+    }).select('id')
+    if (error || !data?.length) throw new Error(error?.message || 'not saved (no permission?)')
+    fid = data[0].id
+  } else if (team && !(ex[0].tags || []).includes('Team')) {
+    const { error } = await supabase.from('fight_footage').update({ tags: [...ex[0].tags, 'Team'] }).eq('id', fid)
+    if (error) throw new Error(error.message)
+  }
+  if (studentIds.length) {
+    const { data: on } = await supabase.from('fight_footage_athletes').select('student_id').eq('footage_id', fid)
+    const have = new Set((on || []).map(r => r.student_id))
+    const rows = studentIds.filter(id => !have.has(id)).map(student_id => ({ footage_id: fid, student_id }))
+    if (rows.length) { const { error } = await supabase.from('fight_footage_athletes').insert(rows); if (error) throw new Error(error.message) }
+  }
+  return fid
+}
+
+export function OpponentPicker({ students, item, onClose }) {
+  const [q, setQ] = useState('')
+  const [done, setDone] = useState([])     // labels added this time
+  const [busy, setBusy] = useState(false)
+  const list = Object.values(students).filter(s => nameOf(s) && (!q.trim() || nameOf(s).toLowerCase().includes(q.trim().toLowerCase())))
+    .sort((a, b) => nameOf(a).localeCompare(nameOf(b))).slice(0, 40)
+  async function add(opts, label) {
+    setBusy(true)
+    try { await addOpponent(item, opts); setDone(d => [...d, label]) } catch (e) { alert('Not added: ' + e.message) }
+    setBusy(false)
+  }
+  return (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 1100, background: 'rgba(0,0,0,0.7)', padding: 12, overflowY: 'auto' }} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="card" style={{ maxWidth: 440, margin: '40px auto', padding: 14 }}>
+        <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}><b style={{ flex: 1 }}>👤 Add to Opponents</b><button className="btn btn-sm" onClick={onClose}>Done</button></div>
+        <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 8 }}>Coach only. Athletes don’t see opponent footage unless a coach switches it on. Plays from Dropbox — nothing is copied.</div>
+        <button className="btn btn-primary" disabled={busy || done.includes('Team')} style={{ width: '100%', marginBottom: 10 }} onClick={() => add({ team: true }, 'Team')}>
+          {done.includes('Team') ? '✓ Added to Team opponents' : '🛡 Team opponents (whole team)'}
+        </button>
+        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 4 }}>…and/or an athlete’s Opponents:</div>
+        <input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Type a name…" style={{ width: '100%', fontSize: 15, padding: 8, marginBottom: 8 }} />
+        {list.map(s => {
+          const on = done.includes(s.id)
+          return <button key={s.id} className="btn" disabled={busy || on} style={{ width: '100%', justifyContent: 'flex-start', marginBottom: 4 }} onClick={() => add({ studentIds: [s.id] }, s.id)}>{on ? '✓ ' : ''}{nameOf(s)}</button>
+        })}
+      </div>
+    </div>
+  )
+}
+
 export default function BoutsMatcher({ students, onOpen }) {
   const [items, setItems] = useState(null)
   const [linked, setLinked] = useState(new Map())   // media_item_id -> footage id
