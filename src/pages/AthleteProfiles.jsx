@@ -3774,14 +3774,19 @@ export default function AthleteProfiles() {
   // number -- used to show 3 individual progress bars rather than a
   // single "X/Y" badge. Targets set for "year" aren't shown here since
   // there are only 3 bars (D/W/M).
-  // 🧍 character fill (monthly): each section = what's been done this month against the coach's targets for
-  // that section, with every target scaled to a month (a day target x days in the month, a week target x
-  // weeks in the month). Each question counts up to its own target, so over-doing one can't fill the section.
+  // 🧍 character fill (monthly): each section = this month's work against the coach's targets, counted in each
+  // target's OWN period and capped there -- "2 a week" means up to 2 count in each week (part weeks at the
+  // start / end of the month scaled to their days), "1 a day" up to 1 each day. So it can only be full by
+  // keeping it up all month. Extra entries still score points, they just don't fill the figure.
   // null = no coach target in that section (the figure falls back to days logged).
   function monthlyTargetFill() {
-    const now = new Date(), dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-    const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]
-    const scale = { day: dim, week: dim / 7, month: 1, year: 1 / 12 }
+    const now = new Date(), y = now.getFullYear(), mo = now.getMonth(), dim = new Date(y, mo + 1, 0).getDate()
+    const ds = d => `${y}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+    const from = ds(1)
+    const monthRows = (f2fData || []).filter(s => s.session_date >= from && s.session_date <= ds(dim))
+    // the month's periods: every day, every (Mon-start) week cut to the month with its share of 7 days, the month
+    const weeks = []; for (let d = 1; d <= dim; d++) { const wd = (new Date(y, mo, d).getDay() + 6) % 7; if (d === 1 || wd === 0) weeks.push([]); weeks[weeks.length - 1].push(ds(d)) }
+    const periodsOf = { day: Array.from({ length: dim }, (_, i) => ({ dates: [ds(i + 1)], share: 1 })), week: weeks.map(w => ({ dates: w, share: w.length / 7 })), month: [{ dates: null, share: 1 }], year: [{ dates: null, share: 1 / 12 }] }
     const out = {}
     for (const key of ['technique', 'mentality', 'tactical', 'wellbeing', 'physical']) {
       const byQuestion = {}
@@ -3790,20 +3795,24 @@ export default function AthleteProfiles() {
       for (const [questionLabel, rows] of Object.entries(byQuestion)) {
         const resolved = {}
         rows.forEach(t => {
-          const f = parseFrequencyTarget(t.target_value); if (!f) return
+          const f = parseFrequencyTarget(t.target_value); if (!f || !periodsOf[f.period]) return
           if (resolved[f.period]?.student_id === selected?.id) return
           if (t.student_id && t.student_id !== selected?.id) return
           resolved[f.period] = t
         })
-        // one question with a day AND a week target: use the bigger monthly amount, not both added
-        const monthT = Math.max(0, ...Object.values(resolved).map(t => { const f = parseFrequencyTarget(t.target_value); return f.targetNum * (scale[f.period] || 0) }))
-        if (!monthT) continue
-        const n = (() => { const section = DASHBOARD_SECTIONS.find(sec => sec.key === key); const subs = section ? (questionLabel ? section.subItems.filter(sub => sub.label === questionLabel) : section.subItems) : []
-          if (!questionLabel) return f2fData.filter(s => s.session_date >= from).reduce((sum, s) => sum + countSectionDoneForDay(key, s, false), 0)
-          return f2fData.filter(s => s.session_date >= from).reduce((sum, s) => sum + subs.reduce((a, sub) => a + subItemCountInSession(sub, s), 0), 0) })()
-        done += Math.min(n, monthT); target += monthT
+        // one question with a day AND a week target: use whichever asks for more over the month
+        let best = null
+        for (const t of Object.values(resolved)) { const f = parseFrequencyTarget(t.target_value); const tot = periodsOf[f.period].reduce((a, p) => a + f.targetNum * p.share, 0); if (!best || tot > best.tot) best = { f, tot } }
+        if (!best || !best.tot) continue
+        const countFor = s => { try { return questionLabel ? (DASHBOARD_SECTIONS.find(sec => sec.key === key)?.subItems || []).filter(sub => sub.label === questionLabel).reduce((a, sub) => a + subItemCountInSession(sub, s), 0) : countSectionDoneForDay(key, s, false) } catch { return 0 } }
+        const perDate = {}; monthRows.forEach(s => { perDate[s.session_date] = (perDate[s.session_date] || 0) + countFor(s) })
+        for (const p of periodsOf[best.f.period]) {
+          const cap = best.f.targetNum * p.share
+          const n = p.dates ? p.dates.reduce((a, d) => a + (perDate[d] || 0), 0) : Object.values(perDate).reduce((a, v) => a + v, 0)
+          done += Math.min(n, cap); target += cap
+        }
       }
-      out[key] = target > 0 ? { done: Math.round(done), target: Math.round(target) } : null
+      out[key] = target > 0 ? { done: Math.round(done * 10) / 10, target: Math.round(target * 10) / 10 } : null
     }
     return out
   }

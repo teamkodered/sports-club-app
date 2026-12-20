@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom'
 import { useEffect, useState, useRef } from 'react'
 import AppEmoji from '../components/shared/AppEmoji.jsx'
 import BringAFriend from '../components/shared/BringAFriend.jsx'
@@ -3735,14 +3736,19 @@ export default function AthleteApp() {
     }
     return questionLogged(sectionKey, questionLabel, s) ? 1 : 0
   }
-  // 🧍 character fill (monthly): each section = what's been done this month against the coach's targets for
-  // that section, with every target scaled to a month (a day target x days in the month, a week target x
-  // weeks in the month). Each question counts up to its own target, so over-doing one can't fill the section.
+  // 🧍 character fill (monthly): each section = this month's work against the coach's targets, counted in each
+  // target's OWN period and capped there -- "2 a week" means up to 2 count in each week (part weeks at the
+  // start / end of the month scaled to their days), "1 a day" up to 1 each day. So it can only be full by
+  // keeping it up all month. Extra entries still score points, they just don't fill the figure.
   // null = no coach target in that section (the figure falls back to days logged).
   function monthlyTargetFill() {
-    const now = new Date(), dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-    const from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]
-    const scale = { day: dim, week: dim / 7, month: 1, year: 1 / 12 }
+    const now = new Date(), y = now.getFullYear(), mo = now.getMonth(), dim = new Date(y, mo + 1, 0).getDate()
+    const ds = d => `${y}-${String(mo + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
+    const from = ds(1)
+    const monthRows = (sessions || []).filter(s => s.session_date >= from && s.session_date <= ds(dim))
+    // the month's periods: every day, every (Mon-start) week cut to the month with its share of 7 days, the month
+    const weeks = []; for (let d = 1; d <= dim; d++) { const wd = (new Date(y, mo, d).getDay() + 6) % 7; if (d === 1 || wd === 0) weeks.push([]); weeks[weeks.length - 1].push(ds(d)) }
+    const periodsOf = { day: Array.from({ length: dim }, (_, i) => ({ dates: [ds(i + 1)], share: 1 })), week: weeks.map(w => ({ dates: w, share: w.length / 7 })), month: [{ dates: null, share: 1 }], year: [{ dates: null, share: 1 / 12 }] }
     const out = {}
     for (const key of ['technique', 'mentality', 'tactical', 'wellbeing', 'physical']) {
       const byQuestion = {}
@@ -3751,20 +3757,24 @@ export default function AthleteApp() {
       for (const [questionLabel, rows] of Object.entries(byQuestion)) {
         const resolved = {}
         rows.forEach(t => {
-          const f = parseFrequencyTarget(t.target_value); if (!f) return
+          const f = parseFrequencyTarget(t.target_value); if (!f || !periodsOf[f.period]) return
           if (resolved[f.period]?.student_id === student?.id) return
           if (t.student_id && t.student_id !== student?.id) return
           resolved[f.period] = t
         })
-        // one question with a day AND a week target: use the bigger monthly amount, not both added
-        const monthT = Math.max(0, ...Object.values(resolved).map(t => { const f = parseFrequencyTarget(t.target_value); return f.targetNum * (scale[f.period] || 0) }))
-        if (!monthT) continue
-        const n = questionLabel
-          ? sessions.filter(s => s.session_date >= from).reduce((sum, s) => sum + questionLoggedCount(key, questionLabel, s), 0)
-          : sessions.filter(s => s.session_date >= from).reduce((sum, s) => sum + countSectionDoneForDay(key, s, false), 0)   // a whole-section target counts questions done, so '2 per day' = 2 questions a day
-        done += Math.min(n, monthT); target += monthT
+        // one question with a day AND a week target: use whichever asks for more over the month
+        let best = null
+        for (const t of Object.values(resolved)) { const f = parseFrequencyTarget(t.target_value); const tot = periodsOf[f.period].reduce((a, p) => a + f.targetNum * p.share, 0); if (!best || tot > best.tot) best = { f, tot } }
+        if (!best || !best.tot) continue
+        const countFor = s => { try { return questionLabel ? questionLoggedCount(key, questionLabel, s) : countSectionDoneForDay(key, s, false) } catch { return 0 } }
+        const perDate = {}; monthRows.forEach(s => { perDate[s.session_date] = (perDate[s.session_date] || 0) + countFor(s) })
+        for (const p of periodsOf[best.f.period]) {
+          const cap = best.f.targetNum * p.share
+          const n = p.dates ? p.dates.reduce((a, d) => a + (perDate[d] || 0), 0) : Object.values(perDate).reduce((a, v) => a + v, 0)
+          done += Math.min(n, cap); target += cap
+        }
       }
-      out[key] = target > 0 ? { done: Math.round(done), target: Math.round(target) } : null
+      out[key] = target > 0 ? { done: Math.round(done * 10) / 10, target: Math.round(target * 10) / 10 } : null
     }
     return out
   }
@@ -4451,6 +4461,10 @@ export default function AthleteApp() {
   const SectionPoints = ({ sec }) => (
     <span className="neon-sec-pts" title="Points earned in this section this month">{sectionPts[sec] ? `${sectionPts[sec]} PTS` : '0 PTS'}</span>
   )
+  // themed pop-up (in place of the browser's confirm box): { title, body, ok, onOk, input?: { placeholder } , info? }
+  const [kcAsk, setKcAsk] = useState(null)
+  const [kcAskText, setKcAskText] = useState('')
+  const askKc = a => { setKcAskText(''); setKcAsk(a) }
   const [pdpOpenCol, setPdpOpenCol] = useState({})   // section PDP: which list (Work on / Maintain …) is open
   const qcfg = useQuestionConfig()   // Settings -> Questions (rename / hide / order / added questions)
   const MENTALITY_KEYSET = new Set(MENTALITY_QUESTIONS.map(q => q.key))
@@ -4467,13 +4481,16 @@ export default function AthleteApp() {
   const pdpAreaOf = k => String(k).split('::')[0]
   const pdpFocusFor = (doneMap, area) => { const f = (doneMap || {}).__focus__; return f && !f.date ? (f[pdpMonth()] || {})[area] || null : null }
   const pdpDoneKey = (sectionKey, text) => `${sectionKey.replace(/_(notes|maintain|work_on|what_to_do)$/, '')}::${text}`
-  async function togglePdpDone(sectionKey, text) {
+  async function togglePdpDone(sectionKey, text, note) {
     if (!student) return
     const today = new Date().toISOString().split('T')[0]
     const cur = apData?.pdp_done || {}
     const k = pdpDoneKey(sectionKey, text)
     const dates = cur[k] || []
-    const updated = { ...cur, [k]: dates.includes(today) ? dates.filter(d => d !== today) : [...dates, today] }
+    const notesAll = { ...(cur.__notes__ || {}) }
+    if (dates.includes(today)) notesAll[k] = (notesAll[k] || []).filter(n => n.d !== today)
+    else if (note) notesAll[k] = [...(notesAll[k] || []).filter(n => n.d !== today), { d: today, t: note }].slice(-60)
+    const updated = { ...cur, [k]: dates.includes(today) ? dates.filter(d => d !== today) : [...dates, today], __notes__: notesAll }
     setApData(a => ({ ...(a || {}), pdp_done: updated }))
     const { error } = await supabase.from('athlete_profiles').upsert({ student_id: student.id, pdp_done: updated }, { onConflict: 'student_id' })
     if (error) { setApData(a => ({ ...(a || {}), pdp_done: cur })); alert('Could not save: ' + error.message + (/pdp_done/.test(error.message) ? ' (run supabase_pdp_links.sql first)' : '')); return }
@@ -4493,7 +4510,8 @@ export default function AthleteApp() {
     const area = pdpAreaOf(k), month = pdpMonth()
     if (pdpFocusFor(cur, area)) return   // locked for the month (a coach can change it)
     const monthName = new Date().toLocaleDateString('en-GB', { month: 'long' })
-    if (!confirm(`Make "${text}" your ${monthName} PDP focus? It's locked in until the end of the month.`)) return
+    const ok = await new Promise(res => askKc({ title: `🎯 ${monthName} PDP focus`, body: <>Make <b style={{ color: PDP_GOLD }}>{text}</b> your {monthName} PDP focus? It's locked in until the end of the month.</>, ok: 'Lock it in', onOk: () => res(true), onCancel: () => res(false) }))
+    if (!ok) return
     const all = cur.__focus__ && !cur.__focus__.date ? { ...cur.__focus__ } : {}
     all[month] = { ...(all[month] || {}), [area]: k }
     const updated = { ...cur, __focus__: all }
@@ -4509,6 +4527,12 @@ export default function AthleteApp() {
     const cur = apData?.pdp_done || {}
     const days = Array.isArray(cur.__day__) ? cur.__day__ : []
     const on = days.includes(today)
+    // counts only once today's 🎯 focus action has an actual entry (logged with what was done, or its linked question)
+    if (!on) {
+      const month = pdpMonth(), foci = Object.values(((cur.__focus__ && !cur.__focus__.date) ? cur.__focus__[month] : null) || {})
+      if (!foci.length) { askKc({ title: 'Pick your PDP focus first', body: 'Press 🎯 FOCUS on one action -- it locks in for the month. Log it each day with what you did, then PDP done for today counts.', info: true }); return }
+      if (!foci.some(fk => (cur[fk] || []).includes(today))) { askKc({ title: 'Log your focus action first', body: <>Tick <b style={{ color: PDP_GOLD }}>{foci[0].split('::').slice(1).join('::')}</b> done today with what you did -- then PDP done for today counts.</>, info: true }); return }
+    }
     const updated = { ...cur, __day__: on ? days.filter(d => d !== today) : [...days, today].slice(-120) }
     setApData(a => ({ ...(a || {}), pdp_done: updated }))
     const { error } = await supabase.from('athlete_profiles').upsert({ student_id: student.id, pdp_done: updated }, { onConflict: 'student_id' })
@@ -4634,7 +4658,9 @@ export default function AthleteApp() {
                 <button type="button" onClick={() => {
                     // linked to a question: go and do it there (this ticks itself when it's logged)
                     if (linkName && !doneToday) { openLinkedQuestion(pillar, l.link); setTimeout(() => document.querySelector('.neon-home .neon-q.is-active, .neon-home .neon-qpanel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400); return }
-                    togglePdpDone(l.sectionKey, l.text)
+                    if (doneToday) { togglePdpDone(l.sectionKey, l.text); return }
+                    askKc({ title: `✓ ${l.text}`, body: 'What did you do today for this? It only counts with an entry.', ok: isFocus ? `Save · +${athleteHousePoints.pdp_focus ?? 5}` : 'Save', input: { placeholder: 'e.g. 20 min steady run, HR 150' },
+                      onOk: note => togglePdpDone(l.sectionKey, l.text, note) })
                   }}
                   style={{ height: 32, padding: '0 14px', border: 'none', cursor: 'pointer', clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)', background: doneToday ? '#22B14C' : '#2A3138', color: doneToday ? '#0A0A0A' : '#F2F2F2', fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 14, letterSpacing: 1 }}>
                   {doneToday ? '✓ DONE TODAY' : linkName ? 'DO IT ›' : 'DONE TODAY'}{isFocus ? ` · +${athleteHousePoints.pdp_focus ?? 5}` : ''}
@@ -5135,7 +5161,7 @@ export default function AthleteApp() {
           }
           return (
             <span role="button" tabIndex={0} className="kc-setfocus" style={{ '--c': accent }}
-              onClick={e => { e.stopPropagation(); if (confirm(`Make "${questionLabel}" your ${monthName} focus? It's locked in until the end of the month.`)) setMyFocus(sec, questionLabel) }}>
+              onClick={e => { e.stopPropagation(); askKc({ title: `🎯 ${monthName} focus`, body: <>Make <b>{questionLabel}</b> your {monthName} focus? It's locked in until the end of the month.</>, ok: 'Lock it in', onOk: () => setMyFocus(sec, questionLabel) }) }}>
               🎯 Set as my {monthName} focus
             </span>
           )
@@ -6612,6 +6638,24 @@ export default function AthleteApp() {
               <button type="button" aria-label="Not now" className="btn btn-sm" onClick={() => { try { localStorage.setItem('kc_suggest_ci', `${new Date().toISOString().split('T')[0]}:${suggestCheckIn.classId}`) } catch { /* */ } setSuggestCheckIn(null) }}>✕</button>
             </div>
           )}
+          {kcAsk && createPortal(
+            <div role="dialog" aria-modal="true" onClick={() => { kcAsk.onCancel?.(); setKcAsk(null) }}
+              style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.72)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 18 }}>
+              <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 420, background: '#14181C', border: `2px solid ${PDP_GOLD}`, borderRadius: 14, boxShadow: `0 0 24px ${PDP_GOLD}55`, padding: '16px 16px 14px', color: '#F2F2F2' }}>
+                <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 22, letterSpacing: 0.5, color: PDP_GOLD, lineHeight: 1.1, marginBottom: 8 }}>{kcAsk.title}</div>
+                <div style={{ fontSize: 14, lineHeight: 1.45, color: '#D8D8D8', marginBottom: 12 }}>{kcAsk.body}</div>
+                {kcAsk.input && <textarea autoFocus rows={3} value={kcAskText} onChange={e => setKcAskText(e.target.value)} placeholder={kcAsk.input.placeholder}
+                  style={{ width: '100%', boxSizing: 'border-box', borderRadius: 8, border: '1px solid #3A4148', background: '#0B0E11', color: '#fff', padding: 10, fontSize: 15, fontFamily: 'inherit', marginBottom: 12, resize: 'vertical' }} />}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {!kcAsk.info && <button type="button" onClick={() => { kcAsk.onCancel?.(); setKcAsk(null) }}
+                    style={{ flex: 1, height: 46, borderRadius: 8, border: '1px solid #3A4148', background: 'transparent', color: '#F2F2F2', fontSize: 15, fontWeight: 700, cursor: 'pointer' }}>Cancel</button>}
+                  <button type="button" disabled={!!kcAsk.input && !kcAskText.trim()} onClick={() => { const a = kcAsk; setKcAsk(null); a.onOk?.(a.input ? kcAskText.trim() : undefined) }}
+                    style={{ flex: 2, height: 46, border: 'none', cursor: 'pointer', clipPath: 'polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%)', background: PDP_GOLD, color: '#0A0A0A', fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 18, letterSpacing: 0.5, opacity: kcAsk.input && !kcAskText.trim() ? 0.45 : 1 }}>
+                    {kcAsk.info ? 'OK' : (kcAsk.ok || 'OK')}
+                  </button>
+                </div>
+              </div>
+            </div>, document.body)}
           {live.recording && !live.dropped && isIosBluefy() && (
             <div style={{ position: 'fixed', left: 12, right: 12, bottom: 'calc(14px + env(safe-area-inset-bottom, 0px))', zIndex: 548, padding: '8px 12px', borderRadius: 12, border: '1px solid #F5C54288', background: '#2A2410', color: '#F5C542', fontSize: 12, fontWeight: 600, pointerEvents: 'none' }}>
               ❤️ {live.bpm ? `${live.bpm} bpm · ` : ''}recording -- keep this screen open, don't lock the phone or switch apps
@@ -7391,7 +7435,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             <span style={{ fontSize: 22 }}><AppEmoji e={grp.icon} /></span>
                             {active && !myFocus.physical && (
                               <span role="button" tabIndex={0} className="kc-setfocus" style={{ '--c': '#E6B800', display: 'block' }}
-                                onClick={e => { e.stopPropagation(); const mn = new Date().toLocaleDateString('en-GB', { month: 'long' }); if (confirm(`Make "${grp.label}" your ${mn} focus? It's locked in until the end of the month.`)) setMyFocus('physical', grp.label) }}>
+                                onClick={e => { e.stopPropagation(); const mn = new Date().toLocaleDateString('en-GB', { month: 'long' }); askKc({ title: `🎯 ${mn} focus`, body: <>Make <b>{grp.label}</b> your {mn} focus? It's locked in until the end of the month.</>, ok: 'Lock it in', onOk: () => setMyFocus('physical', grp.label) }) }}>
                                 🎯 Set as my focus
                               </span>
                             )}
@@ -7945,7 +7989,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             {/* the workbook can be this month's Mentality focus too */}
                             {!myFocus.mentality ? (
                               <button type="button" className="kc-setfocus" style={{ '--c': '#22B14C', display: 'block', marginTop: 0 }}
-                                onClick={() => { const mn = new Date().toLocaleDateString('en-GB', { month: 'long' }); if (confirm(`Make the Alter Ego workbook your ${mn} Mentality focus? It's locked in until the end of the month.`)) setMyFocus('mentality', 'Alter Ego') }}>
+                                onClick={() => { const mn = new Date().toLocaleDateString('en-GB', { month: 'long' }); askKc({ title: `🎯 ${mn} focus`, body: <>Make the <b>Alter Ego workbook</b> your {mn} Mentality focus? It's locked in until the end of the month.</>, ok: 'Lock it in', onOk: () => setMyFocus('mentality', 'Alter Ego') }) }}>
                                 🎯 Set as my focus
                               </button>
                             ) : sameQ(myFocus.mentality, 'Alter Ego') ? <span style={{ fontSize: 11, fontWeight: 700, color: '#1D9E75' }}>🎯 FOCUS</span> : null}
