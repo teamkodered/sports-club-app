@@ -3246,6 +3246,7 @@ export default function AthleteProfiles() {
   const [cardAtt, setCardAtt] = useState([])         // attendance in the Sessions card's dates
   const [cardF2f, setCardF2f] = useState([])         // Fit II Fight logs in that card's dates
   const [classAssign, setClassAssign] = useState([]) // every athlete's timetable (class assignments)
+  const [appActiveIds, setAppActiveIds] = useState(null) // athletes who've logged in the app in the last 30 days
   // Whether each summary card's Target/Set date/Log controls are
   // expanded -- collapsed by default, toggled by clicking the
   // percentage/count/date-range area of that card.
@@ -5617,6 +5618,8 @@ export default function AthleteProfiles() {
   }, [cardDateSettings.f2f_sessions.from, cardDateSettings.f2f_sessions.to]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     supabase.from('student_class_assignments').select('student_id, class_id, start_date, end_date, classes(day_of_week, active)').then(({ data }) => setClassAssign(data || []))
+    const since = new Date(Date.now() - 30 * 864e5).toISOString().split('T')[0]
+    supabase.from('fit2fight_sessions').select('student_id').gte('session_date', since).then(({ data }) => setAppActiveIds(new Set((data || []).map(r => r.student_id))))
   }, [])
 
   useEffect(() => {
@@ -7688,8 +7691,10 @@ export default function AthleteProfiles() {
               const DOW = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 0 }
               const daysOfClass = dw => String(dw || '').toLowerCase().split(/[\/,&+ ]+/).map(x => DOW[x.slice(0, 3)]).filter(x => x != null)
               const attRange = cardRange('all_sessions'), attDays = daysIn(attRange.from, attRange.to)
+              // counted: athletes IN COMP who use the app (logged something in the last 30 days)
+              const statAthletes = teamAthletes.filter(a => a.in_comp && (!appActiveIds || appActiveIds.has(a.id)))
               let attDone = 0, attDue = 0, attPeople = 0
-              teamAthletes.forEach(a => {
+              statAthletes.forEach(a => {
                 const mine = classAssign.filter(x => x.student_id === a.id && x.classes && x.classes.active !== false)
                 let due = 0
                 mine.forEach(x => { const dws = daysOfClass(x.classes.day_of_week); attDays.forEach(d => { if ((x.start_date && d < x.start_date) || (x.end_date && d > x.end_date)) return; if (dws.includes(new Date(d + 'T12:00:00').getDay())) due++ }) })
@@ -7706,7 +7711,7 @@ export default function AthleteProfiles() {
                 month: Object.entries(monthsOf).map(([mk, ds]) => { const [yy, mm] = mk.split('-').map(Number); return { dates: ds, share: ds.length / new Date(yy, mm, 0).getDate() } }),
                 year: [{ dates: f2fDays, share: f2fDays.length / 365 }] }
               let f2fDone = 0, f2fDue = 0, f2fPeople = 0
-              teamAthletes.forEach(a => {
+              statAthletes.forEach(a => {
                 const rowsA = cardF2f.filter(r => r.student_id === a.id)
                 let done = 0, due = 0
                 for (const key of ['physical', 'technique', 'tactical', 'mentality', 'wellbeing', 'test']) {
@@ -7730,7 +7735,7 @@ export default function AthleteProfiles() {
               // 3. PDP: days the 🎯 focus action was logged / days so far (athletes with a PDP only)
               const pdpRange = cardRange('pdp'), pdpDays = daysIn(pdpRange.from, pdpRange.to)
               let pdpDone = 0, pdpDue = 0, pdpPeople = 0
-              teamAthletes.forEach(a => {
+              statAthletes.forEach(a => {
                 const ap = allAthleteProfiles.find(x => x.student_id === a.id)
                 const notes = ap?.pdp_notes || {}
                 const hasPdp = Object.entries(notes).some(([k, v]) => !k.startsWith('__') && Array.isArray(v) && v.length)
@@ -7742,7 +7747,7 @@ export default function AthleteProfiles() {
               const pdpTeam = pdpDue ? { pct: Math.round(pdpDone / pdpDue * 100), sub: `${fmtN(pdpDone)} of ${fmtN(pdpDue)} focus days`, people: pdpPeople } : { pct: 0, sub: 'No PDPs set', people: 0 }
 
               const cards = [
-                { key: 'all_sessions', icon: '📅', label: 'Sessions', ...allSessions, ...allSessionsTeam, took: new Set(cardAtt.filter(r => teamIds.has(r.student_id)).map(r => r.student_id)).size },
+                { key: 'all_sessions', icon: '📅', label: 'Sessions', ...allSessions, ...allSessionsTeam, took: new Set(cardAtt.filter(r => statAthletes.some(a => a.id === r.student_id)).map(r => r.student_id)).size },
                 { key: 'f2f_sessions', icon: '💪', label: 'Fit II Fight', ...f2fSessions, ...f2fTeam, took: f2fSessions.count },
                 { key: 'pdp', icon: '🎯', label: 'PDP', ...pdp, ...pdpTeam, took: pdp.count },
               ]
@@ -7765,7 +7770,7 @@ export default function AthleteProfiles() {
                           <span style={{ flex: 1, minWidth: 0 }}>
                             <span className="coach-stat-title" style={{ display: 'block', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{c.label}</span>
                             <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{c.sub} · {range}</span>
-                            <span style={{ display: 'block', fontSize: 11, color: 'var(--text-tertiary)' }}>{c.people} athletes counted{c.key === 'all_sessions' ? ` · ${c.took} came in` : ''}</span>
+                            <span style={{ display: 'block', fontSize: 11, color: 'var(--text-tertiary)' }}>{c.people} in-comp app users counted{c.key === 'all_sessions' ? ` · ${c.took} came in` : ''}</span>
                           </span>
                           <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                             <span className="coach-stat-num" style={{ fontSize: 30, fontWeight: 700, ...(pctTargetOf(targets) != null ? { color: c.pct >= pctTargetOf(targets) ? '#22B14C' : '#EF9F27' } : {}) }}>{c.pct}%</span>
