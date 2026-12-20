@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
-import { loadReportData, athleteMetrics, teamTotals, presetRange, REPORT_SECTIONS, DETAIL_AREAS } from '../lib/reportData.js'
-import AthleteReport, { RANGES, Stat, ReportBody } from '../components/shared/AthleteReport.jsx'
+import { loadReportData, athleteMetrics, teamTotals, presetRange, REPORT_SECTIONS, DETAIL_AREAS, previousRange, downloadCsv } from '../lib/reportData.js'
+import AthleteReport, { RANGES, Stat, ReportBody, Delta } from '../components/shared/AthleteReport.jsx'
 import { LineChart, BarChart, weeklyBars, fmtVal } from '../components/shared/MiniCharts.jsx'
 
 // 📊 Reports (Dec 2026): everything collected -- attendance, Fit II Fight, points, PDP, tests (grip, bleep, HRR…),
@@ -26,6 +26,7 @@ const COLS = [
   ['wattmax', 'Watt max', m => m.detail.S.wattMax, v => v == null ? '—' : `${v}W`],
   ['liftvol', 'Lift vol.', m => m.detail.S.liftVolume || null, v => v == null ? '—' : `${v.toLocaleString('en-GB')}kg`],
   ['bwreps', 'BW reps', m => m.detail.S.bwReps || null],
+  ['pbs', '🏅 PBs', m => m.pbs?.length || null],
 ]
 // compare rows (label, value, higher is better?)
 const CMP = [
@@ -40,11 +41,12 @@ const CMP = [
   ['Lifts logged', m => m.detail.areas.lifts.length], ['Lift volume', m => m.detail.S.liftVolume || null, 'kg'], ['Body weight reps', m => m.detail.S.bwReps || null],
   ['SnC sessions', m => m.detail.areas.snc.length], ['Stretch flows', m => m.detail.areas.stretch.length], ['Other sessions', m => m.detail.areas.other.length],
   ['Technique entries', m => m.detail.areas.technique.length], ['Tactical entries', m => m.detail.areas.tactical.length], ['Mentality entries', m => m.detail.areas.mentality.length], ['Foundation entries', m => m.detail.areas.foundation.length],
-  ['Sleep logged', m => m.detail.S.sleepAvg, 'h'], ['Water', m => m.detail.S.hydrationAvg, 'L'],
+  ['Sleep logged', m => m.detail.S.sleepAvg, 'h'], ['Water', m => m.detail.S.hydrationAvg, 'L'], ['New PBs', m => m.pbs?.length || null],
 ]
 // 🔍 deeper tables: one per overview tile / training area -- every athlete, the numbers behind it
 const top = (o, n = 3) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ×${v}`).join(', ')
 const DEEP = {
+  pbs: ['New PBs', [['PBs', m => m.pbs?.length || null], ['Which', m => (m.pbs || []).map(p => `${p.label} ${fmtVal(p.val, p.unit)} (was ${fmtVal(p.prev, p.unit)})`).join(' · ') || null]]],
   attendance: ['Attendance', [['Attend.', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Timetabled', m => m.attendance.due], ['A week', m => m.attendance.perWeek], ['Days in', m => m.attendance.days]]],
   f2f: ['Fit II Fight', [['Days', m => m.f2f.days], ['% of days', m => m.f2f.pct, '%'], ['Physical', m => m.f2f.secDays.physical], ['Technical', m => m.f2f.secDays.technique], ['Tactical', m => m.f2f.secDays.tactical], ['Mentality', m => m.f2f.secDays.mentality], ['Foundation', m => m.f2f.secDays.wellbeing]]],
   pdp: ['PDP', [['Focus', m => m.pdp.pct, '%'], ['Focus days', m => m.pdp.focusDays], ['Ticked', m => m.pdp.ticks], ['Lines', m => m.pdp.lines], ['Focus now', m => m.pdp.focusNow.join(' · ') || null]]],
@@ -74,7 +76,7 @@ export default function Reports() {
   const [active, setActive] = useState(null)
   const [group, setGroup] = useState('incomp_app')
   const [range, setRange] = useState('month')
-  const [D, setD] = useState(null), [loading, setLoading] = useState(true)
+  const [D, setD] = useState(null), [loading, setLoading] = useState(true), [P, setP] = useState(null)   // P = the period before (▲▼)
   const [sort, setSort] = useState(['att', -1])
   const [sel, setSel] = useState([])
   const [view, setView] = useState('list')   // list | compare
@@ -96,13 +98,20 @@ export default function Reports() {
   const ids = useMemo(() => team.map(s => s.id), [team])
   useEffect(() => {
     if (!ids.length) { setD(null); setLoading(false); return }
-    let live = true; setLoading(true)
+    let live = true; setLoading(true); setP(null)
     loadReportData(ids, presetRange(range)).then(d => { if (live) { setD(d); setLoading(false) } })
+    loadReportData(ids, previousRange(presetRange(range))).then(d => { if (live) setP(d) })
     return () => { live = false }
   }, [ids.join(','), range]) // eslint-disable-line react-hooks/exhaustive-deps
   const name = s => `${s.members?.first_name || ''} ${s.members?.last_name || ''}`.trim()
   const rows = useMemo(() => D ? team.map(s => ({ ...athleteMetrics(s.id, D), name: name(s) })) : [], [D, team])
   const totals = useMemo(() => teamTotals(rows), [rows])
+  const prevById = useMemo(() => P ? Object.fromEntries(team.map(s => [s.id, athleteMetrics(s.id, P)])) : {}, [P, team])
+  const prevTotals = useMemo(() => P ? teamTotals(Object.values(prevById)) : null, [prevById, P])
+  const [showDelta, setShowDelta] = useState(true)
+  const td = (get, unit = '', hi = true) => prevTotals && showDelta ? <Delta now={get(totals)} prev={get(prevTotals)} unit={unit} hi={hi} /> : null
+  const prevLabel = (() => { const p = previousRange(presetRange(range)), f = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); return `${f(p.from)} – ${f(p.to)}` })()
+  const pbTotal = rows.reduce((a, m) => a + (m.pbs?.length || 0), 0)
   const sorted = useMemo(() => {
     const col = COLS.find(c => c[0] === sort[0]) || COLS[0]
     return [...rows].sort((a, b) => { const x = col[2](a), y = col[2](b); if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort[1] })
@@ -121,19 +130,24 @@ export default function Reports() {
 
       {/* team overview */}
       <div className="card" style={{ padding: 12, marginBottom: 12, borderTop: '3px solid #F5C542' }}>
-        <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 22, color: '#F5C542', marginBottom: 8 }}>TEAM OVERVIEW <span style={{ fontSize: 14, color: '#9A9A9A', fontStyle: 'normal', fontWeight: 600 }}>· {totals.athletes} athletes</span></div>
+        <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 22, color: '#F5C542', marginBottom: 2 }}>TEAM OVERVIEW <span style={{ fontSize: 14, color: '#9A9A9A', fontStyle: 'normal', fontWeight: 600 }}>· {totals.athletes} athletes</span></div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+          <span style={{ fontSize: 12, color: '#9A9A9A' }}>▲▼ compared with {prevLabel}{!P ? ' (loading…)' : ''}</span>
+          <button type="button" className="btn btn-sm" onClick={() => setShowDelta(v => !v)}>{showDelta ? 'Hide ▲▼' : 'Show ▲▼'}</button>
+        </div>
         {loading ? <p style={{ color: '#9A9A9A' }}>Loading…</p> : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
-            <Tap k="attendance"><Stat label="Attendance" value={totals.attendancePct != null ? `${totals.attendancePct}%` : '—'} sub={`${totals.sessions} of ${totals.due} timetabled`} colour="#2F6BFF" /></Tap>
-            <Tap k="f2f"><Stat label="Fit II Fight" value={totals.f2fPct != null ? `${totals.f2fPct}%` : '—'} sub={`${totals.f2fDays} days logged`} colour="#E24B4A" /></Tap>
-            <Tap k="pdp"><Stat label="PDP focus" value={totals.pdpPct != null ? `${totals.pdpPct}%` : '—'} sub="of days" colour="#E6B800" /></Tap>
-            <Tap k="points"><Stat label="Points" value={totals.points.toLocaleString('en-GB')} colour="#F5C542" /></Tap>
-            <Tap k="tests"><Stat label="Test results" value={totals.tests} colour="#EF9F27" /></Tap>
+            <Tap k="attendance"><Stat label="Attendance" value={totals.attendancePct != null ? `${totals.attendancePct}%` : '—'} sub={`${totals.sessions} of ${totals.due} timetabled`} colour="#2F6BFF" delta={td(x => x.attendancePct, '%')} /></Tap>
+            <Tap k="f2f"><Stat label="Fit II Fight" value={totals.f2fPct != null ? `${totals.f2fPct}%` : '—'} sub={`${totals.f2fDays} days logged`} colour="#E24B4A" delta={td(x => x.f2fPct, '%')} /></Tap>
+            <Tap k="pdp"><Stat label="PDP focus" value={totals.pdpPct != null ? `${totals.pdpPct}%` : '—'} sub="of days" colour="#E6B800" delta={td(x => x.pdpPct, '%')} /></Tap>
+            <Tap k="points"><Stat label="Points" value={totals.points.toLocaleString('en-GB')} colour="#F5C542" delta={td(x => x.points, '')} /></Tap>
+            <Tap k="tests"><Stat label="Test results" value={totals.tests} colour="#EF9F27" delta={td(x => x.tests, '')} /></Tap>
             <Tap k="heart"><Stat label="Avg best HRR" value={totals.hrr != null ? `${totals.hrr}%` : '—'} colour="#FF4D6D" /></Tap>
-            <Tap k="heart"><Stat label="HR sessions" value={totals.hrSessions} colour="#FF4D6D" /></Tap>
+            <Tap k="heart"><Stat label="HR sessions" value={totals.hrSessions} colour="#FF4D6D" delta={td(x => x.hrSessions, '')} /></Tap>
+            <Tap k="pbs"><Stat label="🏅 New PBs" value={pbTotal} sub="beat their old best" colour="#F5C542" /></Tap>
             <Tap k="lab"><Stat label="Lab tests" value={totals.labTests} colour="#3DC8FF" /></Tap>
-            <Tap k="wear"><Stat label="Avg sleep" value={totals.sleepH != null ? `${totals.sleepH} h` : '—'} colour="#C93BFF" /></Tap>
-            <Tap k="wear"><Stat label="Avg HRV" value={totals.hrv ?? '—'} sub="ms" colour="#C93BFF" /></Tap>
+            <Tap k="wear"><Stat label="Avg sleep" value={totals.sleepH != null ? `${totals.sleepH} h` : '—'} colour="#C93BFF" delta={td(x => x.sleepH, 'h')} /></Tap>
+            <Tap k="wear"><Stat label="Avg HRV" value={totals.hrv ?? '—'} sub="ms" colour="#C93BFF" delta={td(x => x.hrv, '')} /></Tap>
           </div>
         )}
       </div>
@@ -180,6 +194,12 @@ export default function Reports() {
               {isArea && types.length > 0 && <button type="button" style={chip(deepView === 'types')} onClick={() => setDeepView('types')}>🗂 By type ({types.length})</button>}
               {weekly.length > 0 && <button type="button" style={chip(deepView === 'graph')} onClick={() => setDeepView('graph')}>📈 Graph</button>}
               <button type="button" style={chip(hideNone)} onClick={() => setHideNone(v => !v)}>{hideNone ? '✓ ' : ''}Hide athletes with none</button>
+              <button type="button" style={chip(false)} onClick={() => {
+                const r = presetRange(range)
+                if (deepView === 'types' && isArea) downloadCsv(`${title} by type ${r.from} to ${r.to}`, ['Type', 'Athlete', 'Times', 'Best', 'Last'], types.flatMap(t => Object.values(t.by).map(a => [t.label, a.r.name, a.n, a.best != null ? fmtVal(a.best, t.unit) : '', a.last || ''])))
+                else if (isArea) downloadCsv(`${title} every entry ${r.from} to ${r.to}`, ['Athlete', 'Date', 'Type', 'Detail', 'Value'], rows.flatMap(x => entriesOf(x).map(e => [x.name, e.date, e.label, e.detail, e.val != null ? fmtVal(e.val, e.unit) : ''])))
+                else downloadCsv(`${title} ${r.from} to ${r.to}`, ['Athlete', ...cols.map(c => c[0])], list.map(x => [x.name, ...cols.map(([, get]) => get(x) ?? '')]))
+              }}>⬇ Spreadsheet</button>
             </div>
 
             {deepView === 'graph' && weekly.length > 0 && <>
@@ -239,6 +259,11 @@ export default function Reports() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
           <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 22, flex: 1 }}>{view === 'compare' ? `COMPARE · ${picked.length}` : 'ATHLETES'}</div>
           {view === 'list' && sel.length > 0 && <button type="button" className="btn btn-sm" onClick={() => setSel([])}>Clear</button>}
+          <button type="button" className="btn btn-sm" onClick={() => {
+            const r = presetRange(range)
+            if (view === 'compare') downloadCsv(`Compare ${r.from} to ${r.to}`, ['Measure', ...picked.map(x => x.name)], CMP.map(([l, get, unit]) => [`${l}${unit ? ` (${unit})` : ''}`, ...picked.map(x => get(x) ?? '')]).filter(row => row.slice(1).some(v => v !== '')))
+            else downloadCsv(`Athletes ${r.from} to ${r.to}`, [...COLS.map(c => c[1]), 'New PBs (which)'], sorted.map(x => [...COLS.map(([, , get]) => get(x) ?? ''), (x.pbs || []).map(p => `${p.label} ${fmtVal(p.val, p.unit)}`).join('; ')]))
+          }}>⬇ Spreadsheet</button>
           {view === 'list' ? <button type="button" className="btn btn-primary btn-sm" disabled={sel.length < 2} onClick={() => setView('compare')}>⚖ Compare {sel.length ? `(${sel.length})` : ''}</button>
             : <button type="button" className="btn btn-sm" onClick={() => setView('list')}>← Back to list</button>}
         </div>
@@ -255,7 +280,7 @@ export default function Reports() {
                   <td><input type="checkbox" checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /></td>
                   {COLS.map(([k, , get, fmt]) => k === 'name'
                     ? <td key={k} style={{ padding: '6px', position: 'sticky', left: 0, background: '#14181C', whiteSpace: 'nowrap' }}><button type="button" onClick={() => setOpen(r)} style={{ background: 'none', border: 'none', color: '#F2F2F2', fontWeight: 700, cursor: 'pointer', padding: 0, textDecoration: 'underline dotted' }}>{r.name}</button></td>
-                    : <td key={k} style={{ padding: '6px', textAlign: 'right', whiteSpace: 'nowrap', color: get(r) == null || get(r) === 0 ? '#666' : '#F2F2F2' }}>{fmt ? fmt(get(r)) : (get(r) ?? '—')}</td>)}
+                    : <td key={k} style={{ padding: '6px', textAlign: 'right', whiteSpace: 'nowrap', color: get(r) == null || get(r) === 0 ? '#666' : '#F2F2F2' }}>{fmt ? fmt(get(r)) : (get(r) ?? '—')}{showDelta && prevById[r.id] && !['name', 'wt', 'pbs'].includes(k) && typeof get(r) === 'number' ? <div><Delta now={get(r)} prev={get(prevById[r.id]) ?? 0} unit={k === 'att' || k === 'pdp' || k === 'hrr' ? '%' : ''} size={10} /></div> : null}</td>)}
                 </tr>
               ))}</tbody>
             </table>

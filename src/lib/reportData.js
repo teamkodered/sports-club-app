@@ -64,8 +64,10 @@ export async function loadReportData(ids, { from, to }) {
   ])
   // all-time tests too, for PBs
   const allTests = await many('fit2fight_sessions', 'student_id, session_date, test', ids, q => q.not('test', 'is', null))
+  // physical logs from before these dates -- for 🏅 new PBs (runs, watt bike, lifts, circuits)
+  const prePhys = await many('fit2fight_sessions', 'student_id, session_date, running, watt_bike, bodyweight', ids, q => q.lt('session_date', from))
   const by = (rows) => { const m = {}; rows.forEach(r => { (m[r.student_id] ||= []).push(r) }); return m }
-  return { from, to, att: by(att), assign: by(assign), f2f: by(f2f), pts: by(pts), hr: by(hr), lab: by(lab), prof: Object.fromEntries(prof.map(p => [p.student_id, p])), wear: by(wear), tptB: by(tptB), tptK: by(tptK), allTests: by(allTests), uploads: by(uploads) }
+  return { from, to, att: by(att), assign: by(assign), f2f: by(f2f), pts: by(pts), hr: by(hr), lab: by(lab), prof: Object.fromEntries(prof.map(p => [p.student_id, p])), wear: by(wear), tptB: by(tptB), tptK: by(tptK), allTests: by(allTests), uploads: by(uploads), prePhys: by(prePhys) }
 }
 
 const has = v => Array.isArray(v) ? v.length > 0 : (v && typeof v === 'object' ? Object.values(v).some(x => x !== '' && x != null && x !== false && !(Array.isArray(x) && !x.length)) : !!v)
@@ -133,6 +135,7 @@ export function athleteMetrics(id, D) {
       if (s.session_date >= D.from && s.session_date <= D.to) T.inRange.push({ d: s.session_date, v: n })
     })
   })
+  ;(D.allTests[id] || []).forEach(s => { if (s.session_date >= D.from) return; Object.entries(s.test || {}).forEach(([k, v]) => { const n = numv(v), T = tests[k]; if (n == null || !T) return; if (T.before == null || (lowerIsBetter(k) ? n < T.before : n > T.before)) T.before = n }) })
   Object.values(tests).forEach(T => { T.latest = T.inRange.length ? T.inRange[T.inRange.length - 1] : null; T.best = T.inRange.length ? T.inRange.reduce((b, x) => (lowerIsBetter(T.name) ? x.v < b : x.v > b) ? x.v : b, T.inRange[0].v) : null })
   out.tests = tests
   out.testsDone = Object.values(tests).reduce((a, T) => a + T.inRange.length, 0)
@@ -171,6 +174,16 @@ export function athleteMetrics(id, D) {
   out.mtp = { boxing: mtpOf(D.tptB[id]), kickboxing: mtpOf(D.tptK[id]) }
 
   out.detail = athleteDetail(f2f)
+  // 🏅 new PBs in these dates: better than anything before them
+  const pbs = []
+  Object.values(tests).forEach(T => { if (T.best != null && T.before != null && (lowerIsBetter(T.name) ? T.best < T.before : T.best > T.before)) pbs.push({ area: 'Test', label: T.name, val: T.best, prev: T.before, unit: T.unit === 'sec' ? 's' : T.unit }) })
+  const pre = athleteDetail(D.prePhys?.[id] || [])
+  ;['running', 'watt', 'lifts', 'bodyweight'].forEach(a => {
+    const bestOf = list => { const m = {}; list.forEach(e => { if (e.val == null) return; const c = m[e.label]; if (!c || (e.hi ? e.val > c.val : e.val < c.val)) m[e.label] = e }); return m }
+    const now = bestOf(out.detail.areas[a]), was = bestOf(pre.areas[a])
+    Object.values(now).forEach(e => { const w = was[e.label]; if (w && (e.hi ? e.val > w.val : e.val < w.val)) pbs.push({ area: { running: 'Run', watt: 'Watt bike', lifts: 'Lift', bodyweight: 'Body weight' }[a], label: e.label, val: e.val, prev: w.val, unit: e.unit, date: e.date }) })
+  })
+  out.pbs = pbs
   out.share = prof.report_share || {}
   return out
 }
@@ -268,4 +281,27 @@ export function athleteDetail(sessions) {
   })
   const av = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null
   return { areas: d, S: { ...S, sleepAvg: av(S.sleep), hydrationAvg: av(S.hydration), wattDist: Math.round(S.wattDist * 100) / 100, liftVolume: Math.round(S.liftVolume) } }
+}
+
+// ▲▼ the period just before, to compare with: month-to-date -> the same days of last month, otherwise the same length right before
+export function previousRange({ from, to }) {
+  const f = new Date(from + 'T12:00:00'), t = new Date(to + 'T12:00:00')
+  if (f.getDate() === 1) {
+    const pf = new Date(f.getFullYear(), f.getMonth() - 1, 1, 12), last = new Date(f.getFullYear(), f.getMonth(), 0, 12)
+    const sameMonth = t.getMonth() === f.getMonth() && t.getFullYear() === f.getFullYear()
+    const pt = sameMonth ? new Date(pf.getFullYear(), pf.getMonth(), Math.min(t.getDate(), last.getDate()), 12) : new Date(f.getTime() - 864e5)
+    if (sameMonth) return { from: iso(pf), to: iso(pt) }
+  }
+  const len = Math.round((t - f) / 864e5) + 1
+  const pt = new Date(f.getTime() - 864e5), pf = new Date(pt.getTime() - (len - 1) * 864e5)
+  return { from: iso(pf), to: iso(pt) }
+}
+
+// ⬇ spreadsheet download (CSV opens in Excel / Numbers / Google Sheets)
+export function downloadCsv(filename, header, rows) {
+  const esc = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s }
+  const csv = [header, ...rows].map(r => r.map(esc).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }))
+  const a = document.createElement('a'); a.href = url; a.download = filename.replace(/[^\w .-]+/g, '') + '.csv'; document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 2000)
 }

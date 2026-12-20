@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabase.js'
-import { REPORT_SECTIONS, loadReportData, athleteMetrics, presetRange, DETAIL_AREAS } from '../../lib/reportData.js'
+import { REPORT_SECTIONS, loadReportData, athleteMetrics, presetRange, DETAIL_AREAS, previousRange } from '../../lib/reportData.js'
 import { TEST_CATEGORIES, lowerIsBetter } from '../../lib/testResults.js'
 import LabResults from './LabResults.jsx'
 import { LineChart, fmtVal } from './MiniCharts.jsx'
@@ -10,17 +10,26 @@ import { LineChart, fmtVal } from './MiniCharts.jsx'
 // (all coach-only to start). Athlete: only the sections the coach has shared.
 export const RANGES = [['month', 'This month'], ['last', 'Last month'], ['3m', '3 months'], ['year', 'This year'], ['12m', '12 months']]
 const H = ({ children, colour }) => <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 20, letterSpacing: 0.5, color: colour, textTransform: 'uppercase', lineHeight: 1.1 }}>{children}</div>
-export const Stat = ({ label, value, sub, colour = '#F2F2F2' }) => (
+// ▲▼ change on the period before (green = better)
+export function Delta({ now, prev, unit = '', hi = true, size = 11 }) {
+  if (now == null || prev == null || isNaN(now) || isNaN(prev)) return null
+  const d = Math.round((now - prev) * 10) / 10
+  if (!d) return <span style={{ fontSize: size, color: '#9A9A9A', fontWeight: 700, whiteSpace: 'nowrap' }}>= same</span>
+  const good = hi ? d > 0 : d < 0
+  return <span title={`Before: ${prev}${unit}`} style={{ fontSize: size, color: good ? '#22B14C' : '#FF6B6B', fontWeight: 800, whiteSpace: 'nowrap' }}>{d > 0 ? '▲' : '▼'} {Math.abs(d).toLocaleString('en-GB')}{unit}</span>
+}
+export const Stat = ({ label, value, sub, colour = '#F2F2F2', delta }) => (
   <div style={{ background: '#0F1317', border: '1px solid #2A3138', borderRadius: 10, padding: '8px 10px', minWidth: 0 }}>
     <div style={{ fontSize: 10, letterSpacing: 1, color: '#9A9A9A', textTransform: 'uppercase', fontWeight: 700 }}>{label}</div>
-    <div style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 20, fontWeight: 800, color: colour, lineHeight: 1.2 }}>{value ?? '—'}</div>
+    <div style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 20, fontWeight: 800, color: colour, lineHeight: 1.2 }}>{value ?? '—'} {delta && <span style={{ fontFamily: 'var(--font-sans, sans-serif)' }}>{delta}</span>}</div>
     {sub && <div style={{ fontSize: 11, color: '#9A9A9A' }}>{sub}</div>}
   </div>
 )
 const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }
 const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }) : ''
 
-export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, studentName }) {
+export function ReportBody({ m, prev = null, mode = 'coach', share = {}, onShare, studentId, studentName }) {
+  const dl = (get, unit = '', hi = true) => prev ? <Delta now={get(m)} prev={get(prev)} unit={unit} hi={hi} /> : null
   const [openTests, setOpenTests] = useState(false)
   const [openArea, setOpenArea] = useState(null)   // 📒 an area opened for every entry
   const [areaType, setAreaType] = useState(null)   // a type inside it (interval, lift, run distance…) for the graph
@@ -52,34 +61,37 @@ export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, 
     <>
       <Section k="attendance">
         <div style={grid}>
-          <Stat label="Attendance" value={A.pct != null ? `${A.pct}%` : '—'} sub={A.due ? `${A.sessions} of ${A.due} timetabled` : 'No timetable set'} colour="#2F6BFF" />
-          <Stat label="Sessions" value={A.sessions} sub={`${A.perWeek} a week`} />
+          <Stat label="Attendance" value={A.pct != null ? `${A.pct}%` : '—'} sub={A.due ? `${A.sessions} of ${A.due} timetabled` : 'No timetable set'} colour="#2F6BFF" delta={dl(x => x.attendance.pct, '%')} />
+          <Stat label="Sessions" value={A.sessions} sub={`${A.perWeek} a week`} delta={dl(x => x.attendance.sessions)} />
           <Stat label="Days in" value={A.days} />
         </div>
       </Section>
       <Section k="f2f">
         <div style={grid}>
-          <Stat label="Days logged" value={F.days} sub={`${F.pct}% of days`} colour="#E24B4A" />
+          <Stat label="Days logged" value={F.days} sub={`${F.pct}% of days`} colour="#E24B4A" delta={dl(x => x.f2f.days)} />
           {Object.entries(F.secDays).map(([k, n]) => <Stat key={k} label={F.secLabel[k]} value={n} sub="days" />)}
         </div>
       </Section>
       <Section k="points">
-        <div style={grid}><Stat label="Points" value={m.points.total} colour="#F5C542" /></div>
+        <div style={grid}><Stat label="Points" value={m.points.total} colour="#F5C542" delta={dl(x => x.points.total)} /></div>
         {m.points.byReason.length > 0 && <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 3 }}>
           {m.points.byReason.slice(0, 8).map(([r, n]) => <div key={r} style={{ display: 'flex', fontSize: 13 }}><span style={{ flex: 1, color: '#D8D8D8' }}>{r}</span><b style={{ color: '#F5C542' }}>{n}</b></div>)}
         </div>}
       </Section>
       <Section k="pdp">
         <div style={grid}>
-          <Stat label="Focus days" value={P.lines ? `${P.pct}%` : '—'} sub={P.lines ? `${P.focusDays} of ${P.days} days` : 'No PDP yet'} colour="#E6B800" />
+          <Stat label="Focus days" value={P.lines ? `${P.pct}%` : '—'} sub={P.lines ? `${P.focusDays} of ${P.days} days` : 'No PDP yet'} colour="#E6B800" delta={P.lines ? dl(x => x.pdp.pct, '%') : null} />
           <Stat label="Actions ticked" value={P.ticks} />
           <Stat label="PDP lines" value={P.lines} />
         </div>
         {P.focusNow.length > 0 && <p style={{ fontSize: 13, color: '#D8D8D8', margin: '8px 0 0' }}>🎯 Focus now: <b style={{ color: '#F5C542' }}>{P.focusNow.join(' · ')}</b></p>}
       </Section>
       <Section k="tests">
+        {m.pbs?.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+          {m.pbs.map((p, i) => <span key={i} title={`Before: ${fmtVal(p.prev, p.unit)}`} style={{ fontSize: 12, fontWeight: 800, padding: '4px 10px', borderRadius: 14, background: '#F5C54222', border: '1px solid #F5C542', color: '#F5C542' }}>🏅 NEW PB · {p.label} {fmtVal(p.val, p.unit)}</span>)}
+        </div>}
         <div style={grid}>
-          <Stat label="Results logged" value={m.testsDone} colour="#EF9F27" />
+          <Stat label="Results logged" value={m.testsDone} colour="#EF9F27" delta={dl(x => x.testsDone)} />
           <Stat label="Grip PB" value={m.key.grip != null ? `${m.key.grip} kg` : '—'} />
           <Stat label="Bleep PB" value={m.key.bleep ?? '—'} />
           <Stat label="Vertical jump PB" value={m.key.vjump != null ? `${m.key.vjump} cm` : '—'} />
@@ -100,7 +112,7 @@ export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, 
       </Section>
       <Section k="heart">
         <div style={grid}>
-          <Stat label="HR sessions" value={m.heart.sessions} sub={m.heart.minutes ? `${m.heart.minutes} min` : null} colour="#FF4D6D" />
+          <Stat label="HR sessions" value={m.heart.sessions} sub={m.heart.minutes ? `${m.heart.minutes} min` : null} colour="#FF4D6D" delta={dl(x => x.heart.sessions)} />
           <Stat label="Avg HR" value={m.heart.avgHr ? `${m.heart.avgHr}` : '—'} sub="bpm" />
           <Stat label="Max HR" value={m.heart.maxHr || '—'} sub="bpm" />
           <Stat label="Best HRR" value={m.key.hrr != null ? `${m.key.hrr}%` : '—'} sub="drop in 1 min" />
@@ -122,8 +134,8 @@ export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, 
       </Section>
       <Section k="wear">
         <div style={grid}>
-          <Stat label="Sleep" value={m.wear.sleepH != null ? `${m.wear.sleepH} h` : '—'} sub="average" colour="#C93BFF" />
-          <Stat label="HRV" value={m.wear.hrv ?? '—'} sub="ms avg" />
+          <Stat label="Sleep" value={m.wear.sleepH != null ? `${m.wear.sleepH} h` : '—'} sub="average" colour="#C93BFF" delta={dl(x => x.wear.sleepH, 'h')} />
+          <Stat label="HRV" value={m.wear.hrv ?? '—'} sub="ms avg" delta={dl(x => x.wear.hrv)} />
           <Stat label="Resting HR" value={m.wear.rhr ?? '—'} sub="bpm avg" />
           <Stat label="Recovery" value={m.wear.recovery != null ? `${m.wear.recovery}%` : '—'} />
           <Stat label="Steps" value={m.wear.steps ? m.wear.steps.toLocaleString('en-GB') : '—'} sub="a day" />
@@ -202,32 +214,38 @@ export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, 
 // full-screen report for one athlete (opened from a profile, the list, or the athlete app)
 export default function AthleteReport({ studentId, studentName, mode = 'coach', onClose }) {
   const [range, setRange] = useState('3m')
-  const [m, setM] = useState(null), [share, setShare] = useState({}), [loading, setLoading] = useState(true)
+  const [m, setM] = useState(null), [share, setShare] = useState({}), [loading, setLoading] = useState(true), [prev, setPrev] = useState(null)
   useEffect(() => {
-    let live = true; setLoading(true)
-    loadReportData([studentId], presetRange(range)).then(D => { if (!live) return; const x = athleteMetrics(studentId, D); setM(x); setShare(x?.share || {}); setLoading(false) })
+    let live = true; setLoading(true); setPrev(null)
+    const r = presetRange(range)
+    loadReportData([studentId], r).then(D => { if (!live) return; const x = athleteMetrics(studentId, D); setM(x); setShare(x?.share || {}); setLoading(false) })
+    loadReportData([studentId], previousRange(r)).then(D => { if (live) setPrev(athleteMetrics(studentId, D)) })
     return () => { live = false }
   }, [studentId, range])
+  // 🖨 save as PDF: the browser's print, showing only this report
+  function printIt() { document.body.classList.add('kc-printing'); setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('kc-printing'), 500) }, 50) }
   async function setShared(k, on) {
     const next = { ...share, [k]: on }; setShare(next)
     const { error } = await supabase.from('athlete_profiles').upsert({ student_id: studentId, report_share: next }, { onConflict: 'student_id' })
     if (error) { setShare(share); alert('Could not save: ' + error.message) }
   }
   return createPortal(
-    <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 1500, background: '#0A0D10', color: '#F2F2F2', overflowY: 'auto' }}>
+    <div role="dialog" aria-modal="true" className="kc-print-root" style={{ position: 'fixed', inset: 0, zIndex: 1500, background: '#0A0D10', color: '#F2F2F2', overflowY: 'auto' }}>
       <div style={{ maxWidth: 760, margin: '0 auto', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 14px 40px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 900, fontSize: 28, lineHeight: 1 }}>📊 {mode === 'coach' ? 'REPORT' : 'MY REPORT'}</div>
             <div style={{ fontSize: 14, color: '#9A9A9A' }}>{studentName}</div>
           </div>
-          <button type="button" onClick={onClose} style={{ height: 40, padding: '0 14px', borderRadius: 8, border: '1px solid #3A4148', background: 'transparent', color: '#F2F2F2', fontWeight: 700, cursor: 'pointer' }}>Close</button>
+          <button type="button" className="kc-no-print" onClick={printIt} style={{ height: 40, padding: '0 12px', borderRadius: 8, border: '1px solid #F5C542', background: 'transparent', color: '#F5C542', fontWeight: 700, cursor: 'pointer' }}>🖨 PDF</button>
+          <button type="button" className="kc-no-print" onClick={onClose} style={{ height: 40, padding: '0 14px', borderRadius: 8, border: '1px solid #3A4148', background: 'transparent', color: '#F2F2F2', fontWeight: 700, cursor: 'pointer' }}>Close</button>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
           {RANGES.map(([k, l]) => <button key={k} type="button" onClick={() => setRange(k)} style={{ padding: '6px 12px', borderRadius: 16, border: `1px solid ${range === k ? '#F5C542' : '#3A4148'}`, background: range === k ? '#F5C54222' : 'transparent', color: range === k ? '#F5C542' : '#D8D8D8', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>{l}</button>)}
         </div>
         {mode === 'coach' && <p style={{ fontSize: 12, color: '#9A9A9A', margin: '0 0 10px' }}>Each section starts 🔒 coach only. Tap 👁 on a section to let {studentName?.split(' ')[0] || 'the athlete'} see it in their app.</p>}
-        {loading ? <p style={{ color: '#9A9A9A' }}>Loading…</p> : <ReportBody m={m} mode={mode} share={share} onShare={setShared} studentId={studentId} studentName={studentName} />}
+        <div style={{ fontSize: 12, color: '#9A9A9A', margin: '0 0 10px' }}>{(() => { const r = presetRange(range), p = previousRange(r), f = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); return `${f(r.from)} – ${f(r.to)} · ▲▼ compared with ${f(p.from)} – ${f(p.to)}` })()}</div>
+        {loading ? <p style={{ color: '#9A9A9A' }}>Loading…</p> : <ReportBody m={m} prev={prev} mode={mode} share={share} onShare={setShared} studentId={studentId} studentName={studentName} />}
       </div>
     </div>, document.body)
 }
