@@ -95,7 +95,7 @@ export default function RunPlanCard({ studentId, studentName, dob, mode = 'athle
               <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, marginBottom: 6, background: '#0F1317', border: `1px solid ${d ? '#22B14C' : '#2A3138'}` }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 15, fontWeight: 800 }}>{d ? '✓ ' : ''}Run {idx + 1} · {r.name}{r.bike ? ' 🚴' : ''}</div>
-                  <div style={{ fontSize: 14, color: '#D8D8D8', lineHeight: 1.4 }}>{r.steps.map((st, k) => <span key={k} style={{ display: 'block' }}>• {stepText(st)}</span>)}{r.bike ? <span style={{ display: 'block' }}>• on the bike</span> : null}</div>
+                  <div style={{ fontSize: 14, color: '#D8D8D8', lineHeight: 1.4 }}>{r.steps.map((st, k) => <span key={k} style={{ display: 'block' }}>• {stepText(st)}</span>)}{r.bike ? <span style={{ display: 'block' }}>• on the bike</span> : null}{r.note ? <span style={{ display: 'block', color: '#9A9A9A', fontSize: 12 }}>{r.note}</span> : null}</div>
                   {d && <div style={{ fontSize: 11, color: '#22B14C' }}>Done {fmtD(d)}</div>}
                 </div>
                 {!d && <button type="button" onClick={() => setPlaying({ r, idx })} style={{ height: 40, padding: '0 12px', border: 'none', borderRadius: 8, background: '#22B14C', color: '#0A0A0A', fontWeight: 900, cursor: 'pointer', whiteSpace: 'nowrap' }}>▶ Start</button>}
@@ -166,7 +166,7 @@ function PlanPicker({ studentId, dob, cur, bouts, mode, onPick, onClose, onStop 
                   {best && <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 800, color: '#FF6B6B' }}>BEST FIT</span>}
                   {isCur && !best && <span style={{ marginLeft: 'auto', fontSize: 11, fontWeight: 800, color: GOLD }}>CURRENT</span>}
                 </div>
-                <div style={{ fontSize: 12, color: '#9A9A9A', margin: '2px 0 4px' }}>{p.weeks} weeks · {pf.sched[0].length} runs a week</div>
+                <div style={{ fontSize: 12, color: '#9A9A9A', margin: '2px 0 4px' }}>{p.weeks} weeks · {pf.sched[0].length} runs a week{p.bout && pf.sched[0].length === 4 ? ' (Run 4 is an easy steady run)' : ''}</div>
                 <div style={{ fontSize: 13, color: '#D8D8D8' }}><b>Best for:</b> {p.bestFor}</div>
                 {/* one list open at a time -- opening another closes this one */}
                 <details style={{ marginTop: 6 }} open={openWeeks === p.key}><summary style={{ fontSize: 14, color: GOLD, cursor: 'pointer' }}
@@ -177,7 +177,7 @@ function PlanPicker({ studentId, dob, cur, bouts, mode, onPick, onClose, onStop 
                       {w.map((r, j) => (
                         <div key={j} style={{ display: 'grid', gridTemplateColumns: '58px 1fr', gap: 8, padding: '5px 0', fontSize: 15, lineHeight: 1.4 }}>
                           <b style={{ color: '#F2F2F2' }}>Run {j + 1}</b>
-                          <span style={{ color: '#D8D8D8' }}><b style={{ color: '#F2F2F2' }}>{r.name}{r.bike ? ' 🚴' : ''}</b><br />{r.steps.map((st, k) => <span key={k} style={{ display: 'block' }}>• {stepText(st)}</span>)}{r.gap ? <span style={{ display: 'block', color: '#9A9A9A' }}>{r.gap}s between sets</span> : null}</span>
+                          <span style={{ color: '#D8D8D8' }}><b style={{ color: '#F2F2F2' }}>{r.name}{r.bike ? ' 🚴' : ''}</b><br />{r.steps.map((st, k) => <span key={k} style={{ display: 'block' }}>• {stepText(st)}</span>)}{r.gap ? <span style={{ display: 'block', color: '#9A9A9A' }}>{r.gap}s between sets</span> : null}{r.note ? <span style={{ display: 'block', color: '#9A9A9A', fontSize: 13 }}>{r.note}</span> : null}</span>
                         </div>
                       ))}
                     </div>

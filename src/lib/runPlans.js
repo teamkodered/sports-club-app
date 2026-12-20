@@ -140,6 +140,13 @@ export const RUN_PLANS = [
       [run('Easy (bike)', [T(15, 20)], BIKE), run('Sprints (sharp)', [S(10, 4)])],
     ] },
 ]
+// Bout plans: Run 4 every week -- an easy steady run for aerobic base + recovery between the hard sessions
+// (counts towards the week like the others; bike instead if making weight). Shorter as the bout gets close.
+RUN_PLANS.filter(p => p.bout).forEach(p => p.plan.forEach((wk, i) => {
+  const toGo = p.plan.length - 1 - i
+  const t = toGo >= 3 ? T(25, 35) : toGo === 2 ? T(20, 25) : toGo === 1 ? T(20, 20) : T(15, 15)
+  wk.push(run(toGo === 0 ? 'Shake-out (easy)' : 'Steady (easy)', [t], { easy: true, note: 'Easy pace -- bike instead if making weight' }))
+}))
 export const PLAN_FAMILIES = [['general', 'General cycle', '#E6B800'], ['bout', 'Bout plan', '#E24B4A'], ['weight', 'Weight cut', '#3DC8FF']]
 // what comes next when a block ends (the coach can always change it)
 export const NEXT_PLAN = { general1: 'general2', general2: 'general3', general3: 'general1', bout1: 'general1', bout2: 'general1', bout3: 'general1', weight1: 'general2', weight2: 'weight3', weight3: 'general1' }
@@ -148,8 +155,8 @@ export const NEXT_PLAN = { general1: 'general2', general2: 'general3', general3:
 const BAND = {
   u13: { f: 0.5, runs: 2, steady: [10, 20], round: 1.5 },
   '14_16': { f: 0.75, runs: 3, steady: [15, 25], round: 2 },
-  '17_18': { f: 0.9, runs: 3, steady: [20, 30], round: 3 },
-  '18p': { f: 1, runs: 3, steady: null, round: 3 },
+  '17_18': { f: 0.9, runs: 4, steady: [20, 30], round: 3 },
+  '18p': { f: 1, runs: 4, steady: null, round: 3 },
 }
 const r5 = (v, step = 5, min = step) => Math.max(min, Math.round(v / step) * step)
 const rHalf = v => Math.max(0.5, Math.round(v * 2) / 2)
@@ -174,7 +181,8 @@ export function planFor(key, band = '18p') {
   const b = BAND[band] || BAND['18p']
   const sched = p.plan.map(wk => {
     let list = wk.map(r => ({ ...r, steps: r.steps.map(s => scaleStep(s, b)) }))
-    if (b.runs === 2 && list.length === 3) list = [list[0], list[2]]   // younger: 2 runs a week (the sprint day + the third run)
+    if (b.runs === 2 && list.length >= 3) list = [list[0], list[2]]   // younger: 2 runs a week (the sprint day + the third run)
+    else if (b.runs === 3 && list.length > 3) list = list.slice(0, 3)   // 14-16: no 4th run
     return list
   })
   return { ...p, band, sched }   // sched[week][run]
