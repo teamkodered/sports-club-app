@@ -1,4 +1,5 @@
 import { createPortal, flushSync } from 'react-dom'
+import RunPlanCard from '../components/shared/RunPlanCard.jsx'
 import { toSecs } from '../components/shared/MinSecInput.jsx'
 import MinSecInput from '../components/shared/MinSecInput.jsx'
 import AthleteReport from '../components/shared/AthleteReport.jsx'
@@ -7326,6 +7327,8 @@ export default function AthleteApp() {
                     </div>
                     {showRunCards && (
                     <div ref={runPanelRef}>
+                    {/* 🏃 running plan: this week's runs, ▶ guided run, saved to Running when finished */}
+                    {student?.id && <RunPlanCard studentId={student.id} studentName={`${student.members?.first_name || ''}`} dob={student.members?.date_of_birth} mode="athlete" onSaveRun={entry => savePhysicalField('running', [...toEntries(todaysRunning), entry], setTodaysRunning)} />}
                     {/* Running in one panel: pick the run type here (one tap), its options + results open right below */}
                     <div className="card neon-qpanel neon-q-physical neon-run-panel" style={{ marginBottom: expandedHomeRun ? 6 : 8, padding: '10px 12px' }}>
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 6 }}>
