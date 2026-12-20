@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase.js'
 import { REPORT_SECTIONS, loadReportData, athleteMetrics, presetRange, DETAIL_AREAS } from '../../lib/reportData.js'
 import { TEST_CATEGORIES, lowerIsBetter } from '../../lib/testResults.js'
 import LabResults from './LabResults.jsx'
+import { LineChart, fmtVal } from './MiniCharts.jsx'
 
 // 📊 One athlete's full report. Coach: every section, each with 👁 / 🔒 to choose what the athlete can see
 // (all coach-only to start). Athlete: only the sections the coach has shared.
@@ -22,6 +23,7 @@ const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { da
 export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, studentName }) {
   const [openTests, setOpenTests] = useState(false)
   const [openArea, setOpenArea] = useState(null)   // 📒 an area opened for every entry
+  const [areaType, setAreaType] = useState(null)   // a type inside it (interval, lift, run distance…) for the graph
   if (!m) return null
   const show = k => mode === 'coach' || share[k]
   const visible = REPORT_SECTIONS.filter(([k]) => show(k))
@@ -139,7 +141,7 @@ export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, 
         <p style={{ fontSize: 12, color: '#9A9A9A', margin: '0 0 8px' }}>Tap an area to see every entry and its numbers.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 6 }}>
           {DETAIL_AREAS.map(([k, l, c]) => { const n = m.detail?.areas[k]?.length || 0; return (
-            <button key={k} type="button" onClick={() => setOpenArea(openArea === k ? null : k)} disabled={!n}
+            <button key={k} type="button" onClick={() => { setOpenArea(openArea === k ? null : k); setAreaType(null) }} disabled={!n}
               style={{ textAlign: 'left', padding: '8px 10px', borderRadius: 10, border: `1px solid ${openArea === k ? c : '#2A3138'}`, background: openArea === k ? c + '22' : '#0F1317', color: n ? '#F2F2F2' : '#555', cursor: n ? 'pointer' : 'default' }}>
               <div style={{ fontSize: 10, letterSpacing: 1, fontWeight: 800, color: n ? c : '#555', textTransform: 'uppercase' }}>{l}</div>
               <div style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 18, fontWeight: 800 }}>{n} <span style={{ fontSize: 11, fontFamily: 'inherit', color: '#9A9A9A' }}>{openArea === k ? '▲' : '▼'}</span></div>
@@ -156,8 +158,26 @@ export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, 
             : openArea === 'mentality' ? Object.entries(S.ment).map(([k, n]) => `${k} ×${n}`)
             : openArea === 'technique' ? Object.entries(S.techCats).map(([k, n]) => `${k} ×${n}`)
             : openArea === 'tactical' ? Object.entries(S.tacCats).map(([k, n]) => `${k} ×${n}`) : []
+          // by type: count, best and a graph of each type over time
+          const tmap = {}; rows.forEach(r => { const T = (tmap[r.label] ||= { label: r.label, n: 0, unit: r.unit, hi: r.hi, best: null, last: null, pts: [] }); T.n++; if (!T.last || r.date > T.last) T.last = r.date; if (r.val != null) { T.pts.push({ x: r.date, y: r.val }); if (T.best == null || (r.hi ? r.val > T.best : r.val < T.best)) T.best = r.val } })
+          const types = Object.values(tmap).sort((a, b) => b.n - a.n)
+          const gT = types.find(t => t.label === areaType) || types.find(t => t.pts.length > 1) || null
           return (
             <div style={{ marginTop: 10 }}>
+              {types.length > 1 && <div style={{ marginBottom: 10 }}>
+                <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: '#9A9A9A', marginBottom: 4 }}>BY TYPE · TAP FOR ITS GRAPH</div>
+                {types.map(t => (
+                  <button key={t.label} type="button" onClick={() => setAreaType(t.label)} disabled={!t.pts.length}
+                    style={{ display: 'grid', gridTemplateColumns: '1fr 44px 80px 64px', gap: 6, width: '100%', textAlign: 'left', fontSize: 13, padding: '5px 6px', border: 'none', borderBottom: '1px solid #1F252B', background: gT?.label === t.label ? '#F5C54214' : 'transparent', color: '#F2F2F2', cursor: t.pts.length ? 'pointer' : 'default', borderRadius: 4 }}>
+                    <span style={{ fontWeight: 700 }}>{t.label}</span><span style={{ textAlign: 'right' }}>{t.n}×</span>
+                    <b style={{ textAlign: 'right', color: '#F5C542' }}>{t.best != null ? fmtVal(t.best, t.unit) : ''}</b><span style={{ textAlign: 'right', color: '#9A9A9A' }}>{fmtD(t.last)}</span>
+                  </button>
+                ))}
+              </div>}
+              {gT && gT.pts.length > 0 && <div style={{ marginBottom: 10 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: '#F5C542', marginBottom: 2 }}>📈 {gT.label}</div>
+                <LineChart unit={gT.unit} lowerIsBetter={gT.hi === false && (gT.unit === 'time' || gT.unit === 's')} series={[{ name: gT.label, points: gT.pts }]} height={170} />
+              </div>}
               {sum.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{sum.map(x => <span key={x} style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 12, background: '#F5C54218', color: '#F5C542' }}>{x}</span>)}</div>}
               {rows.map((r, i) => (
                 <div key={i} style={{ display: 'grid', gridTemplateColumns: '64px 1fr', gap: 8, fontSize: 13, padding: '5px 0', borderBottom: '1px solid #1F252B' }}>

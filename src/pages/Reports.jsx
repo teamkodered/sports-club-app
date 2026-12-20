@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { loadReportData, athleteMetrics, teamTotals, presetRange, REPORT_SECTIONS, DETAIL_AREAS } from '../lib/reportData.js'
 import AthleteReport, { RANGES, Stat, ReportBody } from '../components/shared/AthleteReport.jsx'
+import { LineChart, BarChart, weeklyBars, fmtVal } from '../components/shared/MiniCharts.jsx'
 
 // 📊 Reports (Dec 2026): everything collected -- attendance, Fit II Fight, points, PDP, tests (grip, bleep, HRR…),
 // heart rate, lab results, wearables, weight, MTP. Team overview -> athlete list (sort, tick to compare) -> each report.
@@ -68,7 +69,7 @@ const H1 = ({ children }) => <div style={{ fontFamily: "'Saira Condensed', sans-
 const chipS = on => ({ padding: '6px 12px', borderRadius: 16, border: `1px solid ${on ? '#F5C542' : '#3A4148'}`, background: on ? '#F5C54222' : 'transparent', color: on ? '#F5C542' : '#D8D8D8', fontWeight: 700, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' })
 
 export default function Reports() {
-  const Tap = ({ k, children }) => <button type="button" onClick={() => { setDeep(d => d === k ? null : k); setTimeout(() => document.getElementById('kc-deep')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }} style={{ all: 'unset', cursor: 'pointer', display: 'block', outline: deep === k ? '2px solid #F5C542' : 'none', borderRadius: 10 }}>{children}</button>
+  const Tap = ({ k, children }) => <button type="button" onClick={() => { setDeep(d => d === k ? null : k); setDeepView('table'); setGraphType(null); setTimeout(() => document.getElementById('kc-deep')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }} style={{ all: 'unset', cursor: 'pointer', display: 'block', outline: deep === k ? '2px solid #F5C542' : 'none', borderRadius: 10 }}>{children}</button>
   const [students, setStudents] = useState([])
   const [active, setActive] = useState(null)
   const [group, setGroup] = useState('incomp_app')
@@ -79,6 +80,9 @@ export default function Reports() {
   const [view, setView] = useState('list')   // list | compare
   const [open, setOpen] = useState(null)      // athlete report open
   const [deep, setDeep] = useState(null)      // 🔍 a deeper table (overview tile / training area)
+  const [deepView, setDeepView] = useState('table')   // table | types | graph
+  const [hideNone, setHideNone] = useState(true)
+  const [graphType, setGraphType] = useState(null)
   useEffect(() => {
     supabase.from('students').select('id, is_kr, is_pts, discipline, discipline_codes, in_comp, app_access, archived_at, league_hidden, members(first_name, last_name, status)').is('archived_at', null)
       .then(({ data }) => setStudents((data || []).filter(s => s.members?.status !== 'stopped' && (s.is_kr || s.is_pts || s.discipline === 'KRBA' || /KRBA/.test(s.discipline_codes || '') || s.app_access))))
@@ -146,22 +150,86 @@ export default function Reports() {
       )}
       {deep && DEEP[deep] && (() => {
         const [title, cols] = DEEP[deep]
-        const list = [...rows].sort((a, b) => { const x = cols[0][1](a), y = cols[0][1](b); return (typeof y === 'number' ? y : -1) - (typeof x === 'number' ? x : -1) })
+        const isArea = DETAIL_AREAS.some(a => a[0] === deep)
+        const entriesOf = r => isArea ? (r.detail?.areas[deep] || []) : []
+        const hasAny = r => { const v = cols[0][1](r); return isArea ? entriesOf(r).length > 0 : (v != null && v !== 0) }
+        const list = [...rows].filter(r => !hideNone || hasAny(r)).sort((a, b) => { const x = cols[0][1](a), y = cols[0][1](b); return (typeof y === 'number' ? y : -1) - (typeof x === 'number' ? x : -1) })
+        const latest = r => { const e = entriesOf(r)[0]; return e ? e.date : null }
+        const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—'
+        // types (interval, lift, circuit colour, run distance …) across everyone
+        const typeMap = {}
+        if (isArea) rows.forEach(r => entriesOf(r).forEach(e => { (typeMap[e.label] ||= { label: e.label, n: 0, unit: e.unit, hi: e.hi, by: {} }); const T = typeMap[e.label]; T.n++; const A = (T.by[r.id] ||= { r, n: 0, best: null, last: null, pts: [] }); A.n++; if (e.val != null) { A.pts.push({ x: e.date, y: e.val }); if (A.best == null || (e.hi ? e.val > A.best : e.val < A.best)) A.best = e.val } if (!A.last || e.date > A.last) A.last = e.date }))
+        const types = Object.values(typeMap).sort((a, b) => b.n - a.n)
+        const gType = types.find(t => t.label === graphType) || types.find(t => Object.values(t.by).some(a => a.pts.length)) || null
+        const stickyTd = { position: 'sticky', left: 0, background: '#14181C', zIndex: 1 }
+        const nameBtn = r => <button type="button" onClick={() => setOpen(r)} style={{ background: 'none', border: 'none', color: '#F2F2F2', fontWeight: 700, cursor: 'pointer', padding: 0, textDecoration: 'underline dotted', whiteSpace: 'nowrap' }}>{r.name}</button>
+        // weekly team chart for the dates
+        const weekly = !D ? [] : deep === 'attendance' ? weeklyBars(rows.flatMap(r => (D.att[r.id] || []).filter(a => a.present !== false && !['absent', 'excused'].includes(a.attendance_type)).map(a => a.session_date)), D.from, D.to)
+          : deep === 'points' ? weeklyBars(rows.flatMap(r => (D.pts[r.id] || []).map(x => ({ date: String(x.awarded_at).slice(0, 10), v: x.points_awarded || 0 }))), D.from, D.to, x => x.v)
+          : deep === 'f2f' ? weeklyBars(rows.flatMap(r => [...new Set((D.f2f[r.id] || []).map(x => x.session_date))]), D.from, D.to)
+          : isArea ? weeklyBars(rows.flatMap(r => entriesOf(r).map(e => e.date)), D.from, D.to) : []
+        const chip = on => ({ padding: '5px 11px', borderRadius: 14, border: `1px solid ${on ? '#F5C542' : '#3A4148'}`, background: on ? '#F5C54222' : 'transparent', color: on ? '#F5C542' : '#D8D8D8', fontWeight: 700, fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' })
         return (
           <div id="kc-deep" className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid #F5C54266' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 22, color: '#F5C542', flex: 1 }}>🔍 {title.toUpperCase()}</div>
               <button type="button" className="btn btn-sm" onClick={() => setDeep(null)}>Close</button>
             </div>
-            <div style={{ overflowX: 'auto' }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+              <button type="button" style={chip(deepView === 'table')} onClick={() => setDeepView('table')}>📋 Table</button>
+              {isArea && types.length > 0 && <button type="button" style={chip(deepView === 'types')} onClick={() => setDeepView('types')}>🗂 By type ({types.length})</button>}
+              {weekly.length > 0 && <button type="button" style={chip(deepView === 'graph')} onClick={() => setDeepView('graph')}>📈 Graph</button>}
+              <button type="button" style={chip(hideNone)} onClick={() => setHideNone(v => !v)}>{hideNone ? '✓ ' : ''}Hide athletes with none</button>
+            </div>
+
+            {deepView === 'graph' && weekly.length > 0 && <>
+              <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: '#9A9A9A', marginBottom: 4 }}>TEAM · EACH WEEK</div>
+              <BarChart bars={weekly} colour="#F5C542" />
+              {isArea && gType && <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, margin: '12px 0 6px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: '#9A9A9A' }}>EACH ATHLETE ·</span>
+                  <select value={gType.label} onChange={e => setGraphType(e.target.value)} style={{ fontSize: 13, maxWidth: '100%' }}>
+                    {types.filter(t => Object.values(t.by).some(a => a.pts.length)).map(t => <option key={t.label} value={t.label}>{t.label}</option>)}
+                  </select>
+                </div>
+                <LineChart unit={gType.unit} lowerIsBetter={gType.hi === false && (gType.unit === 'time' || gType.unit === 's')}
+                  series={Object.values(gType.by).filter(a => a.pts.length && (!sel.length || sel.includes(a.r.id))).sort((a, b) => b.n - a.n).slice(0, 8).map(a => ({ name: a.r.name.split(' ')[0], points: a.pts }))} />
+                <p style={{ fontSize: 11, color: '#9A9A9A', margin: '4px 0 0' }}>Shows up to 8 athletes (the ones ticked in the list, if any).</p>
+              </>}
+            </>}
+
+            {deepView === 'types' && isArea && types.map(t => {
+              const people = Object.values(t.by).sort((a, b) => (a.best == null) - (b.best == null) || (t.hi ? (b.best ?? 0) - (a.best ?? 0) : (a.best ?? 0) - (b.best ?? 0)) || b.n - a.n)
+              const teamBest = people.find(a => a.best != null)
+              return (
+                <div key={t.label} style={{ marginBottom: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, borderBottom: '1px solid #2A3138', paddingBottom: 4 }}>
+                    <b style={{ color: '#F5C542', flex: 1 }}>{t.label}</b>
+                    <span style={{ fontSize: 12, color: '#9A9A9A' }}>{t.n} logged{teamBest ? ` · best ${fmtVal(teamBest.best, t.unit)} (${teamBest.r.name.split(' ')[0]})` : ''}</span>
+                  </div>
+                  {people.map(a => (
+                    <div key={a.r.id} style={{ display: 'grid', gridTemplateColumns: '1fr 50px 90px 70px', gap: 6, fontSize: 13, padding: '4px 0', borderBottom: '1px solid #1F252B', alignItems: 'center' }}>
+                      <span>{nameBtn(a.r)}</span>
+                      <span style={{ textAlign: 'right' }}>{a.n}×</span>
+                      <b style={{ textAlign: 'right', color: a === teamBest ? '#22B14C' : '#F2F2F2' }}>{a.best != null ? fmtVal(a.best, t.unit) : ''}</b>
+                      <span style={{ textAlign: 'right', color: '#9A9A9A' }}>{fmtD(a.last)}</span>
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
+
+            {deepView === 'table' && <div style={{ overflowX: 'auto' }}>
               <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
-                <thead><tr><th style={{ textAlign: 'left', padding: 6, color: '#9A9A9A', fontSize: 11 }}>Athlete</th>{cols.map(([l]) => <th key={l} style={{ textAlign: 'right', padding: 6, color: '#9A9A9A', fontSize: 11, whiteSpace: 'nowrap' }}>{l}</th>)}</tr></thead>
+                <thead><tr><th style={{ ...stickyTd, textAlign: 'left', padding: 6, color: '#9A9A9A', fontSize: 11 }}>Athlete</th>{cols.map(([l]) => <th key={l} style={{ textAlign: 'right', padding: 6, color: '#9A9A9A', fontSize: 11, whiteSpace: 'nowrap' }}>{l}</th>)}{isArea && <th style={{ textAlign: 'right', padding: 6, color: '#9A9A9A', fontSize: 11, whiteSpace: 'nowrap' }}>Last</th>}</tr></thead>
                 <tbody>{list.map(r => <tr key={r.id} style={{ borderTop: '1px solid #232A31' }}>
-                  <td style={{ padding: 6, whiteSpace: 'nowrap' }}><button type="button" onClick={() => setOpen(r)} style={{ background: 'none', border: 'none', color: '#F2F2F2', fontWeight: 700, cursor: 'pointer', padding: 0, textDecoration: 'underline dotted' }}>{r.name}</button></td>
-                  {cols.map(([l, get, unit]) => { const v = get(r); return <td key={l} style={{ padding: 6, textAlign: typeof v === 'string' ? 'left' : 'right', color: v == null || v === 0 ? '#666' : '#F2F2F2', minWidth: typeof v === 'string' ? 160 : undefined }}>{v == null ? '—' : `${typeof v === 'number' ? v.toLocaleString('en-GB') : v}${unit && typeof v === 'number' ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}</td> })}
+                  <td style={{ ...stickyTd, padding: 6 }}>{nameBtn(r)}</td>
+                  {cols.map(([l, get, unit]) => { const v = get(r); return <td key={l} style={{ padding: 6, textAlign: typeof v === 'string' ? 'left' : 'right', color: v == null || v === 0 ? '#666' : '#F2F2F2', minWidth: typeof v === 'string' ? 170 : undefined, whiteSpace: typeof v === 'string' ? 'normal' : 'nowrap' }}>{v == null ? '—' : `${typeof v === 'number' ? v.toLocaleString('en-GB') : v}${unit && typeof v === 'number' ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}</td> })}
+                  {isArea && <td style={{ padding: 6, textAlign: 'right', color: '#9A9A9A', whiteSpace: 'nowrap' }}>{fmtD(latest(r))}</td>}
                 </tr>)}</tbody>
               </table>
-            </div>
+              {!list.length && <p style={{ color: '#9A9A9A', fontSize: 13 }}>Nobody has logged this in these dates.</p>}
+            </div>}
           </div>
         )
       })()}

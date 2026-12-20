@@ -216,7 +216,8 @@ export function athleteDetail(sessions) {
       const sets = setVals(e.sets).filter(realSet); if (!sets.length && !e.source) return
       const label = [e.category || (e.source ? `${e.type || 'run'} (${e.source})` : 'Run'), e.test].filter(Boolean).join(' · ')
       const vals = sets.map(x => x.value ?? Object.values(x).find(v => v !== '' && typeof v !== 'boolean')).filter(v => v !== '' && v != null)
-      d.running.push({ date, label, detail: vals.join(' / ') })
+      const rn = vals.map(toSecsR).filter(v => v != null), hiR = e.category === 'Interval'
+      d.running.push({ date, label, detail: vals.join(' / '), val: rn.length ? (hiR ? Math.max(...rn) : Math.min(...rn)) : null, unit: hiR ? 'km' : (e.category === 'Timed Sprints' ? 's' : 'time'), hi: hiR })
       // times are m:ss (seconds for sprints); intervals are distance (km, higher is better)
       const nums = vals.map(toSecsR).filter(v => v != null)
       if (e.category && nums.length) {
@@ -228,17 +229,19 @@ export function athleteDetail(sessions) {
       const sets = setVals(e.sets).filter(realSet); if (!sets.length && !e.source) return
       const w = sets.map(x => n0(x.wattage)).filter(v => v != null), dist = sets.reduce((a, x) => a + (n0(x.distance) || 0), 0)
       if (w.length) S.wattMax = Math.max(S.wattMax ?? 0, ...w); S.wattDist += dist
-      d.watt.push({ date, label: e.interval_mode || e.group || 'Watt bike', detail: sets.length ? `${sets.length} sets · max ${w.length ? Math.max(...w) : '—'} W · avg ${w.length ? Math.round(w.reduce((a, b) => a + b, 0) / w.length) : '—'} W · ${Math.round(dist * 100) / 100} km` : (e.sets || []).join(' ') })
+      d.watt.push({ date, label: e.interval_mode || e.group || 'Watt bike', val: w.length ? Math.max(...w) : null, unit: 'W', hi: true, detail: sets.length ? `${sets.length} sets · max ${w.length ? Math.max(...w) : '—'} W · avg ${w.length ? Math.round(w.reduce((a, b) => a + b, 0) / w.length) : '—'} W · ${Math.round(dist * 100) / 100} km` : (e.sets || []).join(' ') })
     })
     arr(s.bodyweight).forEach(e => {
       const sets = setVals(e.sets).filter(realSet); if (!sets.length) return
       if (e.category === 'compound_lifts') {
         const best = Math.max(...sets.map(x => n0(x.weight) || 0)); const vol = sets.reduce((a, x) => a + (n0(x.weight) || 0) * (n0(x.reps) || 0), 0)
         S.liftVolume += vol; if (!S.liftBest[e.type] || best > S.liftBest[e.type]) S.liftBest[e.type] = best
-        d.lifts.push({ date, label: e.type, detail: sets.map(x => `${x.reps || '?'}×${x.weight || '?'}kg`).join(', '), best })
+        d.lifts.push({ date, label: e.type, detail: sets.map(x => `${x.reps || '?'}×${x.weight || '?'}kg`).join(', '), best, val: best || null, unit: 'kg', hi: true })
       } else {
         const reps = sets.reduce((a, x) => a + (n0(x.value ?? x.reps) || 0), 0); S.bwReps += reps
-        d.bodyweight.push({ date, label: [e.category === 'circuit' ? 'Circuit' : e.category === 'abs' ? 'Abs' : null, e.type].filter(Boolean).join(' · ') || 'Body weight', detail: sets.map(x => x.value ?? x.reps ?? '').filter(Boolean).join(' / ') + (e.duration ? ` · ${e.duration}` : '') })
+        const isT = sets.some(x => String(x.value ?? '').includes(':')) || e.category === 'circuit' || e.category === 'isometrics'
+        const tv = sets.map(x => toSecsR(x.value ?? x.reps)).filter(v => v != null)
+        d.bodyweight.push({ date, val: tv.length ? (isT ? (e.category === 'circuit' ? Math.min(...tv) : Math.max(...tv)) : tv.reduce((a, b) => a + b, 0)) : null, unit: isT ? 'time' : 'reps', hi: !(isT && e.category === 'circuit'), label: [e.category === 'circuit' ? 'Circuit' : e.category === 'abs' ? 'Abs' : null, e.type].filter(Boolean).join(' · ') || 'Body weight', detail: sets.map(x => x.value ?? x.reps ?? '').filter(Boolean).join(' / ') + (e.duration ? ` · ${e.duration}` : '') })
       }
     })
     arr(s.snc).forEach(e => { if (!e || (!e.routine && !arr(e.sets).length)) return; d.snc.push({ date, label: e.routine || 'SnC', detail: [e.description, setVals(e.sets).filter(realSet).length ? `${setVals(e.sets).filter(realSet).length} sets` : ''].filter(Boolean).join(' · ') }) })
