@@ -124,8 +124,17 @@ export default function Reports() {
       <div style={{ textAlign: 'center', margin: '10px 0 14px' }}><H1>📊 REPORTS</H1><div style={{ fontSize: 13, color: '#9A9A9A', marginTop: 4 }}>Everything collected, for the team and each athlete</div></div>
 
       <div className="card" style={{ padding: 12, marginBottom: 12 }}>
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 6 }}>{GROUPS.map(([k, l]) => <button key={k} type="button" style={chipS(group === k)} onClick={() => { setGroup(k); setSel([]) }}>{l}</button>)}</div>
-        <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingTop: 4 }}>{RANGES.map(([k, l]) => <button key={k} type="button" style={chipS(range === k)} onClick={() => setRange(k)}>{l}</button>)}</div>
+        {/* one pill each -- tap to step to the next choice */}
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" style={{ ...chipS(true), fontSize: 14, padding: '8px 14px' }} title="Tap for the next group"
+            onClick={() => { const i = GROUPS.findIndex(g => g[0] === group); setGroup(GROUPS[(i + 1) % GROUPS.length][0]); setSel([]) }}>
+            👥 {GROUPS.find(g => g[0] === group)?.[1]} ⇄
+          </button>
+          <button type="button" style={{ ...chipS(true), fontSize: 14, padding: '8px 14px' }} title="Tap for the next dates"
+            onClick={() => { const i = RANGES.findIndex(r => r[0] === range); setRange(RANGES[(i + 1) % RANGES.length][0]) }}>
+            📅 {RANGES.find(r => r[0] === range)?.[1]} ⇄
+          </button>
+        </div>
       </div>
 
       {/* team overview */}
