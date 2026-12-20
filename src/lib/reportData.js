@@ -205,9 +205,11 @@ export const DETAIL_AREAS = [
   ['snc', 'SnC', '#E6B800'], ['stretch', 'Stretch flows', '#E6B800'], ['other', 'Other sessions', '#E6B800'],
   ['technique', 'Technique', '#2F6BFF'], ['tactical', 'Tactical', '#FF2A2A'], ['mentality', 'Mentality', '#22B14C'], ['foundation', 'Foundation', '#C93BFF'],
 ]
+const toSecsR = v => { if (v == null || v === '') return null; const t = String(v).trim(); if (t.includes(':')) { const p = t.split(':').map(parseFloat); return p.some(isNaN) ? null : p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1] } const n = parseFloat(t); return isNaN(n) ? null : n }
+const fmtSecsR = sec => { const m = Math.floor(sec / 60), x = Math.round((sec - m * 60) * 10) / 10; return `${m}:${x < 10 ? '0' : ''}${x}` }
 export function athleteDetail(sessions) {
   const d = Object.fromEntries(DETAIL_AREAS.map(([k]) => [k, []]))
-  const S = { liftBest: {}, liftVolume: 0, wattMax: null, wattDist: 0, bwReps: 0, runBest: {}, hydration: [], sleep: [], found: {}, ment: {}, techCats: {}, tacCats: {} }
+  const S = { liftBest: {}, liftVolume: 0, wattMax: null, wattDist: 0, bwReps: 0, runBest: {}, runBestN: {}, hydration: [], sleep: [], found: {}, ment: {}, techCats: {}, tacCats: {} }
   ;[...(sessions || [])].sort((a, b) => String(b.session_date).localeCompare(String(a.session_date))).forEach(s => {
     const date = s.session_date
     arr(s.running).forEach(e => {
@@ -215,8 +217,12 @@ export function athleteDetail(sessions) {
       const label = [e.category || (e.source ? `${e.type || 'run'} (${e.source})` : 'Run'), e.test].filter(Boolean).join(' · ')
       const vals = sets.map(x => x.value ?? Object.values(x).find(v => v !== '' && typeof v !== 'boolean')).filter(v => v !== '' && v != null)
       d.running.push({ date, label, detail: vals.join(' / ') })
-      const nums = vals.map(n0).filter(v => v != null)
-      if (e.category && nums.length) { const k = label; const best = Math.min(...nums); if (S.runBest[k] == null || best < S.runBest[k]) S.runBest[k] = best }
+      // times are m:ss (seconds for sprints); intervals are distance (km, higher is better)
+      const nums = vals.map(toSecsR).filter(v => v != null)
+      if (e.category && nums.length) {
+        const k = label, hi = e.category === 'Interval', best = hi ? Math.max(...nums) : Math.min(...nums)
+        const cur = S.runBestN[k]; if (cur == null || (hi ? best > cur : best < cur)) { S.runBestN[k] = best; S.runBest[k] = hi ? `${best} km` : (e.category === 'Timed Sprints' ? `${best}s` : fmtSecsR(best)) }
+      }
     })
     arr(s.watt_bike).forEach(e => {
       const sets = setVals(e.sets).filter(realSet); if (!sets.length && !e.source) return

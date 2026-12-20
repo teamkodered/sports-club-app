@@ -1,4 +1,6 @@
 import { createPortal } from 'react-dom'
+import { toSecs } from '../components/shared/MinSecInput.jsx'
+import MinSecInput from '../components/shared/MinSecInput.jsx'
 import AthleteReport from '../components/shared/AthleteReport.jsx'
 import PdpTickLinker, { PdpTickChips } from '../components/shared/PdpTickLinker.jsx'
 import { useEffect, useState, useRef } from 'react'
@@ -190,8 +192,8 @@ function SetInput({ sets, onChange, placeholder = 'e.g. 12.3', inputType = 'text
           <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
             <span style={{ fontSize: 10, color: 'var(--text-tertiary)', width: 14 }}>{i + 1}</span>
             {label && <span className="neon-set-label" style={{ fontSize: 12, color: 'var(--text-secondary)', flexShrink: 0 }}>{label} →</span>}
-            <input type={inputType} inputMode={inputType === 'number' ? 'decimal' : undefined} value={s} onChange={e => update(i, e.target.value)} placeholder={placeholder}
-              style={{ width: 72, padding: '4px 6px', border: '1px solid var(--border-strong)', borderRadius: 6, fontSize: 12, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)' }} />
+            {inputType === 'time' ? <MinSecInput value={s} onChange={v => update(i, v)} /> : <input type={inputType} inputMode={inputType === 'number' ? 'decimal' : undefined} value={s} onChange={e => update(i, e.target.value)} placeholder={placeholder}
+              style={{ width: 72, padding: '4px 6px', border: '1px solid var(--border-strong)', borderRadius: 6, fontSize: 12, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)' }} />}
             {unit && <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{unit}</span>}
             <button onClick={() => remove(i)} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 14, padding: 0 }}>×</button>
           </div>
@@ -992,7 +994,7 @@ function computeModuleStats(sorted, key, subType) {
     if (key === 'running') {
       entries = sorted.flatMap(s => toEntries(s.running)
         .filter(e => !subType || e.category === subType)
-        .flatMap(e => (Array.isArray(e.sets) ? e.sets : []).filter(v => v !== '' && v != null).map(v => ({ date: s.session_date, value: v, id: s.id }))))
+        .flatMap(e => (Array.isArray(e.sets) ? e.sets : []).filter(v => v !== '' && v != null).map(v => { const raw = (v && typeof v === 'object') ? v.value : v; return { date: s.session_date, value: raw, sort: toSecs(raw), id: s.id } }).filter(x => x.value !== '' && x.sort != null)))
       higherIsBetter = subType === 'Interval'
       allTypeEntries = entries // different categories mix time vs distance -- PB stays scoped to the selected type
     } else if (key === 'watt_bike') {
@@ -1026,7 +1028,7 @@ function computeModuleStats(sorted, key, subType) {
       allTypeEntries = entries
     }
     const mostRecent = entries[entries.length - 1] || null
-    const pb = allTypeEntries.reduce((best, e) => !best ? e : ((higherIsBetter ? e.value > best.value : e.value < best.value) ? e : best), null)
+    const pb = allTypeEntries.reduce((best, e) => !best ? e : ((higherIsBetter ? (e.sort ?? e.value) > (best.sort ?? best.value) : (e.sort ?? e.value) < (best.sort ?? best.value)) ? e : best), null)
     return { mostRecent, pb, unit }
   } catch (e) { return { mostRecent: null, pb: null, unit: '' } }
 }
@@ -6952,7 +6954,7 @@ export default function AthleteApp() {
                                           }}>{grp.metric === 'reps' ? '📹 Count reps from video' : '📹 Time from video'}</button>
                                       )}
                                       <SetInput key={`${ex}-${bwVideoTick}`} sets={entry.sets || []} onChange={sets => upsertExercise(ex, cur => ({ ...cur, sets }))}
-                                        inputType={grp.metric === 'reps' ? 'number' : 'text'}
+                                        inputType={grp.metric === 'reps' ? 'number' : 'time'}
                                         placeholder={grp.metric === 'reps' ? 'e.g. 20' : 'e.g. 1:30'} />
                                       </>
                                     )}
@@ -7428,7 +7430,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                                 <SuicideInput lines={entry.sets || []} onChange={lines => upsert({ ...entry, mode: 'suicide', increment_m: 1, sets: lines, distances_m: lines.map(suicideMetres), total_m: lines.reduce((t, x) => t + suicideMetres(x), 0) })} />
                               ) : (
                               <SetInput key={`${cat?.key}-${current?.k || 'new'}`} label={entry.test || ''} unit={isInterval ? (intervalMode === 'time' ? 'sec' : 'km') : ''} sets={entry.sets || []} onChange={sets => upsert({ ...entry, sets })}
-                                inputType="number" placeholder={isInterval ? (intervalMode === 'time' ? 'e.g. 45' : 'e.g. 2.4') : (cat?.resultLabel ? 'e.g. 2.4' : 'e.g. 12.3')} />
+                                inputType={cat?.key === 'Timed Distance Run' ? 'time' : 'number'} placeholder={isInterval ? (intervalMode === 'time' ? 'e.g. 45' : 'e.g. 2.4') : (cat?.resultLabel ? 'e.g. 2.4' : 'e.g. 12.3')} />
                               )
                             )}
                           </div>
