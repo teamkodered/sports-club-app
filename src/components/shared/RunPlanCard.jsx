@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabase.js'
-import { RUN_PLANS, PLAN_FAMILIES, AGE_BANDS, NEXT_PLAN, bandForDob, planFor, bandOk, sessionText, boutStart, mondayOf, weekOf } from '../../lib/runPlans.js'
+import { RUN_PLANS, PLAN_FAMILIES, AGE_BANDS, NEXT_PLAN, bandForDob, planFor, bandOk, sessionText, stepText, boutStart, mondayOf, weekOf } from '../../lib/runPlans.js'
 import RunPlayer from './RunPlayer.jsx'
 
 // 🏃 My running plan (Dec 2026): choose a plan (General cycle / Bout plan / Weight cut, 1·2·3, a version for every
@@ -94,8 +94,8 @@ export default function RunPlanCard({ studentId, studentName, dob, mode = 'athle
             return (
               <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 10, marginBottom: 6, background: '#0F1317', border: `1px solid ${d ? '#22B14C' : '#2A3138'}` }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 800 }}>{d ? '✓ ' : ''}Run {idx + 1} · {r.name}{r.bike ? ' 🚴' : ''}</div>
-                  <div style={{ fontSize: 12, color: '#BDBDBD' }}>{sessionText(r)}</div>
+                  <div style={{ fontSize: 15, fontWeight: 800 }}>{d ? '✓ ' : ''}Run {idx + 1} · {r.name}{r.bike ? ' 🚴' : ''}</div>
+                  <div style={{ fontSize: 14, color: '#D8D8D8', lineHeight: 1.4 }}>{r.steps.map((st, k) => <span key={k} style={{ display: 'block' }}>• {stepText(st)}</span>)}{r.bike ? <span style={{ display: 'block' }}>• on the bike</span> : null}</div>
                   {d && <div style={{ fontSize: 11, color: '#22B14C' }}>Done {fmtD(d)}</div>}
                 </div>
                 {!d && <button type="button" onClick={() => setPlaying({ r, idx })} style={{ height: 40, padding: '0 12px', border: 'none', borderRadius: 8, background: '#22B14C', color: '#0A0A0A', fontWeight: 900, cursor: 'pointer', whiteSpace: 'nowrap' }}>▶ Start</button>}
@@ -168,7 +168,17 @@ function PlanPicker({ studentId, dob, cur, bouts, mode, onPick, onClose, onStop 
                 <div style={{ fontSize: 12, color: '#9A9A9A', margin: '2px 0 4px' }}>{p.weeks} weeks · {pf.sched[0].length} runs a week</div>
                 <div style={{ fontSize: 13, color: '#D8D8D8' }}><b>Best for:</b> {p.bestFor}</div>
                 <details style={{ marginTop: 6 }}><summary style={{ fontSize: 12, color: GOLD, cursor: 'pointer' }}>See the weeks</summary>
-                  {pf.sched.map((w, i) => <div key={i} style={{ fontSize: 12, color: '#BDBDBD', padding: '4px 0', borderBottom: '1px solid #1F252B' }}><b style={{ color: '#F2F2F2' }}>{p.bout ? (i === pf.sched.length - 1 ? 'Fight week' : `${pf.sched.length - 1 - i} to go`) : `Week ${i + 1}`}</b> -- {w.map((r, j) => `Run ${j + 1}: ${sessionText(r)}`).join(' | ')}</div>)}
+                  {pf.sched.map((w, i) => (
+                    <div key={i} style={{ padding: '10px 0', borderBottom: '1px solid #1F252B' }}>
+                      <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 900, fontSize: 18, color: p.bout && i === pf.sched.length - 1 ? '#FF6B6B' : GOLD }}>{p.bout ? (i === pf.sched.length - 1 ? 'FIGHT WEEK' : `${pf.sched.length - 1 - i} WEEKS TO GO`) : `WEEK ${i + 1}`}</div>
+                      {w.map((r, j) => (
+                        <div key={j} style={{ display: 'grid', gridTemplateColumns: '58px 1fr', gap: 8, padding: '5px 0', fontSize: 15, lineHeight: 1.4 }}>
+                          <b style={{ color: '#F2F2F2' }}>Run {j + 1}</b>
+                          <span style={{ color: '#D8D8D8' }}><b style={{ color: '#F2F2F2' }}>{r.name}{r.bike ? ' 🚴' : ''}</b><br />{r.steps.map((st, k) => <span key={k} style={{ display: 'block' }}>• {stepText(st)}</span>)}{r.gap ? <span style={{ display: 'block', color: '#9A9A9A' }}>{r.gap}s between sets</span> : null}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
                 </details>
                 {boutFor === p.key ? (
                   <div style={{ marginTop: 8, padding: 10, borderRadius: 10, border: '1px solid #FF6B6B55' }}>
