@@ -66,6 +66,15 @@ import * as XLSXModule from 'xlsx'
 // See CRM.jsx for why this exists -- some bundlers wrap xlsx's exports
 // under .default instead of directly on the namespace, and which one
 // happens can differ between dev and production builds.
+// 🎯 a percentage target ("75%"): met when the shown % reaches it
+const pctTargetVal = v => { const m = /^\s*(\d+(?:\.\d+)?)\s*%\s*$/.exec(v || ''); return m ? parseFloat(m[1]) : null }
+const pctTargetOf = list => { for (const t of list || []) { const v = pctTargetVal(t.target_value); if (v != null) return v } return null }
+function PctMet({ pct, target, size = 11 }) {
+  if (target == null) return null
+  const met = (pct || 0) >= target
+  return <span style={{ fontSize: size, fontWeight: 700, color: met ? '#22B14C' : '#EF9F27', whiteSpace: 'nowrap' }}>{met ? '✓' : '🎯'} {target}%{met ? ' met' : ''}</span>
+}
+
 const XLSX = XLSXModule.utils ? XLSXModule : XLSXModule.default
 
 const HOUSE_COLOURS = {
@@ -3158,6 +3167,7 @@ export default function AthleteProfiles() {
   const [targetFreqNumber, setTargetFreqNumber] = useState('')
   const [targetFreqPeriod, setTargetFreqPeriod] = useState('day')
   const [targetUseFreeText, setTargetUseFreeText] = useState(false)
+  const [targetUsePct, setTargetUsePct] = useState(false)   // 🎯 a percentage target, e.g. 75% attendance
   const targetFormRef = useRef(null)
   const targetDropdownRef = useRef(null)
   const [expandedDashSection, setExpandedDashSection] = useState(null)
@@ -5728,7 +5738,8 @@ export default function AthleteProfiles() {
   }, [])
 
   async function addTeamTarget() {
-    const finalValue = !targetUseFreeText
+    const finalValue = targetUsePct ? (targetFreqNumber ? `${Math.min(100, Math.max(1, Number(targetFreqNumber)))}%` : '')
+      : !targetUseFreeText
       ? (targetFreqNumber ? `${targetFreqNumber} per ${targetFreqPeriod === 'day' ? '1 day' : targetFreqPeriod === 'week' ? '1 week' : targetFreqPeriod === 'month' ? '1 month' : '1 year'}` : '')
       : newTargetValue.trim()
     if (!finalValue) return
@@ -5744,7 +5755,7 @@ export default function AthleteProfiles() {
     if (error) { alert('Error saving target: ' + error.message); setSavingTarget(false); return }
     setTeamTargets(prev => [...prev, data].sort((a, b) => a.section_key.localeCompare(b.section_key)))
     setNewTargetQuestion(''); setNewTargetPreset(''); setNewTargetValue(''); setNewTargetNotes('')
-    setTargetFreqNumber(''); setTargetFreqPeriod('day'); setTargetUseFreeText(false)
+    setTargetFreqNumber(''); setTargetFreqPeriod('day'); setTargetUseFreeText(false); setTargetUsePct(false)
     setTargetAthlete(null); setTargetAthleteSearch('')
     setShowAddTarget(false)
     setSavingTarget(false)
@@ -5823,7 +5834,23 @@ export default function AthleteProfiles() {
           </div>
         </div>
 
-        {!targetUseFreeText ? (
+        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+          {[['count', 'Number per timescale'], ['pct', 'Percentage %'], ['text', 'Custom text']].map(([k, l]) => {
+            const on = k === 'pct' ? targetUsePct : k === 'text' ? (!targetUsePct && targetUseFreeText) : (!targetUsePct && !targetUseFreeText)
+            return <button key={k} type="button" className="btn btn-sm" onClick={() => { setTargetUsePct(k === 'pct'); setTargetUseFreeText(k === 'text') }}
+              style={{ flex: 1, justifyContent: 'center', background: on ? '#378ADD20' : undefined, borderColor: on ? '#378ADD' : undefined, fontWeight: on ? 700 : 500 }}>{l}</button>
+          })}
+        </div>
+        {targetUsePct ? (
+          <div style={{ marginBottom: 8 }}>
+            <label style={{ fontSize: 11, color: 'var(--text-tertiary)', display: 'block', marginBottom: 2 }}>Target percentage</label>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <input type="number" min="1" max="100" inputMode="numeric" value={targetFreqNumber} onChange={e => setTargetFreqNumber(e.target.value)} placeholder="75" style={{ width: 80 }} />
+              <span style={{ fontSize: 14, fontWeight: 700 }}>%</span>
+            </div>
+            <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '6px 0 0' }}>e.g. 75% session attendance, 100% of PDP targets. The card's % turns green with ✓ once it's reached.</p>
+          </div>
+        ) : !targetUseFreeText ? (
           <div style={{ marginBottom: 8 }}>
             <label style={{ fontSize: 11, color: 'var(--text-tertiary)', display: 'block', marginBottom: 2 }}>
               Target (complete this many items, per timescale)
@@ -7660,7 +7687,10 @@ export default function AthleteProfiles() {
                             <span className="coach-stat-title" style={{ display: 'block', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{c.label}</span>
                             <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{c.count}/{teamCount} · {range}</span>
                           </span>
-                          <span className="coach-stat-num" style={{ fontSize: 30, fontWeight: 700 }}>{c.pct}%</span>
+                          <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+                            <span className="coach-stat-num" style={{ fontSize: 30, fontWeight: 700, ...(pctTargetOf(targets) != null ? { color: c.pct >= pctTargetOf(targets) ? '#22B14C' : '#EF9F27' } : {}) }}>{c.pct}%</span>
+                            <PctMet pct={c.pct} target={pctTargetOf(targets)} size={12} />
+                          </span>
                           <span style={{ fontSize: 16, color: 'var(--text-tertiary)' }}>˄</span>
                         </button>
                         <div style={{ margin: '14px 0 12px', padding: '10px 12px', borderRadius: 8, background: 'var(--bg-secondary)', fontSize: 13 }}>
@@ -7707,7 +7737,8 @@ export default function AthleteProfiles() {
                             separate from the icon+label click above, which
                             still navigates to that tab as before. */}
                         <div style={{ display: 'flex', flexDirection: 'column' }}>
-                          <span className="coach-stat-num" style={{ fontSize: 18, fontWeight: 700, color: colour }}>{c.pct}%</span>
+                          <span className="coach-stat-num" style={{ fontSize: 18, fontWeight: 700, color: pctTargetOf(targets) != null ? (c.pct >= pctTargetOf(targets) ? '#22B14C' : '#EF9F27') : colour }}>{c.pct}%</span>
+                          <PctMet pct={c.pct} target={pctTargetOf(targets)} size={10} />
                           <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{c.count}/{teamCount}</span>
                           {cardDateSettings[c.key].from !== todayStr0 || cardDateSettings[c.key].to !== todayStr0 ? (
                             <span style={{ fontSize: 9, color: 'var(--text-tertiary)' }}>
@@ -9017,7 +9048,7 @@ export default function AthleteProfiles() {
               }
               return <div className="coach-pillars">{DASHBOARD_SECTIONS.map(section => {
                 const sectionTarget = targetFor(section.key)
-                const requiredCount = sectionTarget ? (parseFrequency(sectionTarget.target_value) || 1) : 1
+                const requiredCount = sectionTarget && pctTargetVal(sectionTarget.target_value) == null ? (parseFrequency(sectionTarget.target_value) || 1) : 1
                 const overall = pctFor(section.subItems, requiredCount)
                 const isOpen = expandedDashSection === section.key
                 const pil = PILLAR[section.key] || { order: 9, colour: colour }
@@ -9035,7 +9066,7 @@ export default function AthleteProfiles() {
                         <span className="coach-pillar-title">{section.label}</span>
                       </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                        <span style={{ fontSize: 15, fontWeight: 700, color: colour }}>{overall.pct}%</span>
+                        <span style={{ fontSize: 15, fontWeight: 700, color: sectionTarget && pctTargetVal(sectionTarget.target_value) != null ? (overall.pct >= pctTargetVal(sectionTarget.target_value) ? '#22B14C' : '#EF9F27') : colour }}>{overall.pct}%</span>
                         <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{overall.count}/{teamCount}</span>
                         {sectionTarget && <span style={{ fontSize: 10, color: '#EF9F27' }}>🎯 {sectionTarget.target_value}</span>}
                         {(() => {
