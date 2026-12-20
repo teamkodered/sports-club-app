@@ -4677,6 +4677,12 @@ export default function AthleteApp() {
           const focusKey = areaKey ? pdpFocusFor(apData?.pdp_done, areaKey) : null
           const focusText = focusKey ? focusKey.split('::').slice(1).join('::') : null
           const monthName = new Date().toLocaleDateString('en-GB', { month: 'long' })
+          // the PDP done button only shows in a section that HAS its 🎯 focus action set (Dec 2026) -- otherwise just how to pick one
+          if (!focusText) return (
+            <div style={{ fontSize: 11, color: '#9A9A9A', lineHeight: 1.35, padding: '2px 2px 0' }}>
+              🎯 No {pillarLabel} PDP focus set for {monthName} -- open a list below and press 🎯 FOCUS on one action to lock it in (+{athleteHousePoints.pdp_focus ?? 5} a day when ticked).
+            </div>
+          )
           return (
             <div style={{ padding: '10px 12px', borderRadius: 6, background: '#14181C', border: `1px solid ${dayDone ? '#22B14C' : PDP_GOLD}` }}>
               <button type="button" onClick={togglePdpDay}
