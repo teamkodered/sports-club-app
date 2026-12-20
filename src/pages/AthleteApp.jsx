@@ -118,6 +118,14 @@ const KB_MTP_FIELDS = [
 // are the only ones where a LOWER number is the better one.
 const KB_LOWER_IS_BETTER = ['weight_kg', 'resting_hr', 'run_200m_1', 'run_200m_2', 'run_200m_3', 'run_200m_4', 'run_1600m', 'run_4800m', 'fixed_load_circuit_time']
 
+// dashboard card dates saved as a rolling word (today / week / month) -- turned into dates here
+const rollingCardRange = w => {
+  const iso = d => d.toISOString().split('T')[0], n = new Date()
+  if (w === 'today') return { from: iso(n), to: iso(n) }
+  if (w === 'week') { const m = new Date(n); m.setDate(n.getDate() - ((n.getDay() + 6) % 7)); return { from: iso(m), to: iso(n) } }
+  if (w === 'month') return { from: iso(new Date(n.getFullYear(), n.getMonth(), 1)), to: iso(n) }
+  return null
+}
 export const WELLBEING_QUESTIONS = [
   { key: 'sleep',        label: 'Sleep',        icon: '😴' },
   { key: 'nutrition',    label: 'Nutrition',    icon: '🍎' },
@@ -2055,7 +2063,8 @@ export default function AthleteApp() {
         const to = data.find(d => d.key === 'card_date_all_sessions_to')?.value
         const scope = data.find(d => d.key === 'card_date_all_sessions_scope')?.value
         if (from && to && (scope === 'athletes' || scope === 'both')) {
-          setCoachAttendanceDateSettings({ from, to })
+          const r = rollingCardRange(from)
+          setCoachAttendanceDateSettings(r || { from, to })
         }
       })
   }, [])
@@ -2068,7 +2077,8 @@ export default function AthleteApp() {
         const to = data.find(d => d.key === 'card_date_f2f_sessions_to')?.value
         const scope = data.find(d => d.key === 'card_date_f2f_sessions_scope')?.value
         if (from && to && (scope === 'athletes' || scope === 'both')) {
-          setCoachF2fDateSettings({ from, to })
+          const r = rollingCardRange(from)
+          setCoachF2fDateSettings(r || { from, to })
         }
       })
   }, [])

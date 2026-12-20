@@ -67,6 +67,14 @@ import * as XLSXModule from 'xlsx'
 // See CRM.jsx for why this exists -- some bundlers wrap xlsx's exports
 // under .default instead of directly on the namespace, and which one
 // happens can differ between dev and production builds.
+// 📅 dashboard card dates that roll on by themselves
+const isoD = d => d.toISOString().split('T')[0]
+const ROLLING_RANGES = {
+  today: () => { const t = isoD(new Date()); return { from: t, to: t } },
+  week: () => { const n = new Date(), m = new Date(n); m.setDate(n.getDate() - ((n.getDay() + 6) % 7)); return { from: isoD(m), to: isoD(n) } },
+  month: () => { const n = new Date(); return { from: isoD(new Date(n.getFullYear(), n.getMonth(), 1)), to: isoD(n) } },
+}
+const ROLLING_LABEL = { today: 'Today', week: 'This week', month: 'This month' }
 // 🎯 a percentage target ("75%"): met when the shown % reaches it
 const pctTargetVal = v => { const m = /^\s*(\d+(?:\.\d+)?)\s*%\s*$/.exec(v || ''); return m ? parseFloat(m[1]) : null }
 const pctTargetOf = list => { for (const t of list || []) { const v = pctTargetVal(t.target_value); if (v != null) return v } return null }
@@ -3243,7 +3251,7 @@ export default function AthleteProfiles() {
   })
   const [showSetDatePopup, setShowSetDatePopup] = useState(null) // card key, or null
   // 📊 team stat cards (Dec 2026): dates left on today = this month so far; data loaded for that range
-  const cardRange = key => { const r = cardDateSettings[key]; const t = new Date().toISOString().split('T')[0]; return r.from === todayStr0 && r.to === todayStr0 ? { from: t.slice(0, 8) + '01', to: t, month: true } : { from: r.from, to: r.to, month: false } }
+  const cardRange = key => { const r = cardDateSettings[key]; const t = new Date().toISOString().split('T')[0]; if (r.preset && ROLLING_RANGES[r.preset]) return { ...ROLLING_RANGES[r.preset](), month: r.preset === 'month' }; return r.from === todayStr0 && r.to === todayStr0 ? { from: t.slice(0, 8) + '01', to: t, month: true } : { from: r.from, to: r.to, month: false } }
   const [cardAtt, setCardAtt] = useState([])         // attendance in the Sessions card's dates
   const [cardF2f, setCardF2f] = useState([])         // Fit II Fight logs in that card's dates
   const [classAssign, setClassAssign] = useState([]) // every athlete's timetable (class assignments)
@@ -5495,8 +5503,9 @@ export default function AthleteProfiles() {
         setCardDateSettings(prev => {
           const next = { ...prev }
           for (const k of cardKeys) {
-            next[k] = {
-              from: map[`card_date_${k}_from`] || prev[k].from,
+            const f = map[`card_date_${k}_from`], r = ROLLING_RANGES[f]
+            next[k] = r ? { ...r(), preset: f, scope: map[`card_date_${k}_scope`] || prev[k].scope } : {
+              from: f || prev[k].from,
               to: map[`card_date_${k}_to`] || prev[k].to,
               scope: map[`card_date_${k}_scope`] || prev[k].scope,
             }
@@ -5506,11 +5515,13 @@ export default function AthleteProfiles() {
       })
   }, [])
 
-  async function saveCardDateSettings(cardKey, { from, to, scope }) {
-    setCardDateSettings(prev => ({ ...prev, [cardKey]: { from, to, scope } }))
+  async function saveCardDateSettings(cardKey, { from, to, scope, preset = null }) {
+    // a rolling preset (today / this week / this month) is saved as its name, so it moves on by itself
+    if (preset && ROLLING_RANGES[preset]) ({ from, to } = ROLLING_RANGES[preset]())
+    setCardDateSettings(prev => ({ ...prev, [cardKey]: { from, to, scope, preset: preset || null } }))
     const results = await Promise.all([
-      supabase.from('team_settings').upsert({ key: `card_date_${cardKey}_from`, value: from }, { onConflict: 'key' }),
-      supabase.from('team_settings').upsert({ key: `card_date_${cardKey}_to`, value: to }, { onConflict: 'key' }),
+      supabase.from('team_settings').upsert({ key: `card_date_${cardKey}_from`, value: preset || from }, { onConflict: 'key' }),
+      supabase.from('team_settings').upsert({ key: `card_date_${cardKey}_to`, value: preset ? 'rolling' : to }, { onConflict: 'key' }),
       supabase.from('team_settings').upsert({ key: `card_date_${cardKey}_scope`, value: scope }, { onConflict: 'key' }),
     ])
     const firstError = results.find(r => r.error)?.error
@@ -7763,7 +7774,7 @@ export default function AthleteProfiles() {
                   if (openKey) {
                     const c = cards.find(x => x.key === openKey), targets = targetsFor(c.key)
                     const custom = cardDateSettings[c.key].from !== todayStr0 || cardDateSettings[c.key].to !== todayStr0
-                    const range = custom ? `${new Date(cardDateSettings[c.key].from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${new Date(cardDateSettings[c.key].to).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'This month'
+                    const range = cardDateSettings[c.key].preset ? ROLLING_LABEL[cardDateSettings[c.key].preset] : custom ? `${new Date(cardDateSettings[c.key].from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${new Date(cardDateSettings[c.key].to).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'This month'
                     const big = { height: 48, fontSize: 14, justifyContent: 'center', fontWeight: 600 }
                     return (
                       <div className={`card coach-stat coach-stat-${c.key} coach-stat-open`} style={{ marginBottom: 14, padding: 14 }}>
@@ -7827,7 +7838,8 @@ export default function AthleteProfiles() {
                           <span className="coach-stat-num" style={{ fontSize: 18, fontWeight: 700, color: pctTargetOf(targets) != null ? (c.pct >= pctTargetOf(targets) ? '#22B14C' : '#EF9F27') : colour }}>{c.pct}%</span>
                           <PctMet pct={c.pct} target={pctTargetOf(targets)} size={10} />
                           <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{c.sub}</span>
-                          {cardDateSettings[c.key].from !== todayStr0 || cardDateSettings[c.key].to !== todayStr0 ? (
+                          {cardDateSettings[c.key].preset ? <span style={{ fontSize: 9, color: 'var(--text-tertiary)' }}>{ROLLING_LABEL[cardDateSettings[c.key].preset]}</span>
+                          : cardDateSettings[c.key].from !== todayStr0 || cardDateSettings[c.key].to !== todayStr0 ? (
                             <span style={{ fontSize: 9, color: 'var(--text-tertiary)' }}>
                               {new Date(cardDateSettings[c.key].from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – {new Date(cardDateSettings[c.key].to).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                             </span>
@@ -7906,16 +7918,20 @@ export default function AthleteProfiles() {
                     </div>
                     <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 6 }}>Date range</label>
                     <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 16 }}>
-                      <input type="date" value={current.from} onChange={e => saveCardDateSettings(showSetDatePopup, { ...current, from: e.target.value })} style={{ flex: 1 }} />
+                      <input type="date" value={current.from} onChange={e => saveCardDateSettings(showSetDatePopup, { ...current, from: e.target.value, preset: null })} style={{ flex: 1 }} />
                       <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>to</span>
-                      <input type="date" value={current.to} onChange={e => saveCardDateSettings(showSetDatePopup, { ...current, to: e.target.value })} style={{ flex: 1 }} />
+                      <input type="date" value={current.to} onChange={e => saveCardDateSettings(showSetDatePopup, { ...current, to: e.target.value, preset: null })} style={{ flex: 1 }} />
                     </div>
-                    <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-                      {[['Today', 0], ['This week', 7], ['This month', 30], ['This term', 90]].map(([label, days]) => (
+                    <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+                      {[['today', 'Today'], ['week', 'This week'], ['month', 'This month']].map(([k, label]) => (
+                        <button key={k} className="btn btn-sm" style={current.preset === k ? { borderColor: '#F5C542', color: '#F5C542', fontWeight: 700 } : undefined}
+                          onClick={() => saveCardDateSettings(showSetDatePopup, { ...current, preset: k })}>{current.preset === k ? '✓ ' : ''}{label}</button>
+                      ))}
+                      {[['Last 30 days', 30], ['Last 90 days', 90]].map(([label, days]) => (
                         <button key={label} className="btn btn-sm" onClick={() => {
                           const to = new Date().toISOString().split('T')[0]
-                          const from = days === 0 ? to : (() => { const d = new Date(); d.setDate(d.getDate() - days); return d.toISOString().split('T')[0] })()
-                          saveCardDateSettings(showSetDatePopup, { ...current, from, to })
+                          const from = (() => { const d = new Date(); d.setDate(d.getDate() - days); return d.toISOString().split('T')[0] })()
+                          saveCardDateSettings(showSetDatePopup, { ...current, from, to, preset: null })
                         }}>{label}</button>
                       ))}
                     </div>
