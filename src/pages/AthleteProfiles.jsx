@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, Fragment } from 'react'
+import PdpTickLinker, { PdpTickChips } from '../components/shared/PdpTickLinker.jsx'
 import AppEmoji from '../components/shared/AppEmoji.jsx'
 import { TestsThisWeekCoach } from '../components/shared/TestsThisWeek.jsx'
 import { useSearchParams, useNavigate } from 'react-router-dom'
@@ -4306,6 +4307,29 @@ export default function AthleteProfiles() {
       </div>
     )
   }
+  // 🔗 PDP action -> the questions that do it (ticks it when they're logged)
+  const [tickLink, setTickLink] = useState(null)   // { sectionKey, text }
+  const pdpTickOptions = [
+    { sec: 'physical', labels: ['Running', 'Running: Timed Sprints', 'Running: Timed Distance Run', 'Running: Interval', 'Watt Bike', 'Bodyweight', 'SnC', 'Stretch flows', 'Other session'] },
+    { sec: 'technique', labels: ['Boxing', 'Kickboxing'] },
+    { sec: 'tactical', labels: ['Video analysis', ...Object.keys(TACTICAL_CATEGORIES)] },
+    { sec: 'mentality', labels: MENTALITY_QUESTIONS.map(q => q.label).filter(l => !/^video analysis$/i.test(l)) },
+    { sec: 'wellbeing', labels: WELLBEING_QUESTIONS.map(q => q.label) },
+    { sec: 'test', labels: TEST_CATEGORIES.map(c => c.label) },
+  ]
+  async function savePdpTicks(sectionKey, text, ticks) {
+    const sid = selected?.id; if (!sid) return
+    const area = sectionKey.replace(/_(notes|maintain|work_on|what_to_do)$/, '')
+    const links = { ...(apData?.pdp_links || {}) }
+    const k = Object.keys(links).find(kk => kk.startsWith(area + '_') && kk.slice(kk.indexOf('::') + 2) === text) || pdpLinkKey(sectionKey, text)
+    const next = { ...(links[k] || {}), ticks }
+    if (!ticks.length) delete next.ticks
+    if (Object.keys(next).length) links[k] = next; else delete links[k]
+    const prev = apData?.pdp_links
+    setApData(a => ({ ...(a || {}), pdp_links: links }))
+    const { error } = await supabase.from('athlete_profiles').upsert({ student_id: sid, pdp_links: links }, { onConflict: 'student_id' })
+    if (error) { setApData(a => ({ ...(a || {}), pdp_links: prev })); alert('Could not save the link: ' + error.message) }
+  }
   function PillarPdpList({ pillar, pillarLabel }) {
     const lines = pillarPdpLines(pillar)
     if (!lines.length) return null
@@ -4332,6 +4356,9 @@ export default function AthleteProfiles() {
     const today = new Date().toISOString().split('T')[0]
     return (
       <div className="neon-pdp-list" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
+        {tickLink && lines.some(x => x.sectionKey === tickLink.sectionKey && x.text === tickLink.text) && <PdpTickLinker text={tickLink.text} options={pdpTickOptions}
+          current={(lines.find(x => x.sectionKey === tickLink.sectionKey && x.text === tickLink.text)?.link?.ticks) || []}
+          onClose={() => setTickLink(null)} onSave={t => { const tl = tickLink; setTickLink(null); savePdpTicks(tl.sectionKey, tl.text, t) }} />}
         {PdpAddButtonFree(pillar, pillarLabel)}
         {blocks}
         {shownLines.map(l => {
@@ -4349,6 +4376,8 @@ export default function AthleteProfiles() {
                 <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 8, letterSpacing: 1.5, color: l.colColour }}>{l.colLabel.toUpperCase()}</span>
                 {l.coachOnly && <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 7, letterSpacing: 1, color: '#9A9A9A' }}>SET BY COACH</span>}
                 {linkName && <button type="button" onClick={() => openLinkedQuestion(pillar, l.link)} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: PDP_GOLD, fontSize: 11, cursor: 'pointer', padding: 0 }}>★ {linkName} ›</button>}
+                <button type="button" onClick={() => setTickLink({ sectionKey: l.sectionKey, text: l.text })} title="Link to the questions that do this"
+                  style={{ marginLeft: linkName ? 6 : 'auto', background: 'none', border: `1px solid ${l.link?.ticks?.length ? PDP_GOLD : '#3A4148'}`, borderRadius: 10, color: l.link?.ticks?.length ? PDP_GOLD : '#9A9A9A', fontSize: 11, cursor: 'pointer', padding: '1px 8px' }}>🔗 {l.link?.ticks?.length ? 'Linked' : 'Link'}</button>
               </div>
               {pdpMoveKey === `${l.sectionKey}::${l.text}` && (
                 <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6 }} onPointerDown={e => e.stopPropagation()}>
@@ -4358,6 +4387,7 @@ export default function AthleteProfiles() {
                   <button type="button" className="btn btn-sm btn-primary" onClick={() => setPdpMoveKey(null)}>✓ Done</button>
                 </div>
               )}
+              <PdpTickChips ticks={l.link?.ticks} />
               <div role="button" tabIndex={0} title="Edit / move" onClick={() => setHomePdpEditor({ sectionKey: l.sectionKey, text: l.text })}
                 style={{ fontSize: 14, lineHeight: 1.35, color: '#F2F2F2', marginBottom: 8, cursor: 'pointer' }}>
                 {(() => {

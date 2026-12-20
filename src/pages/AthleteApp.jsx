@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import PdpTickLinker, { PdpTickChips } from '../components/shared/PdpTickLinker.jsx'
 import { useEffect, useState, useRef } from 'react'
 import AppEmoji from '../components/shared/AppEmoji.jsx'
 import BringAFriend from '../components/shared/BringAFriend.jsx'
@@ -4554,10 +4555,13 @@ export default function AthleteApp() {
     const today = new Date().toISOString().split('T')[0]
     const s = (sessions || []).find(x => x.session_date === today); if (!s) return
     const doneMap = apData?.pdp_done || {}
-    for (const pillar of ['mentality', 'tactical', 'technique']) {
+    for (const pillar of ['mentality', 'tactical', 'technique', 'physical']) {
       for (const l of pillarPdpLines(pillar)) {
-        if (!l.link?.q) continue
         if ((doneMap[pdpDoneKey(l.sectionKey, l.text)] || []).includes(today)) continue
+        // 🔗 linked questions: logging any of them ticks it, with that entry as the PDP entry
+        const hit = (l.link?.ticks || []).find(t => { try { return questionLogged(t.sec, t.label, s) } catch { return false } })
+        if (hit) { togglePdpDone(l.sectionKey, l.text, `Logged ${hit.label}`); return }
+        if (!l.link?.q || pillar === 'physical') continue
         const label = pillar === 'mentality' ? (MENTALITY_QUESTIONS.find(q => q.key === l.link.q)?.label || l.link.q)
           : pillar === 'technique' ? String(l.link.q).split('::').pop() : l.link.q === '__videoAnalysis__' ? 'Video analysis' : l.link.q
         const sec = pillar === 'tactical' && l.link.q === '__videoAnalysis__' ? 'mentality' : pillar
@@ -4591,6 +4595,29 @@ export default function AthleteApp() {
       </div>
     )
   }
+  // 🔗 PDP action -> the questions that do it (ticks it when they're logged)
+  const [tickLink, setTickLink] = useState(null)   // { sectionKey, text }
+  const pdpTickOptions = [
+    { sec: 'physical', labels: ['Running', 'Running: Timed Sprints', 'Running: Timed Distance Run', 'Running: Interval', 'Watt Bike', 'Bodyweight', 'SnC', 'Stretch flows', 'Other session'] },
+    { sec: 'technique', labels: ['Boxing', 'Kickboxing'] },
+    { sec: 'tactical', labels: ['Video analysis', ...Object.keys(TACTICAL_CATEGORIES)] },
+    { sec: 'mentality', labels: MENTALITY_QUESTIONS.map(q => q.label).filter(l => !/^video analysis$/i.test(l)) },
+    { sec: 'wellbeing', labels: WELLBEING_QUESTIONS.map(q => q.label) },
+    { sec: 'test', labels: TEST_CATEGORIES.map(c => c.label) },
+  ]
+  async function savePdpTicks(sectionKey, text, ticks) {
+    const sid = student?.id; if (!sid) return
+    const area = sectionKey.replace(/_(notes|maintain|work_on|what_to_do)$/, '')
+    const links = { ...(apData?.pdp_links || {}) }
+    const k = Object.keys(links).find(kk => kk.startsWith(area + '_') && kk.slice(kk.indexOf('::') + 2) === text) || pdpLinkKey(sectionKey, text)
+    const next = { ...(links[k] || {}), ticks }
+    if (!ticks.length) delete next.ticks
+    if (Object.keys(next).length) links[k] = next; else delete links[k]
+    const prev = apData?.pdp_links
+    setApData(a => ({ ...(a || {}), pdp_links: links }))
+    const { error } = await supabase.from('athlete_profiles').upsert({ student_id: sid, pdp_links: links }, { onConflict: 'student_id' })
+    if (error) { setApData(a => ({ ...(a || {}), pdp_links: prev })); alert('Could not save the link: ' + error.message) }
+  }
   function PillarPdpList({ pillar, pillarLabel }) {
     const lines = pillarPdpLines(pillar)
     if (!lines.length) return null
@@ -4617,6 +4644,9 @@ export default function AthleteApp() {
     const today = new Date().toISOString().split('T')[0]
     return (
       <div className="neon-pdp-list" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 10 }}>
+        {tickLink && lines.some(x => x.sectionKey === tickLink.sectionKey && x.text === tickLink.text) && <PdpTickLinker text={tickLink.text} options={pdpTickOptions}
+          current={(lines.find(x => x.sectionKey === tickLink.sectionKey && x.text === tickLink.text)?.link?.ticks) || []}
+          onClose={() => setTickLink(null)} onSave={t => { const tl = tickLink; setTickLink(null); savePdpTicks(tl.sectionKey, tl.text, t) }} />}
         {(() => {
           const dayDone = (apData?.pdp_done?.__day__ || []).includes(today)
           const areaKey = lines[0] ? pdpAreaOf(pdpDoneKey(lines[0].sectionKey, lines[0].text)) : null
@@ -4652,8 +4682,11 @@ export default function AthleteApp() {
                 <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 8, letterSpacing: 1.5, color: l.colColour }}>{l.colLabel.toUpperCase()}</span>
                 {l.coachOnly && <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 7, letterSpacing: 1, color: '#9A9A9A' }}>COACH ONLY</span>}
                 {linkName && <button type="button" onClick={() => openLinkedQuestion(pillar, l.link)} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: PDP_GOLD, fontSize: 11, cursor: 'pointer', padding: 0 }}>★ {linkName} ›</button>}
+                <button type="button" onClick={() => setTickLink({ sectionKey: l.sectionKey, text: l.text })} title="Link to the questions that do this"
+                  style={{ marginLeft: linkName ? 6 : 'auto', background: 'none', border: `1px solid ${l.link?.ticks?.length ? PDP_GOLD : '#3A4148'}`, borderRadius: 10, color: l.link?.ticks?.length ? PDP_GOLD : '#9A9A9A', fontSize: 11, cursor: 'pointer', padding: '1px 8px' }}>🔗 {l.link?.ticks?.length ? 'Linked' : 'Link'}</button>
               </div>
               <div style={{ fontSize: 14, lineHeight: 1.35, color: '#F2F2F2', marginBottom: 8 }}>{l.text}</div>
+              <PdpTickChips ticks={l.link?.ticks} />
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" onClick={() => {
                     // linked to a question: go and do it there (this ticks itself when it's logged)
