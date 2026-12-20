@@ -227,6 +227,7 @@ export default function BodyHome({ sessions = [], gender, openKey, targetFill = 
   // unless that would leave the section's square (where it slides out) low on the screen -- then the square goes
   // near the top instead. Worked out from the page, not from where you happen to be, so it's the same every time.
   const showSection = s => {
+    if (Date.now() - (window.__kcNavAt || 0) < 1600) return   // ✓ Do it: one scroll straight to the question, no stop at the top first
     const tiles = document.querySelector('.neon-stat')
     if (!tiles) return
     const y = window.scrollY, vh = window.innerHeight
@@ -310,6 +311,7 @@ export default function BodyHome({ sessions = [], gender, openKey, targetFill = 
         const before = shownModules()
         setTimeout(() => {
           if (shownModules() >= before) return   // nothing opened (e.g. went back to all the cards)
+          if (Date.now() - (window.__kcNavAt || 0) < 1600) return   // ✓ Do it is scrolling there itself
           const y = wrap.getBoundingClientRect().top + window.scrollY - 8
           if (Math.abs(window.scrollY - y) > 4) window.scrollTo({ top: y, behavior: 'smooth' })
         }, 320)
@@ -318,6 +320,7 @@ export default function BodyHome({ sessions = [], gender, openKey, targetFill = 
       if (!ev.target.closest?.('.neon-q')) return
       setTimeout(() => {
         if (!wrap.querySelector('.neon-q.is-active')) return
+        if (Date.now() - (window.__kcNavAt || 0) < 1600) return   // ✓ Do it is scrolling there itself
         const y = wrap.getBoundingClientRect().top + window.scrollY - 8
         if (Math.abs(window.scrollY - y) > 4) window.scrollTo({ top: y, behavior: 'smooth' })
       }, 320)

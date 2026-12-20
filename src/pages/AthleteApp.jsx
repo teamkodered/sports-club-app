@@ -1,4 +1,4 @@
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { toSecs } from '../components/shared/MinSecInput.jsx'
 import MinSecInput from '../components/shared/MinSecInput.jsx'
 import AthleteReport from '../components/shared/AthleteReport.jsx'
@@ -4240,8 +4240,16 @@ export default function AthleteApp() {
     }
     if (o.tab) { setTab(o.tab); return }
     setTab('home')
-    setSlotShowAll(false); setSlotOpenSec(null)   // fold the to-do card so the page doesn't shift while scrolling
     window.__kcNavAt = Date.now()
+    // fold the to-do card, keeping everything below it exactly where it was on screen (folding it made the page
+    // jump before the scroll even started)
+    {
+      const anchor = document.querySelector('.kc-bh-rail') || document.querySelector('.neon-home')
+      const before = anchor?.getBoundingClientRect().top
+      flushSync(() => { setSlotShowAll(false); setSlotOpenSec(null) })
+      const after = anchor?.getBoundingClientRect().top
+      if (before != null && after != null && Math.abs(after - before) > 1) window.scrollTo({ top: window.scrollY + (after - before), behavior: 'instant' })
+    }
     const secLabel = o.wb ? 'Foundation' : o.mental ? 'Mentality' : o.tech ? 'Technical' : o.tac ? 'Tactical' : o.phys ? 'Physical' : null
     if (!secLabel) return
     const norm = x => String(x || '').replace(/\s+/g, ' ').trim().toLowerCase()
@@ -4263,9 +4271,10 @@ export default function AthleteApp() {
         const live = el.isConnected ? el : findQ()   // re-rendered: find it again
         const tgt = (live && vis(live) ? live : null) || [...document.querySelectorAll('.neon-home .neon-q.is-active')].find(vis) || [...document.querySelectorAll('.neon-home .neon-qpanel')].find(vis) || el
         const top = window.scrollY + tgt.getBoundingClientRect().top - 70
+        window.__kcNavAt = Date.now()   // keep the other auto-scrolls quiet while this one runs
         if (Math.abs(top - window.scrollY) > 20) window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
       }
-      setTimeout(toPanel, 700)   // one smooth scroll once everything has opened (two overlapping scrolls stutter)
+      setTimeout(toPanel, 420)   // one smooth scroll once everything has opened (two overlapping scrolls stutter)
     }
     const sq = document.querySelector(`.kc-bh-rail .kc-bh-sq[aria-label="${secLabel}"]`)
     const isOpen = sq?.classList.contains('on')
