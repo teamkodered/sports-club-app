@@ -2550,3 +2550,6 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
   body.kc-printing, body.kc-printing .kc-print-root { background: #0A0D10 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body.kc-printing .kc-no-print { display: none !important; }
 }
+
+/* 🎯 focus pill inline with the PDP blocks */
+.kc-focus-inline > div[title], .kc-focus-inline > .kc-focus { margin: 0 !important; }

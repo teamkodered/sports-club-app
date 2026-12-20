@@ -4358,9 +4358,10 @@ export default function AthleteProfiles() {
     const { error } = await supabase.from('athlete_profiles').upsert({ student_id: sid, pdp_links: links }, { onConflict: 'student_id' })
     if (error) { setApData(a => ({ ...(a || {}), pdp_links: prev })); alert('Could not save the link: ' + error.message) }
   }
-  function PillarPdpList({ pillar, pillarLabel }) {
+  function PillarPdpList({ pillar, pillarLabel, focus = null }) {
     const lines = pillarPdpLines(pillar)
-    if (!lines.length) return null
+    // the 🎯 focus sits on the same line as the Work on / Maintain blocks (Dec 2026)
+    if (!lines.length) return focus ? <div className="kc-focus-inline" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>{focus}<span style={{ marginLeft: 'auto' }}>{PdpAddButtonFree(pillar, pillarLabel)}</span></div> : null
     // compact blocks (one per list: Work on / To do / Maintain …) -- press one to see its notes
     const COLS = [['work_on', 'Work on', '#EF9F27'], ['what_to_do', 'To do', '#E24B4A'], ['maintain', 'Maintain', '#1D9E75'], ['notes', 'Notes', '#9A9A9A']]
     const colOf = sk => (COLS.find(([k]) => String(sk).endsWith(k)) || ['other', 'Other', '#666'])
@@ -4387,8 +4388,11 @@ export default function AthleteProfiles() {
         {tickLink && lines.some(x => x.sectionKey === tickLink.sectionKey && x.text === tickLink.text) && <PdpTickLinker text={tickLink.text} options={pdpTickOptions}
           current={(lines.find(x => x.sectionKey === tickLink.sectionKey && x.text === tickLink.text)?.link?.ticks) || []}
           onClose={() => setTickLink(null)} onSave={t => { const tl = tickLink; setTickLink(null); savePdpTicks(tl.sectionKey, tl.text, t) }} />}
-        {PdpAddButtonFree(pillar, pillarLabel)}
-        {blocks}
+        <div className="kc-focus-inline" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {blocks}
+          {focus}
+          <span style={{ marginLeft: 'auto' }}>{PdpAddButtonFree(pillar, pillarLabel)}</span>
+        </div>
         {shownLines.map(l => {
           const dates = (apData?.pdp_done || {})[pdpDoneKey(l.sectionKey, l.text)] || []
           const doneToday = dates.includes(today)
@@ -10843,8 +10847,7 @@ export default function AthleteProfiles() {
                     maxHeight: showPhysicalSection ? 4000 : 0, opacity: showPhysicalSection ? 1 : 0,
                   }}>
                     {PillarTabs({ pillar: 'physical', label: 'Physical', colour: '#E6B800' })}
-                    {PillarPdpList({ pillar: 'physical', pillarLabel: 'Physical' })}
-                    {FocusPicker({ sec: 'physical', colour: '#E6B800', options: BODYWEIGHT_GROUPS.filter(g => g.key !== 'compound_lifts').map(g => g.label) })}
+                    {PillarPdpList({ pillar: 'physical', pillarLabel: 'Physical', focus: FocusPicker({ sec: 'physical', colour: '#E6B800', options: BODYWEIGHT_GROUPS.filter(g => g.key !== 'compound_lifts').map(g => g.label) }) })}
                     {AddedQuestions({ sec: 'physical' })}
                   <div className="phys-cards" style={{ display: 'grid', gridTemplateColumns: activePhysicalCategory && (activePhysicalCategory === 'running' || activePhysicalCategory === 'watt_bike') ? '1fr' : '1fr 1fr', gap: 8, marginBottom: 8 }}>
                     {(!activePhysicalCategory || activePhysicalCategory === 'running') && (
@@ -11241,8 +11244,7 @@ export default function AthleteProfiles() {
                     maxHeight: showTechniqueSection ? 8000 : 0, opacity: showTechniqueSection ? 1 : 0,
                   }}>
                     {PillarTabs({ pillar: 'technique', label: 'Technical', colour: '#2F6BFF' })}
-                    {PillarPdpList({ pillar: 'technique', pillarLabel: 'Technical' })}
-                    {FocusPicker({ sec: 'technique', colour: '#2F6BFF', options: [...new Set(TECHNIQUE_STYLES.filter(({ style }) => selected?.discipline === 'KRBA' ? style === 'Boxing' : selected?.is_kr ? style === 'Kickboxing' : true).flatMap(({ categories }) => Object.keys(categories)))] })}
+                    {PillarPdpList({ pillar: 'technique', pillarLabel: 'Technical', focus: FocusPicker({ sec: 'technique', colour: '#2F6BFF', options: [...new Set(TECHNIQUE_STYLES.filter(({ style }) => selected?.discipline === 'KRBA' ? style === 'Boxing' : selected?.is_kr ? style === 'Kickboxing' : true).flatMap(({ categories }) => Object.keys(categories)))] }) })}
                     {AddedQuestions({ sec: 'technique' })}
                   {TECHNIQUE_STYLES.filter(({ style }) => {
                     // KRBA athletes only need Boxing questions, KR
@@ -11326,8 +11328,7 @@ export default function AthleteProfiles() {
                     maxHeight: showTacticalSection ? 8000 : 0, opacity: showTacticalSection ? 1 : 0,
                   }}>
                     {PillarTabs({ pillar: 'tactical', label: 'Tactical', colour: '#FF2A2A' })}
-                    {PillarPdpList({ pillar: 'tactical', pillarLabel: 'Tactical' })}
-                    {FocusPicker({ sec: 'tactical', colour: '#FF2A2A', options: ['Video analysis', ...Object.keys(TACTICAL_CATEGORIES)] })}
+                    {PillarPdpList({ pillar: 'tactical', pillarLabel: 'Tactical', focus: FocusPicker({ sec: 'tactical', colour: '#FF2A2A', options: ['Video analysis', ...Object.keys(TACTICAL_CATEGORIES)] }) })}
                     {AddedQuestions({ sec: 'tactical' })}
                     {expandedTacticalCategory === '__videoAnalysis__' && InlineResults({ view: { sectionKey: 'mentality', q: 'videoAnalysis', label: 'Video Analysis', colour: '#E24B4A' } })}
                   {!expandedTacticalCategory && <SwipeHint />}
@@ -11418,8 +11419,7 @@ export default function AthleteProfiles() {
                     maxHeight: showMentalitySection ? 4000 : 0, opacity: showMentalitySection ? 1 : 0,
                   }}>
                     {PillarTabs({ pillar: 'mentality', label: 'Mentality', colour: '#22B14C' })}
-                    {PillarPdpList({ pillar: 'mentality', pillarLabel: 'Mentality' })}
-                    {FocusPicker({ sec: 'mentality', colour: '#22B14C', options: MENTALITY_QUESTIONS.map(q => q.label) })}
+                    {PillarPdpList({ pillar: 'mentality', pillarLabel: 'Mentality', focus: FocusPicker({ sec: 'mentality', colour: '#22B14C', options: MENTALITY_QUESTIONS.map(q => q.label) }) })}
                     {AddedQuestions({ sec: 'mentality' })}
                   {!expandedHomeMentality && <SwipeHint />}
                   <div className={expandedHomeMentality ? undefined : 'q-swipe'} style={{ display: 'grid', gridTemplateColumns: expandedHomeMentality ? '1fr' : 'repeat(2, 1fr)', gap: 8, marginBottom: expandedHomeMentality ? 10 : 8 }}>
