@@ -330,20 +330,34 @@ export default function BodyHome({ sessions = [], gender, openKey, targetFill = 
     // slide up to the top of the screen and be read to its end -- the low sections (Physical) ran out of page.
     let room = document.getElementById('kc-bh-room')
     if (!room) { room = document.createElement('div'); room.id = 'kc-bh-room'; room.setAttribute('aria-hidden', 'true'); document.body.appendChild(room) }
-    const fitRoom = () => {
+    let lastH = 0
+    const fitRoom = (shrinkCheck = false) => {
       if (!wrap.isConnected || !room) return
       const y = window.scrollY, vh = window.innerHeight
       const r = wrap.getBoundingClientRect()
       const cur = room.offsetHeight
       const docEnd = document.documentElement.scrollHeight - cur                 // where the page ends without the spacer
-      const need = Math.max(y + r.top - 8 + vh, y + r.bottom + vh * 0.45)       // page must reach this far down
+      // never shorter than where the screen is now: closing a question shrinks the panel, and a page that suddenly got
+      // shorter made the browser jump down to the figure / Check in (Dec 2026 fix)
+      const need = Math.max(y + r.top - 8 + vh, y + r.bottom + vh * 0.45, y + vh)
       const next = Math.max(0, Math.ceil(need - docEnd))
       if (Math.abs(next - cur) > 2) room.style.height = `${next}px`
+      // the panel shrank and is now mostly above the screen -> glide back up to its header
+      const shrank = shrinkCheck === true && lastH && r.height < lastH - 40; lastH = r.height
+      if (shrank && r.bottom < vh * 0.35 && r.top < 0 && Date.now() - (window.__kcNavAt || 0) > 1600) window.scrollTo({ top: y + r.top - 8, behavior: 'smooth' })
     }
+    let fitRaf = 0
+    const onScrollFit = () => { if (!fitRaf) fitRaf = requestAnimationFrame(() => { fitRaf = 0; fitRoom() }) }   // let the spare room go once scrolled back up
     fitRoom()
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => fitRoom()) : null
-    ro?.observe(wrap); window.addEventListener('resize', fitRoom)
-    return () => { wrap.removeEventListener('click', onQ); ro?.disconnect(); window.removeEventListener('resize', fitRoom); setTimeout(() => { if (!document.body.classList.contains('kc-bh-open') && room) room.style.height = '0px' }, 900); head.remove(); foot.remove(); wrap.classList.remove('kc-bh-float'); wrap.style.top = '' }
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => fitRoom(true)) : null
+    ro?.observe(wrap); window.addEventListener('resize', fitRoom); window.addEventListener('scroll', onScrollFit, { passive: true })
+    return () => { wrap.removeEventListener('click', onQ); ro?.disconnect(); window.removeEventListener('resize', fitRoom); window.removeEventListener('scroll', onScrollFit); cancelAnimationFrame(fitRaf); setTimeout(() => {
+      if (document.body.classList.contains('kc-bh-open') || !room) return
+      // section closed: glide back to the figure first, THEN drop the spare room (dropping it first made the page jump)
+      const rail = document.querySelector('.kc-bh-rail'), docEnd = document.documentElement.scrollHeight - room.offsetHeight
+      if (rail && window.scrollY + window.innerHeight > docEnd) { window.scrollTo({ top: Math.max(0, rail.getBoundingClientRect().top + window.scrollY - 90), behavior: 'smooth' }); setTimeout(() => { if (!document.body.classList.contains('kc-bh-open')) room.style.height = '0px' }, 650) }
+      else room.style.height = '0px'
+    }, 250); head.remove(); foot.remove(); wrap.classList.remove('kc-bh-float'); wrap.style.top = '' }
   }, [openKey])
   const cur = SECS.find(x => x.key === openKey)
   const portals = cur && slots ? (
