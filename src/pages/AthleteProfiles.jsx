@@ -123,11 +123,11 @@ const NUTRITION_MACRO_PRESETS = [
   { key: 'balanced', label: 'Balanced', carbs: 40, fat: 30, protein: 30 },
   // The Basic Diet (performance nutrition) plans -- press 📄 to see the plate guide and example menus.
   // (pie = rough look of the plates, not exact macros)
-  { key: 'fat_burning', label: 'Fat burning', carbs: 15, fat: 25, protein: 60, tag: 'Protein + veg', sheets: ['/nutrition/fat-burning.jpg', '/nutrition/fat-burning-menu.jpg'] },
-  { key: 'hard_training', label: 'Hard training', carbs: 45, fat: 20, protein: 35, tag: 'Carbs around training', sheets: ['/nutrition/hard-training.jpg', '/nutrition/hard-training-menu.jpg'] },
-  { key: 'hypertrophy', label: 'Hypertrophy', carbs: 50, fat: 20, protein: 30, tag: 'Eat to grow', sheets: ['/nutrition/hypertrophy.jpg', '/nutrition/hypertrophy-menu.jpg'] },
   { key: 'high_carb', label: 'High carb', carbs: 60, fat: 15, protein: 25, tag: 'Fuel / carb up' },
   { key: 'high_protein', label: 'High protein', carbs: 30, fat: 30, protein: 40, tag: 'Build & repair' },
+  { key: 'hypertrophy', label: 'Hypertrophy', carbs: 50, fat: 20, protein: 30, tag: 'Eat to grow', sheets: ['/nutrition/hypertrophy.jpg', '/nutrition/hypertrophy-menu.jpg'] },
+  { key: 'fat_burning', label: 'Fat burning', carbs: 15, fat: 25, protein: 60, tag: 'Protein + veg', sheets: ['/nutrition/fat-burning.jpg', '/nutrition/fat-burning-menu.jpg'] },
+  { key: 'hard_training', label: 'Hard training', carbs: 45, fat: 20, protein: 35, tag: 'Carbs around training', sheets: ['/nutrition/hard-training.jpg', '/nutrition/hard-training-menu.jpg'] },
   // older choices -- kept so past days still show their name, no longer offered
   { key: 'low_carb', label: 'Low carb', carbs: 20, fat: 40, protein: 40, old: true },
 ]
@@ -11828,10 +11828,11 @@ export default function AthleteProfiles() {
                             <label>Add throughout the day</label>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                               <button type="button" className="btn btn-sm" onClick={() => saveWellbeingField('nutrition', cur => ({ ...cur, coffee: (cur.coffee || 0) + 1 }))}>+1 cup</button>
-                              <button type="button" className="btn btn-sm" onClick={() => saveWellbeingField('nutrition', cur => ({ ...cur, coffee: (cur.coffee || 0) + 2 }))}>+2 cups</button>
-                              {todaysWellbeing.nutrition?.coffee > 0 && (
-                                <button type="button" className="btn btn-sm" onClick={() => saveWellbeingField('nutrition', cur => ({ ...cur, coffee: 0 }))}>Reset today's total</button>
-                              )}
+                              {/* − takes one off; hold it to reset today's total */}
+                              <button type="button" className="btn btn-sm" title="Tap: one less · hold: reset to 0" disabled={!(todaysWellbeing.nutrition?.coffee > 0)} style={{ minWidth: 44, justifyContent: 'center', fontSize: 18, fontWeight: 800 }}
+                                onPointerDown={e => { const b = e.currentTarget; b.__held = false; clearTimeout(b.__t); b.__t = setTimeout(() => { b.__held = true; saveWellbeingField('nutrition', cur => ({ ...cur, coffee: 0 })); try { navigator.vibrate?.(60) } catch { /* */ } }, 650) }}
+                                onPointerUp={e => clearTimeout(e.currentTarget.__t)} onPointerLeave={e => clearTimeout(e.currentTarget.__t)} onContextMenu={e => e.preventDefault()}
+                                onClick={e => { if (e.currentTarget.__held) { e.currentTarget.__held = false; return } saveWellbeingField('nutrition', cur => ({ ...cur, coffee: Math.max(0, (cur.coffee || 0) - 1) })) }}>−</button>
                             </div>
                           </div>
                         </>
