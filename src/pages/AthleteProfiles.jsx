@@ -3241,6 +3241,11 @@ export default function AthleteProfiles() {
     pdp:          { from: todayStr0, to: todayStr0, scope: 'both' },
   })
   const [showSetDatePopup, setShowSetDatePopup] = useState(null) // card key, or null
+  // 📊 team stat cards (Dec 2026): dates left on today = this month so far; data loaded for that range
+  const cardRange = key => { const r = cardDateSettings[key]; const t = new Date().toISOString().split('T')[0]; return r.from === todayStr0 && r.to === todayStr0 ? { from: t.slice(0, 8) + '01', to: t, month: true } : { from: r.from, to: r.to, month: false } }
+  const [cardAtt, setCardAtt] = useState([])         // attendance in the Sessions card's dates
+  const [cardF2f, setCardF2f] = useState([])         // Fit II Fight logs in that card's dates
+  const [classAssign, setClassAssign] = useState([]) // every athlete's timetable (class assignments)
   // Whether each summary card's Target/Set date/Log controls are
   // expanded -- collapsed by default, toggled by clicking the
   // percentage/count/date-range area of that card.
@@ -5597,8 +5602,21 @@ export default function AthleteProfiles() {
   }, [])
 
   useEffect(() => {
-    supabase.from('athlete_profiles').select('student_id, pdp_notes, media_files, weight_division, weight_target_override')
+    supabase.from('athlete_profiles').select('student_id, pdp_notes, pdp_done, media_files, weight_division, weight_target_override')
       .then(({ data }) => setAllAthleteProfiles(data || []))
+  }, [])
+
+  useEffect(() => {
+    const { from, to } = cardRange('all_sessions')
+    supabase.from('attendance').select('student_id, session_date, class_id, attendance_type, present').gte('session_date', from).lte('session_date', to)
+      .neq('attendance_type', 'absent').neq('attendance_type', 'excused').then(({ data }) => setCardAtt(data || []))
+  }, [cardDateSettings.all_sessions.from, cardDateSettings.all_sessions.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const { from, to } = cardRange('f2f_sessions')
+    supabase.from('fit2fight_sessions').select('*').gte('session_date', from).lte('session_date', to).then(({ data }) => setCardF2f(data || []))
+  }, [cardDateSettings.f2f_sessions.from, cardDateSettings.f2f_sessions.to]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    supabase.from('student_class_assignments').select('student_id, class_id, start_date, end_date, classes(day_of_week, active)').then(({ data }) => setClassAssign(data || []))
   }, [])
 
   useEffect(() => {
@@ -7662,10 +7680,71 @@ export default function AthleteProfiles() {
               }).map(ap => ap.student_id)
               const pdp = pctFromIds(pdpIds)
 
+              // ---- 📊 team stats: how much of what was expected actually got done ----
+              const nowStr = new Date().toISOString().split('T')[0]
+              const daysIn = (from, to) => { const out = []; const d = new Date(from + 'T12:00:00'), end = new Date((to < nowStr ? to : nowStr) + 'T12:00:00'); while (d <= end) { out.push(d.toISOString().split('T')[0]); d.setDate(d.getDate() + 1) } return out }
+              const fmtN = n => Math.round(n).toLocaleString('en-GB')
+              // 1. Sessions: sessions attended / sessions on each athlete's own timetable (assigned classes), capped per athlete
+              const DOW = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 0 }
+              const daysOfClass = dw => String(dw || '').toLowerCase().split(/[\/,&+ ]+/).map(x => DOW[x.slice(0, 3)]).filter(x => x != null)
+              const attRange = cardRange('all_sessions'), attDays = daysIn(attRange.from, attRange.to)
+              let attDone = 0, attDue = 0, attPeople = 0
+              teamAthletes.forEach(a => {
+                const mine = classAssign.filter(x => x.student_id === a.id && x.classes && x.classes.active !== false)
+                let due = 0
+                mine.forEach(x => { const dws = daysOfClass(x.classes.day_of_week); attDays.forEach(d => { if ((x.start_date && d < x.start_date) || (x.end_date && d > x.end_date)) return; if (dws.includes(new Date(d + 'T12:00:00').getDay())) due++ }) })
+                if (!due) return   // no timetable -> left out
+                const went = new Set(cardAtt.filter(r => r.student_id === a.id && r.present !== false).map(r => `${r.session_date}|${r.class_id || ''}`)).size
+                attDone += Math.min(went, due); attDue += due; attPeople++
+              })
+              const allSessionsTeam = attDue ? { pct: Math.round(attDone / attDue * 100), sub: `${fmtN(attDone)} of ${fmtN(attDue)} sessions`, people: attPeople } : { pct: 0, sub: 'No timetables set', people: 0 }
+              // 2. Fit II Fight: every athlete's targets added together (counted per day / week, capped, real entries)
+              const f2fRange = cardRange('f2f_sessions'), f2fDays = daysIn(f2fRange.from, f2fRange.to)
+              const weeksOf = []; f2fDays.forEach((d, i) => { if (i === 0 || new Date(d + 'T12:00:00').getDay() === 1) weeksOf.push([]); weeksOf[weeksOf.length - 1].push(d) })
+              const monthsOf = {}; f2fDays.forEach(d => { (monthsOf[d.slice(0, 7)] ||= []).push(d) })
+              const periodsOf = { day: f2fDays.map(d => ({ dates: [d], share: 1 })), week: weeksOf.map(w => ({ dates: w, share: w.length / 7 })),
+                month: Object.entries(monthsOf).map(([mk, ds]) => { const [yy, mm] = mk.split('-').map(Number); return { dates: ds, share: ds.length / new Date(yy, mm, 0).getDate() } }),
+                year: [{ dates: f2fDays, share: f2fDays.length / 365 }] }
+              let f2fDone = 0, f2fDue = 0, f2fPeople = 0
+              teamAthletes.forEach(a => {
+                const rowsA = cardF2f.filter(r => r.student_id === a.id)
+                let done = 0, due = 0
+                for (const key of ['physical', 'technique', 'tactical', 'mentality', 'wellbeing', 'test']) {
+                  const byQ = {}
+                  teamTargets.filter(t => t.section_key === key && (!t.student_id || t.student_id === a.id)).forEach(t => { (byQ[t.question_label || ''] ||= []).push(t) })
+                  for (const [ql, rows] of Object.entries(byQ)) {
+                    const res = {}
+                    rows.forEach(t => { const f = parseFrequencyTarget(t.target_value); if (!f || !periodsOf[f.period]) return; if (res[f.period]?.student_id === a.id) return; res[f.period] = t })
+                    let best = null
+                    for (const t of Object.values(res)) { const f = parseFrequencyTarget(t.target_value); const tot = periodsOf[f.period].reduce((x, p) => x + f.targetNum * p.share, 0); if (!best || tot > best.tot) best = { f, tot } }
+                    if (!best || !best.tot) continue
+                    const subs = ql ? (DASHBOARD_SECTIONS.find(sec => sec.key === key)?.subItems || []).filter(sub => sub.label === ql) : null
+                    const per = {}; rowsA.forEach(r => { let n = 0; try { n = subs ? subs.reduce((x, sub) => x + subItemCountInSession(sub, r), 0) : countSectionDoneForDay(key, r, false) } catch { n = 0 } per[r.session_date] = (per[r.session_date] || 0) + n })
+                    for (const p of periodsOf[best.f.period]) { const cap = best.f.targetNum * p.share; done += Math.min(p.dates.reduce((x, d) => x + (per[d] || 0), 0), cap); due += cap }
+                  }
+                }
+                if (!due) return   // no targets -> left out
+                f2fDone += done; f2fDue += due; f2fPeople++
+              })
+              const f2fTeam = f2fDue ? { pct: Math.round(f2fDone / f2fDue * 100), sub: `${fmtN(f2fDone)} of ${fmtN(f2fDue)} target items`, people: f2fPeople } : { pct: 0, sub: 'No targets set', people: 0 }
+              // 3. PDP: days the 🎯 focus action was logged / days so far (athletes with a PDP only)
+              const pdpRange = cardRange('pdp'), pdpDays = daysIn(pdpRange.from, pdpRange.to)
+              let pdpDone = 0, pdpDue = 0, pdpPeople = 0
+              teamAthletes.forEach(a => {
+                const ap = allAthleteProfiles.find(x => x.student_id === a.id)
+                const notes = ap?.pdp_notes || {}
+                const hasPdp = Object.entries(notes).some(([k, v]) => !k.startsWith('__') && Array.isArray(v) && v.length)
+                if (!hasPdp) return   // no PDP -> left out
+                const done = ap?.pdp_done || {}, foc = done.__focus__ && !done.__focus__.date ? done.__focus__ : {}
+                pdpDays.forEach(d => { const keys = Object.values(foc[d.slice(0, 7)] || {}); if (keys.some(k => (done[k] || []).includes(d))) pdpDone++ })
+                pdpDue += pdpDays.length; pdpPeople++
+              })
+              const pdpTeam = pdpDue ? { pct: Math.round(pdpDone / pdpDue * 100), sub: `${fmtN(pdpDone)} of ${fmtN(pdpDue)} focus days`, people: pdpPeople } : { pct: 0, sub: 'No PDPs set', people: 0 }
+
               const cards = [
-                { key: 'all_sessions', icon: '📅', label: 'Sessions', ...allSessions },
-                { key: 'f2f_sessions', icon: '💪', label: 'Fit II Fight', ...f2fSessions },
-                { key: 'pdp', icon: '🎯', label: 'PDP', ...pdp },
+                { key: 'all_sessions', icon: '📅', label: 'Sessions', ...allSessions, ...allSessionsTeam, took: new Set(cardAtt.filter(r => teamIds.has(r.student_id)).map(r => r.student_id)).size },
+                { key: 'f2f_sessions', icon: '💪', label: 'Fit II Fight', ...f2fSessions, ...f2fTeam, took: f2fSessions.count },
+                { key: 'pdp', icon: '🎯', label: 'PDP', ...pdp, ...pdpTeam, took: pdp.count },
               ]
 
               return (
@@ -7677,7 +7756,7 @@ export default function AthleteProfiles() {
                   if (openKey) {
                     const c = cards.find(x => x.key === openKey), targets = targetsFor(c.key)
                     const custom = cardDateSettings[c.key].from !== todayStr0 || cardDateSettings[c.key].to !== todayStr0
-                    const range = custom ? `${new Date(cardDateSettings[c.key].from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${new Date(cardDateSettings[c.key].to).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'Today'
+                    const range = custom ? `${new Date(cardDateSettings[c.key].from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${new Date(cardDateSettings[c.key].to).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : 'This month'
                     const big = { height: 48, fontSize: 14, justifyContent: 'center', fontWeight: 600 }
                     return (
                       <div className={`card coach-stat coach-stat-${c.key} coach-stat-open`} style={{ marginBottom: 14, padding: 14 }}>
@@ -7685,7 +7764,8 @@ export default function AthleteProfiles() {
                           <span style={{ fontSize: 18 }}><AppEmoji e={c.icon} /></span>
                           <span style={{ flex: 1, minWidth: 0 }}>
                             <span className="coach-stat-title" style={{ display: 'block', fontSize: 18, fontWeight: 700, color: 'var(--text)' }}>{c.label}</span>
-                            <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{c.count}/{teamCount} · {range}</span>
+                            <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{c.sub} · {range}</span>
+                            <span style={{ display: 'block', fontSize: 11, color: 'var(--text-tertiary)' }}>{c.people} athletes counted{c.key === 'all_sessions' ? ` · ${c.took} came in` : ''}</span>
                           </span>
                           <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
                             <span className="coach-stat-num" style={{ fontSize: 30, fontWeight: 700, ...(pctTargetOf(targets) != null ? { color: c.pct >= pctTargetOf(targets) ? '#22B14C' : '#EF9F27' } : {}) }}>{c.pct}%</span>
@@ -7739,7 +7819,7 @@ export default function AthleteProfiles() {
                         <div style={{ display: 'flex', flexDirection: 'column' }}>
                           <span className="coach-stat-num" style={{ fontSize: 18, fontWeight: 700, color: pctTargetOf(targets) != null ? (c.pct >= pctTargetOf(targets) ? '#22B14C' : '#EF9F27') : colour }}>{c.pct}%</span>
                           <PctMet pct={c.pct} target={pctTargetOf(targets)} size={10} />
-                          <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{c.count}/{teamCount}</span>
+                          <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{c.sub}</span>
                           {cardDateSettings[c.key].from !== todayStr0 || cardDateSettings[c.key].to !== todayStr0 ? (
                             <span style={{ fontSize: 9, color: 'var(--text-tertiary)' }}>
                               {new Date(cardDateSettings[c.key].from).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – {new Date(cardDateSettings[c.key].to).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
