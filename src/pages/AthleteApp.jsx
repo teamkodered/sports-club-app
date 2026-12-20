@@ -151,8 +151,9 @@ const NUTRITION_MACRO_PRESETS = [
   { key: 'fat_burning', label: 'Fat burning', carbs: 15, fat: 25, protein: 60, tag: 'Protein + veg', sheets: ['/nutrition/fat-burning.jpg', '/nutrition/fat-burning-menu.jpg'] },
   { key: 'hard_training', label: 'Hard training', carbs: 45, fat: 20, protein: 35, tag: 'Carbs around training', sheets: ['/nutrition/hard-training.jpg', '/nutrition/hard-training-menu.jpg'] },
   { key: 'hypertrophy', label: 'Hypertrophy', carbs: 50, fat: 20, protein: 30, tag: 'Eat to grow', sheets: ['/nutrition/hypertrophy.jpg', '/nutrition/hypertrophy-menu.jpg'] },
+  { key: 'high_carb', label: 'High carb', carbs: 60, fat: 15, protein: 25, tag: 'Fuel / carb up' },
+  { key: 'high_protein', label: 'High protein', carbs: 30, fat: 30, protein: 40, tag: 'Build & repair' },
   // older choices -- kept so past days still show their name, no longer offered
-  { key: 'high_protein', label: 'High protein', carbs: 30, fat: 30, protein: 40, old: true },
   { key: 'low_carb', label: 'Low carb', carbs: 20, fat: 40, protein: 40, old: true },
 ]
 
@@ -8341,6 +8342,9 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                                     </button>
                                   )
                                 })}
+                              </div>
+                              <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 8, fontSize: 12, color: 'var(--text-secondary)' }}>
+                                {[['Carbs', '#EF9F27'], ['Fat', '#E24B4A'], ['Protein', '#378ADD']].map(([l, c]) => <span key={l} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><span style={{ width: 12, height: 12, borderRadius: 6, background: c }} />{l}</span>)}
                               </div>
                               {/* 📄 the plans (plate guide + example menus) and the 🔎 GI index -- both start hidden */}
                               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
