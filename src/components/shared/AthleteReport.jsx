@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabase.js'
-import { REPORT_SECTIONS, loadReportData, athleteMetrics, presetRange } from '../../lib/reportData.js'
+import { REPORT_SECTIONS, loadReportData, athleteMetrics, presetRange, DETAIL_AREAS } from '../../lib/reportData.js'
 import { TEST_CATEGORIES, lowerIsBetter } from '../../lib/testResults.js'
 import LabResults from './LabResults.jsx'
 
@@ -21,6 +21,7 @@ const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { da
 
 export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, studentName }) {
   const [openTests, setOpenTests] = useState(false)
+  const [openArea, setOpenArea] = useState(null)   // 📒 an area opened for every entry
   if (!m) return null
   const show = k => mode === 'coach' || share[k]
   const visible = REPORT_SECTIONS.filter(([k]) => show(k))
@@ -133,6 +134,40 @@ export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, 
           <Stat label="Weigh-ins" value={m.weight.weighIns} />
           <Stat label="Avg lost in a session" value={m.weight.avgLoss != null ? `${m.weight.avgLoss} kg` : '—'} />
         </div>
+      </Section>
+      <Section k="detail">
+        <p style={{ fontSize: 12, color: '#9A9A9A', margin: '0 0 8px' }}>Tap an area to see every entry and its numbers.</p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 6 }}>
+          {DETAIL_AREAS.map(([k, l, c]) => { const n = m.detail?.areas[k]?.length || 0; return (
+            <button key={k} type="button" onClick={() => setOpenArea(openArea === k ? null : k)} disabled={!n}
+              style={{ textAlign: 'left', padding: '8px 10px', borderRadius: 10, border: `1px solid ${openArea === k ? c : '#2A3138'}`, background: openArea === k ? c + '22' : '#0F1317', color: n ? '#F2F2F2' : '#555', cursor: n ? 'pointer' : 'default' }}>
+              <div style={{ fontSize: 10, letterSpacing: 1, fontWeight: 800, color: n ? c : '#555', textTransform: 'uppercase' }}>{l}</div>
+              <div style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 18, fontWeight: 800 }}>{n} <span style={{ fontSize: 11, fontFamily: 'inherit', color: '#9A9A9A' }}>{openArea === k ? '▲' : '▼'}</span></div>
+            </button>
+          ) })}
+        </div>
+        {openArea && (() => {
+          const S = m.detail.S, rows = m.detail.areas[openArea] || []
+          const sum = openArea === 'lifts' ? Object.entries(S.liftBest).map(([t, w]) => `${t} best ${w} kg`).concat(S.liftVolume ? [`volume ${S.liftVolume.toLocaleString('en-GB')} kg`] : [])
+            : openArea === 'watt' ? [S.wattMax != null ? `max ${S.wattMax} W` : null, S.wattDist ? `${S.wattDist} km` : null].filter(Boolean)
+            : openArea === 'running' ? Object.entries(S.runBest).map(([k, v]) => `${k} best ${v}`)
+            : openArea === 'bodyweight' ? (S.bwReps ? [`${S.bwReps} reps`] : [])
+            : openArea === 'foundation' ? [S.sleepAvg != null ? `sleep ${S.sleepAvg} h avg` : null, S.hydrationAvg != null ? `water ${S.hydrationAvg} L avg` : null, ...Object.entries(S.found).map(([k, n]) => `${k} ×${n}`)].filter(Boolean)
+            : openArea === 'mentality' ? Object.entries(S.ment).map(([k, n]) => `${k} ×${n}`)
+            : openArea === 'technique' ? Object.entries(S.techCats).map(([k, n]) => `${k} ×${n}`)
+            : openArea === 'tactical' ? Object.entries(S.tacCats).map(([k, n]) => `${k} ×${n}`) : []
+          return (
+            <div style={{ marginTop: 10 }}>
+              {sum.length > 0 && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>{sum.map(x => <span key={x} style={{ fontSize: 12, fontWeight: 700, padding: '3px 9px', borderRadius: 12, background: '#F5C54218', color: '#F5C542' }}>{x}</span>)}</div>}
+              {rows.map((r, i) => (
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: '64px 1fr', gap: 8, fontSize: 13, padding: '5px 0', borderBottom: '1px solid #1F252B' }}>
+                  <span style={{ color: '#9A9A9A' }}>{fmtD(r.date)}</span>
+                  <span><b style={{ color: '#F2F2F2' }}>{r.label}</b>{r.detail ? <span style={{ color: '#BDBDBD' }}> — {r.detail}</span> : null}</span>
+                </div>
+              ))}
+            </div>
+          )
+        })()}
       </Section>
       <Section k="mtp">
         <div style={grid}>

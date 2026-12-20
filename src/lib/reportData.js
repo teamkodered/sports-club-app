@@ -14,6 +14,7 @@ export const REPORT_SECTIONS = [
   ['wear', 'Wearables (sleep, HRV)', '#C93BFF'],
   ['weight', 'Weight', '#C0C4CC'],
   ['mtp', 'MTP', '#22B14C'],
+  ['detail', 'Every entry (all the numbers)', '#9AA4AE'],
 ]
 
 const iso = d => d.toISOString().split('T')[0]
@@ -169,6 +170,7 @@ export function athleteMetrics(id, D) {
     const vals = Object.entries(l).filter(([k, v]) => typeof v === 'number' && !/id$/.test(k)).map(([, v]) => v); return { date: String(l.assessed_at).slice(0, 10), avg: r1(avg(vals)), n: vals.length } }
   out.mtp = { boxing: mtpOf(D.tptB[id]), kickboxing: mtpOf(D.tptK[id]) }
 
+  out.detail = athleteDetail(f2f)
   out.share = prof.report_share || {}
   return out
 }
@@ -192,3 +194,69 @@ export function teamTotals(list) {
 }
 
 export { TEST_CATEGORIES }
+
+// ---- 📒 every entry, by area (Dec 2026): the raw numbers behind the summary --------------------------------
+const arr = v => Array.isArray(v) ? v : (v && typeof v === 'object' ? [v] : [])
+const setVals = sets => arr(sets).map(x => typeof x === 'object' && x ? x : { value: x })
+const n0 = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? null : n }
+const realSet = x => Object.entries(x).some(([k, v]) => !/^(isRest|rest|id)$/.test(k) && v !== '' && v != null)
+export const DETAIL_AREAS = [
+  ['running', 'Running', '#E6B800'], ['watt', 'Watt bike', '#E6B800'], ['lifts', 'Compound lifts', '#E6B800'], ['bodyweight', 'Body weight & circuits', '#E6B800'],
+  ['snc', 'SnC', '#E6B800'], ['stretch', 'Stretch flows', '#E6B800'], ['other', 'Other sessions', '#E6B800'],
+  ['technique', 'Technique', '#2F6BFF'], ['tactical', 'Tactical', '#FF2A2A'], ['mentality', 'Mentality', '#22B14C'], ['foundation', 'Foundation', '#C93BFF'],
+]
+export function athleteDetail(sessions) {
+  const d = Object.fromEntries(DETAIL_AREAS.map(([k]) => [k, []]))
+  const S = { liftBest: {}, liftVolume: 0, wattMax: null, wattDist: 0, bwReps: 0, runBest: {}, hydration: [], sleep: [], found: {}, ment: {}, techCats: {}, tacCats: {} }
+  ;[...(sessions || [])].sort((a, b) => String(b.session_date).localeCompare(String(a.session_date))).forEach(s => {
+    const date = s.session_date
+    arr(s.running).forEach(e => {
+      const sets = setVals(e.sets).filter(realSet); if (!sets.length && !e.source) return
+      const label = [e.category || (e.source ? `${e.type || 'run'} (${e.source})` : 'Run'), e.test].filter(Boolean).join(' · ')
+      const vals = sets.map(x => x.value ?? Object.values(x).find(v => v !== '' && typeof v !== 'boolean')).filter(v => v !== '' && v != null)
+      d.running.push({ date, label, detail: vals.join(' / ') })
+      const nums = vals.map(n0).filter(v => v != null)
+      if (e.category && nums.length) { const k = label; const best = Math.min(...nums); if (S.runBest[k] == null || best < S.runBest[k]) S.runBest[k] = best }
+    })
+    arr(s.watt_bike).forEach(e => {
+      const sets = setVals(e.sets).filter(realSet); if (!sets.length && !e.source) return
+      const w = sets.map(x => n0(x.wattage)).filter(v => v != null), dist = sets.reduce((a, x) => a + (n0(x.distance) || 0), 0)
+      if (w.length) S.wattMax = Math.max(S.wattMax ?? 0, ...w); S.wattDist += dist
+      d.watt.push({ date, label: e.interval_mode || e.group || 'Watt bike', detail: sets.length ? `${sets.length} sets · max ${w.length ? Math.max(...w) : '—'} W · avg ${w.length ? Math.round(w.reduce((a, b) => a + b, 0) / w.length) : '—'} W · ${Math.round(dist * 100) / 100} km` : (e.sets || []).join(' ') })
+    })
+    arr(s.bodyweight).forEach(e => {
+      const sets = setVals(e.sets).filter(realSet); if (!sets.length) return
+      if (e.category === 'compound_lifts') {
+        const best = Math.max(...sets.map(x => n0(x.weight) || 0)); const vol = sets.reduce((a, x) => a + (n0(x.weight) || 0) * (n0(x.reps) || 0), 0)
+        S.liftVolume += vol; if (!S.liftBest[e.type] || best > S.liftBest[e.type]) S.liftBest[e.type] = best
+        d.lifts.push({ date, label: e.type, detail: sets.map(x => `${x.reps || '?'}×${x.weight || '?'}kg`).join(', '), best })
+      } else {
+        const reps = sets.reduce((a, x) => a + (n0(x.value ?? x.reps) || 0), 0); S.bwReps += reps
+        d.bodyweight.push({ date, label: [e.category === 'circuit' ? 'Circuit' : e.category === 'abs' ? 'Abs' : null, e.type].filter(Boolean).join(' · ') || 'Body weight', detail: sets.map(x => x.value ?? x.reps ?? '').filter(Boolean).join(' / ') + (e.duration ? ` · ${e.duration}` : '') })
+      }
+    })
+    arr(s.snc).forEach(e => { if (!e || (!e.routine && !arr(e.sets).length)) return; d.snc.push({ date, label: e.routine || 'SnC', detail: [e.description, setVals(e.sets).filter(realSet).length ? `${setVals(e.sets).filter(realSet).length} sets` : ''].filter(Boolean).join(' · ') }) })
+    { const names = arr(s.stretch_flows).filter(x => typeof x === 'string' ? x.trim() : x); if (names.length) d.stretch.push({ date, label: names.map(x => typeof x === 'string' ? x : (x.name || 'Stretch flow')).join(', '), detail: '' }) }
+    arr(s.other_session).forEach(e => { const sets = arr(e.sets).filter(Boolean); if (!sets.length && !e.type) return; d.other.push({ date, label: `${e.type || 'Session'}${e.source ? ` (${e.source}${e.unconfirmed ? ', not confirmed' : ''})` : ''}`, detail: sets.map(x => typeof x === 'object' ? Object.values(x).join(' ') : x).join(' · ') }) })
+    arr(s.techniques).forEach(t => { const k = `${t.style || ''} · ${t.category || ''}`; S.techCats[k] = (S.techCats[k] || 0) + 1; d.technique.push({ date, label: [t.style, t.category].filter(Boolean).join(' · '), detail: [t.technique, t.note].filter(Boolean).join(' — ') }) })
+    arr(s.tactical).forEach(t => { S.tacCats[t.category] = (S.tacCats[t.category] || 0) + 1; d.tactical.push({ date, label: t.category || 'Tactical', detail: [t.item, t.note].filter(Boolean).join(' — ') }) })
+    Object.entries(s.mentality_log || {}).forEach(([k, v]) => {
+      if (!v) return
+      const n = Array.isArray(v.entries) ? v.entries.length : (n0(v.count) || (typeof v === 'object' && Object.keys(v).length ? 1 : 0)); if (!n) return
+      S.ment[k] = (S.ment[k] || 0) + n
+      const det = Array.isArray(v.entries) ? v.entries.map(x => x.type || x.note || x.text || '').filter(Boolean).join(', ') : (v.count != null ? `× ${v.count}` : (v.note || v.text || ''))
+      d.mentality.push({ date, label: k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()), detail: String(det).slice(0, 140) })
+    })
+    Object.entries(s.wellbeing || {}).forEach(([k, v]) => {
+      if (!v || (k === 'sleep' && v.unconfirmed)) return
+      S.found[k] = (S.found[k] || 0) + 1
+      let det = ''
+      if (k === 'sleep') { const h = n0(v.hours); if (h != null) S.sleep.push(h); det = [h != null ? `${h} h` : '', v.quality ? `quality ${v.quality}` : ''].filter(Boolean).join(' · ') }
+      else if (k === 'hydration') { const l = n0(v.total ?? v.litres); if (l != null) S.hydration.push(l); det = l != null ? `${l} L` : '' }
+      else if (typeof v === 'object') det = n0(v.total) != null ? `${v.total}` : (v.note || v.text || (Array.isArray(v.entries) ? `${v.entries.length} entries` : ''))
+      d.foundation.push({ date, label: k.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()), detail: String(det).slice(0, 140) })
+    })
+  })
+  const av = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length * 10) / 10 : null
+  return { areas: d, S: { ...S, sleepAvg: av(S.sleep), hydrationAvg: av(S.hydration), wattDist: Math.round(S.wattDist * 100) / 100, liftVolume: Math.round(S.liftVolume) } }
+}

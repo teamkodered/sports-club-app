@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
-import { loadReportData, athleteMetrics, teamTotals, presetRange, REPORT_SECTIONS } from '../lib/reportData.js'
+import { loadReportData, athleteMetrics, teamTotals, presetRange, REPORT_SECTIONS, DETAIL_AREAS } from '../lib/reportData.js'
 import AthleteReport, { RANGES, Stat, ReportBody } from '../components/shared/AthleteReport.jsx'
 
 // 📊 Reports (Dec 2026): everything collected -- attendance, Fit II Fight, points, PDP, tests (grip, bleep, HRR…),
@@ -21,6 +21,10 @@ const COLS = [
   ['lab', 'Lab', m => m.lab.count],
   ['sleep', 'Sleep', m => m.wear.sleepH, v => v == null ? '—' : `${v}h`],
   ['wt', 'Weight', m => m.weight.latest, v => v == null ? '—' : `${v}kg`],
+  ['runs', 'Runs', m => m.detail.areas.running.length],
+  ['wattmax', 'Watt max', m => m.detail.S.wattMax, v => v == null ? '—' : `${v}W`],
+  ['liftvol', 'Lift vol.', m => m.detail.S.liftVolume || null, v => v == null ? '—' : `${v.toLocaleString('en-GB')}kg`],
+  ['bwreps', 'BW reps', m => m.detail.S.bwReps || null],
 ]
 // compare rows (label, value, higher is better?)
 const CMP = [
@@ -31,11 +35,40 @@ const CMP = [
   ['HR sessions', m => m.heart.sessions], ['Avg HR', m => m.heart.avgHr, 'bpm', false], ['Lab tests', m => m.lab.count],
   ['Sleep', m => m.wear.sleepH, 'h'], ['HRV', m => m.wear.hrv, 'ms'], ['Resting HR', m => m.wear.rhr, 'bpm', false],
   ['Weight', m => m.weight.latest, 'kg', null], ['Weight change', m => m.weight.change, 'kg', null], ['Boxing MTP', m => m.mtp.boxing?.avg, '/10'], ['Kickboxing MTP', m => m.mtp.kickboxing?.avg, '/10'],
+  ['Runs logged', m => m.detail.areas.running.length], ['Watt bike sessions', m => m.detail.areas.watt.length], ['Watt bike max', m => m.detail.S.wattMax, 'W'], ['Watt bike distance', m => m.detail.S.wattDist || null, 'km'],
+  ['Lifts logged', m => m.detail.areas.lifts.length], ['Lift volume', m => m.detail.S.liftVolume || null, 'kg'], ['Body weight reps', m => m.detail.S.bwReps || null],
+  ['SnC sessions', m => m.detail.areas.snc.length], ['Stretch flows', m => m.detail.areas.stretch.length], ['Other sessions', m => m.detail.areas.other.length],
+  ['Technique entries', m => m.detail.areas.technique.length], ['Tactical entries', m => m.detail.areas.tactical.length], ['Mentality entries', m => m.detail.areas.mentality.length], ['Foundation entries', m => m.detail.areas.foundation.length],
+  ['Sleep logged', m => m.detail.S.sleepAvg, 'h'], ['Water', m => m.detail.S.hydrationAvg, 'L'],
 ]
+// 🔍 deeper tables: one per overview tile / training area -- every athlete, the numbers behind it
+const top = (o, n = 3) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ×${v}`).join(', ')
+const DEEP = {
+  attendance: ['Attendance', [['Attend.', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Timetabled', m => m.attendance.due], ['A week', m => m.attendance.perWeek], ['Days in', m => m.attendance.days]]],
+  f2f: ['Fit II Fight', [['Days', m => m.f2f.days], ['% of days', m => m.f2f.pct, '%'], ['Physical', m => m.f2f.secDays.physical], ['Technical', m => m.f2f.secDays.technique], ['Tactical', m => m.f2f.secDays.tactical], ['Mentality', m => m.f2f.secDays.mentality], ['Foundation', m => m.f2f.secDays.wellbeing]]],
+  pdp: ['PDP', [['Focus', m => m.pdp.pct, '%'], ['Focus days', m => m.pdp.focusDays], ['Ticked', m => m.pdp.ticks], ['Lines', m => m.pdp.lines], ['Focus now', m => m.pdp.focusNow.join(' · ') || null]]],
+  points: ['Points', [['Points', m => m.points.total], ['Biggest', m => m.points.byReason.slice(0, 3).map(([r, n]) => `${r} ${n}`).join(', ') || null]]],
+  tests: ['Tests', [['Results', m => m.testsDone], ['Grip PB', m => m.key.grip, 'kg'], ['Bleep PB', m => m.key.bleep], ['VJ PB', m => m.key.vjump, 'cm'], ['Best HRR', m => m.key.hrr, '%']]],
+  heart: ['Heart rate', [['Best HRR', m => m.key.hrr, '%'], ['HR sessions', m => m.heart.sessions], ['Minutes', m => m.heart.minutes || null], ['Avg HR', m => m.heart.avgHr], ['Max HR', m => m.heart.maxHr]]],
+  lab: ['Lab testing', [['Tests', m => m.lab.count], ['Latest', m => m.lab.tests[0] ? `${m.lab.tests[0].test} (${m.lab.tests[0].date})` : null], ['New uploads', m => m.lab.uploadsNew || null]]],
+  wear: ['Wearables', [['Sleep', m => m.wear.sleepH, 'h'], ['HRV', m => m.wear.hrv, 'ms'], ['Resting HR', m => m.wear.rhr], ['Recovery', m => m.wear.recovery, '%'], ['Steps', m => m.wear.steps]]],
+  running: ['Running', [['Runs', m => m.detail.areas.running.length], ['Best times', m => Object.entries(m.detail.S.runBest).map(([k, v]) => `${k} ${v}`).join(', ') || null], ['Latest', m => m.detail.areas.running[0] ? `${m.detail.areas.running[0].label} ${m.detail.areas.running[0].detail}` : null]]],
+  watt: ['Watt bike', [['Sessions', m => m.detail.areas.watt.length], ['Max', m => m.detail.S.wattMax, 'W'], ['Distance', m => m.detail.S.wattDist || null, 'km'], ['Latest', m => m.detail.areas.watt[0]?.detail || null]]],
+  lifts: ['Compound lifts', [['Logged', m => m.detail.areas.lifts.length], ['Volume', m => m.detail.S.liftVolume || null, 'kg'], ['Bests', m => Object.entries(m.detail.S.liftBest).map(([t, w]) => `${t} ${w}kg`).join(', ') || null]]],
+  bodyweight: ['Body weight & circuits', [['Logged', m => m.detail.areas.bodyweight.length], ['Reps', m => m.detail.S.bwReps || null], ['Latest', m => m.detail.areas.bodyweight[0] ? `${m.detail.areas.bodyweight[0].label} ${m.detail.areas.bodyweight[0].detail}` : null]]],
+  snc: ['SnC', [['Sessions', m => m.detail.areas.snc.length], ['Latest', m => m.detail.areas.snc[0]?.label || null]]],
+  stretch: ['Stretch flows', [['Logged', m => m.detail.areas.stretch.length], ['Latest', m => m.detail.areas.stretch[0]?.label || null]]],
+  other: ['Other sessions', [['Logged', m => m.detail.areas.other.length], ['Latest', m => m.detail.areas.other[0] ? `${m.detail.areas.other[0].label} ${m.detail.areas.other[0].detail}` : null]]],
+  technique: ['Technique', [['Entries', m => m.detail.areas.technique.length], ['Most', m => top(m.detail.S.techCats) || null]]],
+  tactical: ['Tactical', [['Entries', m => m.detail.areas.tactical.length], ['Most', m => top(m.detail.S.tacCats) || null]]],
+  mentality: ['Mentality', [['Entries', m => m.detail.areas.mentality.length], ['Most', m => top(m.detail.S.ment) || null]]],
+  foundation: ['Foundation', [['Entries', m => m.detail.areas.foundation.length], ['Sleep', m => m.detail.S.sleepAvg, 'h'], ['Water', m => m.detail.S.hydrationAvg, 'L'], ['Most', m => top(m.detail.S.found) || null]]],
+}
 const H1 = ({ children }) => <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 900, fontSize: 30, letterSpacing: 0.5, lineHeight: 1 }}>{children}</div>
 const chipS = on => ({ padding: '6px 12px', borderRadius: 16, border: `1px solid ${on ? '#F5C542' : '#3A4148'}`, background: on ? '#F5C54222' : 'transparent', color: on ? '#F5C542' : '#D8D8D8', fontWeight: 700, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' })
 
 export default function Reports() {
+  const Tap = ({ k, children }) => <button type="button" onClick={() => { setDeep(d => d === k ? null : k); setTimeout(() => document.getElementById('kc-deep')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }} style={{ all: 'unset', cursor: 'pointer', display: 'block', outline: deep === k ? '2px solid #F5C542' : 'none', borderRadius: 10 }}>{children}</button>
   const [students, setStudents] = useState([])
   const [active, setActive] = useState(null)
   const [group, setGroup] = useState('incomp_app')
@@ -45,6 +78,7 @@ export default function Reports() {
   const [sel, setSel] = useState([])
   const [view, setView] = useState('list')   // list | compare
   const [open, setOpen] = useState(null)      // athlete report open
+  const [deep, setDeep] = useState(null)      // 🔍 a deeper table (overview tile / training area)
   useEffect(() => {
     supabase.from('students').select('id, is_kr, is_pts, discipline, discipline_codes, in_comp, app_access, archived_at, league_hidden, members(first_name, last_name, status)').is('archived_at', null)
       .then(({ data }) => setStudents((data || []).filter(s => s.members?.status !== 'stopped' && (s.is_kr || s.is_pts || s.discipline === 'KRBA' || /KRBA/.test(s.discipline_codes || '') || s.app_access))))
@@ -86,19 +120,51 @@ export default function Reports() {
         <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 22, color: '#F5C542', marginBottom: 8 }}>TEAM OVERVIEW <span style={{ fontSize: 14, color: '#9A9A9A', fontStyle: 'normal', fontWeight: 600 }}>· {totals.athletes} athletes</span></div>
         {loading ? <p style={{ color: '#9A9A9A' }}>Loading…</p> : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
-            <Stat label="Attendance" value={totals.attendancePct != null ? `${totals.attendancePct}%` : '—'} sub={`${totals.sessions} of ${totals.due} timetabled`} colour="#2F6BFF" />
-            <Stat label="Fit II Fight" value={totals.f2fPct != null ? `${totals.f2fPct}%` : '—'} sub={`${totals.f2fDays} days logged`} colour="#E24B4A" />
-            <Stat label="PDP focus" value={totals.pdpPct != null ? `${totals.pdpPct}%` : '—'} sub="of days" colour="#E6B800" />
-            <Stat label="Points" value={totals.points.toLocaleString('en-GB')} colour="#F5C542" />
-            <Stat label="Test results" value={totals.tests} colour="#EF9F27" />
-            <Stat label="Avg best HRR" value={totals.hrr != null ? `${totals.hrr}%` : '—'} colour="#FF4D6D" />
-            <Stat label="HR sessions" value={totals.hrSessions} colour="#FF4D6D" />
-            <Stat label="Lab tests" value={totals.labTests} colour="#3DC8FF" />
-            <Stat label="Avg sleep" value={totals.sleepH != null ? `${totals.sleepH} h` : '—'} colour="#C93BFF" />
-            <Stat label="Avg HRV" value={totals.hrv ?? '—'} sub="ms" colour="#C93BFF" />
+            <Tap k="attendance"><Stat label="Attendance" value={totals.attendancePct != null ? `${totals.attendancePct}%` : '—'} sub={`${totals.sessions} of ${totals.due} timetabled`} colour="#2F6BFF" /></Tap>
+            <Tap k="f2f"><Stat label="Fit II Fight" value={totals.f2fPct != null ? `${totals.f2fPct}%` : '—'} sub={`${totals.f2fDays} days logged`} colour="#E24B4A" /></Tap>
+            <Tap k="pdp"><Stat label="PDP focus" value={totals.pdpPct != null ? `${totals.pdpPct}%` : '—'} sub="of days" colour="#E6B800" /></Tap>
+            <Tap k="points"><Stat label="Points" value={totals.points.toLocaleString('en-GB')} colour="#F5C542" /></Tap>
+            <Tap k="tests"><Stat label="Test results" value={totals.tests} colour="#EF9F27" /></Tap>
+            <Tap k="heart"><Stat label="Avg best HRR" value={totals.hrr != null ? `${totals.hrr}%` : '—'} colour="#FF4D6D" /></Tap>
+            <Tap k="heart"><Stat label="HR sessions" value={totals.hrSessions} colour="#FF4D6D" /></Tap>
+            <Tap k="lab"><Stat label="Lab tests" value={totals.labTests} colour="#3DC8FF" /></Tap>
+            <Tap k="wear"><Stat label="Avg sleep" value={totals.sleepH != null ? `${totals.sleepH} h` : '—'} colour="#C93BFF" /></Tap>
+            <Tap k="wear"><Stat label="Avg HRV" value={totals.hrv ?? '—'} sub="ms" colour="#C93BFF" /></Tap>
           </div>
         )}
       </div>
+
+      {/* 🏋 training numbers -- every area, tap for each athlete's numbers */}
+      {!loading && rows.length > 0 && (
+        <div className="card" style={{ padding: 12, marginBottom: 12, borderTop: '3px solid #E6B800' }}>
+          <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 22, color: '#E6B800', marginBottom: 4 }}>TRAINING NUMBERS</div>
+          <p style={{ fontSize: 12, color: '#9A9A9A', margin: '0 0 8px' }}>Entries logged by the team. Tap any box for every athlete's numbers.</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
+            {DETAIL_AREAS.map(([k, l, c]) => <Tap key={k} k={k}><Stat label={l} value={rows.reduce((a, m) => a + (m.detail?.areas[k]?.length || 0), 0)} colour={c} sub={k === 'lifts' ? (() => { const v = rows.reduce((a, m) => a + (m.detail?.S.liftVolume || 0), 0); return v ? `${v.toLocaleString('en-GB')} kg moved` : null })() : k === 'watt' ? (() => { const v = Math.max(0, ...rows.map(m => m.detail?.S.wattMax || 0)); return v ? `top ${v} W` : null })() : null} /></Tap>)}
+          </div>
+        </div>
+      )}
+      {deep && DEEP[deep] && (() => {
+        const [title, cols] = DEEP[deep]
+        const list = [...rows].sort((a, b) => { const x = cols[0][1](a), y = cols[0][1](b); return (typeof y === 'number' ? y : -1) - (typeof x === 'number' ? x : -1) })
+        return (
+          <div id="kc-deep" className="card" style={{ padding: 12, marginBottom: 12, border: '1px solid #F5C54266' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 22, color: '#F5C542', flex: 1 }}>🔍 {title.toUpperCase()}</div>
+              <button type="button" className="btn btn-sm" onClick={() => setDeep(null)}>Close</button>
+            </div>
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
+                <thead><tr><th style={{ textAlign: 'left', padding: 6, color: '#9A9A9A', fontSize: 11 }}>Athlete</th>{cols.map(([l]) => <th key={l} style={{ textAlign: 'right', padding: 6, color: '#9A9A9A', fontSize: 11, whiteSpace: 'nowrap' }}>{l}</th>)}</tr></thead>
+                <tbody>{list.map(r => <tr key={r.id} style={{ borderTop: '1px solid #232A31' }}>
+                  <td style={{ padding: 6, whiteSpace: 'nowrap' }}><button type="button" onClick={() => setOpen(r)} style={{ background: 'none', border: 'none', color: '#F2F2F2', fontWeight: 700, cursor: 'pointer', padding: 0, textDecoration: 'underline dotted' }}>{r.name}</button></td>
+                  {cols.map(([l, get, unit]) => { const v = get(r); return <td key={l} style={{ padding: 6, textAlign: typeof v === 'string' ? 'left' : 'right', color: v == null || v === 0 ? '#666' : '#F2F2F2', minWidth: typeof v === 'string' ? 160 : undefined }}>{v == null ? '—' : `${typeof v === 'number' ? v.toLocaleString('en-GB') : v}${unit && typeof v === 'number' ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}</td> })}
+                </tr>)}</tbody>
+              </table>
+            </div>
+          </div>
+        )
+      })()}
 
       {/* list / compare */}
       <div className="card" style={{ padding: 12 }}>
@@ -131,7 +197,7 @@ export default function Reports() {
           <div style={{ overflowX: 'auto' }}>
             <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
               <thead><tr><th style={{ textAlign: 'left', padding: 6, position: 'sticky', left: 0, background: '#14181C' }} />{picked.map(r => <th key={r.id} style={{ padding: 6, textAlign: 'right', whiteSpace: 'nowrap' }}><button type="button" onClick={() => setOpen(r)} style={{ background: 'none', border: 'none', color: '#F5C542', fontWeight: 800, cursor: 'pointer', padding: 0 }}>{r.name.split(' ')[0]}</button></th>)}</tr></thead>
-              <tbody>{CMP.map(([l, get, unit, higher = true]) => {
+              <tbody>{[...CMP, ...[...new Set(picked.flatMap(r => Object.keys(r.detail?.S.liftBest || {})))].map(t => [`${t} best`, m => m.detail?.S.liftBest?.[t] ?? null, 'kg'])].map(([l, get, unit, higher = true]) => {
                 const vals = picked.map(r => get(r)), nums = vals.filter(v => v != null && !isNaN(v))
                 const best = higher == null || nums.length < 2 ? null : (higher ? Math.max(...nums) : Math.min(...nums))
                 if (!nums.length) return null
