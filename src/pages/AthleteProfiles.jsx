@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, Fragment } from 'react'
+import AthleteReport from '../components/shared/AthleteReport.jsx'
 import PdpTickLinker, { PdpTickChips } from '../components/shared/PdpTickLinker.jsx'
 import AppEmoji from '../components/shared/AppEmoji.jsx'
 import { TestsThisWeekCoach } from '../components/shared/TestsThisWeek.jsx'
@@ -3716,6 +3717,7 @@ export default function AthleteProfiles() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [saving, setSaving]         = useState(false)
   const [tab, setTab]               = useBackableTab('profile')
+  const [showFullReport, setShowFullReport] = useState(false)   // 📊 full report for the selected athlete
   const [search, setSearch]         = useState('')
   const [editing, setEditing]       = useState(false)
   const editProfileRef = useRef(null)
@@ -9736,6 +9738,7 @@ export default function AthleteProfiles() {
             <div className="card" style={{ padding: 0, marginBottom: 14 }}>
               <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <h2 style={{ fontSize: 14, fontWeight: 600 }}>📄 Send Reports</h2>
+                <button className="btn btn-sm btn-primary" onClick={() => navigate('/reports')}>📊 Reports</button>
                 <button className="btn btn-sm" onClick={() => setShowSendReports(v => !v)}>{showSendReports ? 'Cancel' : '+ Send reports'}</button>
               </div>
               <div style={{ padding: 16 }}>
@@ -14711,6 +14714,12 @@ export default function AthleteProfiles() {
                 </div>
               </div>
             )}
+            {/* 📊 full report for this athlete (coach decides what the athlete can see) */}
+            <button type="button" onClick={() => setShowFullReport(true)}
+              style={{ width: '100%', height: 54, margin: '18px 0 8px', border: 'none', cursor: 'pointer', clipPath: 'polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%)', background: '#F5C542', color: '#0A0A0A', fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 900, fontSize: 22, letterSpacing: 1 }}>
+              📊 REPORT
+            </button>
+            {showFullReport && <AthleteReport studentId={selected.id} studentName={`${selected.members?.first_name || ''} ${selected.members?.last_name || ''}`.trim()} mode="coach" onClose={() => setShowFullReport(false)} />}
           </div>
         )}
       </div>

@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { supabase } from '../../lib/supabase.js'
+import { REPORT_SECTIONS, loadReportData, athleteMetrics, presetRange } from '../../lib/reportData.js'
+import { TEST_CATEGORIES, lowerIsBetter } from '../../lib/testResults.js'
+import LabResults from './LabResults.jsx'
+
+// 📊 One athlete's full report. Coach: every section, each with 👁 / 🔒 to choose what the athlete can see
+// (all coach-only to start). Athlete: only the sections the coach has shared.
+export const RANGES = [['month', 'This month'], ['last', 'Last month'], ['3m', '3 months'], ['year', 'This year'], ['12m', '12 months']]
+const H = ({ children, colour }) => <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 20, letterSpacing: 0.5, color: colour, textTransform: 'uppercase', lineHeight: 1.1 }}>{children}</div>
+export const Stat = ({ label, value, sub, colour = '#F2F2F2' }) => (
+  <div style={{ background: '#0F1317', border: '1px solid #2A3138', borderRadius: 10, padding: '8px 10px', minWidth: 0 }}>
+    <div style={{ fontSize: 10, letterSpacing: 1, color: '#9A9A9A', textTransform: 'uppercase', fontWeight: 700 }}>{label}</div>
+    <div style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 20, fontWeight: 800, color: colour, lineHeight: 1.2 }}>{value ?? '—'}</div>
+    {sub && <div style={{ fontSize: 11, color: '#9A9A9A' }}>{sub}</div>}
+  </div>
+)
+const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }
+const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }) : ''
+
+export function ReportBody({ m, mode = 'coach', share = {}, onShare, studentId, studentName }) {
+  const [openTests, setOpenTests] = useState(false)
+  if (!m) return null
+  const show = k => mode === 'coach' || share[k]
+  const visible = REPORT_SECTIONS.filter(([k]) => show(k))
+  if (!visible.length) return <p style={{ color: '#9A9A9A', fontSize: 14, textAlign: 'center', padding: 20 }}>Your coach hasn't shared your report yet.</p>
+  const Section = ({ k, children }) => {
+    const [, label, colour] = REPORT_SECTIONS.find(s => s[0] === k)
+    if (!show(k)) return null
+    return (
+      <div style={{ background: '#14181C', border: `1px solid ${colour}55`, borderTop: `3px solid ${colour}`, borderRadius: 12, padding: 12, marginBottom: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+          <div style={{ flex: 1 }}><H colour={colour}>{label}</H></div>
+          {mode === 'coach' && onShare && (
+            <button type="button" onClick={() => onShare(k, !share[k])} title={share[k] ? 'The athlete can see this -- tap to make it coach only' : 'Coach only -- tap to let the athlete see it'}
+              style={{ border: `1px solid ${share[k] ? '#22B14C' : '#3A4148'}`, background: share[k] ? '#22B14C22' : 'transparent', color: share[k] ? '#22B14C' : '#9A9A9A', borderRadius: 14, padding: '3px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+              {share[k] ? '👁 Athlete sees' : '🔒 Coach only'}
+            </button>
+          )}
+        </div>
+        {children}
+      </div>
+    )
+  }
+  const A = m.attendance, F = m.f2f, P = m.pdp
+  const catTests = TEST_CATEGORIES.map(c => ({ c, tests: c.tests.map(t => m.tests[t.name]).filter(Boolean) })).filter(x => x.tests.length)
+  return (
+    <>
+      <Section k="attendance">
+        <div style={grid}>
+          <Stat label="Attendance" value={A.pct != null ? `${A.pct}%` : '—'} sub={A.due ? `${A.sessions} of ${A.due} timetabled` : 'No timetable set'} colour="#2F6BFF" />
+          <Stat label="Sessions" value={A.sessions} sub={`${A.perWeek} a week`} />
+          <Stat label="Days in" value={A.days} />
+        </div>
+      </Section>
+      <Section k="f2f">
+        <div style={grid}>
+          <Stat label="Days logged" value={F.days} sub={`${F.pct}% of days`} colour="#E24B4A" />
+          {Object.entries(F.secDays).map(([k, n]) => <Stat key={k} label={F.secLabel[k]} value={n} sub="days" />)}
+        </div>
+      </Section>
+      <Section k="points">
+        <div style={grid}><Stat label="Points" value={m.points.total} colour="#F5C542" /></div>
+        {m.points.byReason.length > 0 && <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {m.points.byReason.slice(0, 8).map(([r, n]) => <div key={r} style={{ display: 'flex', fontSize: 13 }}><span style={{ flex: 1, color: '#D8D8D8' }}>{r}</span><b style={{ color: '#F5C542' }}>{n}</b></div>)}
+        </div>}
+      </Section>
+      <Section k="pdp">
+        <div style={grid}>
+          <Stat label="Focus days" value={P.lines ? `${P.pct}%` : '—'} sub={P.lines ? `${P.focusDays} of ${P.days} days` : 'No PDP yet'} colour="#E6B800" />
+          <Stat label="Actions ticked" value={P.ticks} />
+          <Stat label="PDP lines" value={P.lines} />
+        </div>
+        {P.focusNow.length > 0 && <p style={{ fontSize: 13, color: '#D8D8D8', margin: '8px 0 0' }}>🎯 Focus now: <b style={{ color: '#F5C542' }}>{P.focusNow.join(' · ')}</b></p>}
+      </Section>
+      <Section k="tests">
+        <div style={grid}>
+          <Stat label="Results logged" value={m.testsDone} colour="#EF9F27" />
+          <Stat label="Grip PB" value={m.key.grip != null ? `${m.key.grip} kg` : '—'} />
+          <Stat label="Bleep PB" value={m.key.bleep ?? '—'} />
+          <Stat label="Vertical jump PB" value={m.key.vjump != null ? `${m.key.vjump} cm` : '—'} />
+        </div>
+        {catTests.length > 0 && <button type="button" onClick={() => setOpenTests(v => !v)} style={{ marginTop: 8, background: 'none', border: 'none', color: '#EF9F27', fontWeight: 700, cursor: 'pointer', padding: 0 }}>{openTests ? '▲ Hide every test' : `▼ Every test (${Object.keys(m.tests).length})`}</button>}
+        {openTests && catTests.map(({ c, tests }) => (
+          <div key={c.key} style={{ marginTop: 8 }}>
+            <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: '#9A9A9A' }}>{c.label.toUpperCase()}</div>
+            {tests.map(T => (
+              <div key={T.name} style={{ display: 'flex', gap: 8, fontSize: 13, padding: '3px 0', borderBottom: '1px solid #1F252B' }}>
+                <span style={{ flex: 1, color: '#D8D8D8' }}>{T.name}</span>
+                <span style={{ color: '#9A9A9A' }}>{T.latest ? `${T.latest.v} (${fmtD(T.latest.d)})` : '—'}</span>
+                <b style={{ color: '#EF9F27', minWidth: 70, textAlign: 'right' }}>PB {T.pb}{T.unit ? ` ${T.unit}` : ''}{lowerIsBetter(T.name) ? ' ↓' : ''}</b>
+              </div>
+            ))}
+          </div>
+        ))}
+      </Section>
+      <Section k="heart">
+        <div style={grid}>
+          <Stat label="HR sessions" value={m.heart.sessions} sub={m.heart.minutes ? `${m.heart.minutes} min` : null} colour="#FF4D6D" />
+          <Stat label="Avg HR" value={m.heart.avgHr ? `${m.heart.avgHr}` : '—'} sub="bpm" />
+          <Stat label="Max HR" value={m.heart.maxHr || '—'} sub="bpm" />
+          <Stat label="Best HRR" value={m.key.hrr != null ? `${m.key.hrr}%` : '—'} sub="drop in 1 min" />
+        </div>
+        {m.heart.hrr.filter(T => T.latest).length > 0 && <div style={{ marginTop: 8 }}>
+          {m.heart.hrr.filter(T => T.latest).map(T => <div key={T.name} style={{ display: 'flex', fontSize: 13, padding: '2px 0' }}><span style={{ flex: 1, color: '#D8D8D8' }}>{T.name}</span><b style={{ color: '#FF4D6D' }}>{T.latest.v}{T.unit === '%' ? '%' : ` ${T.unit}`}</b></div>)}
+        </div>}
+      </Section>
+      <Section k="lab">
+        {mode === 'coach' && m.lab.uploadsNew > 0 && <p style={{ fontSize: 13, color: '#3DC8FF', margin: '0 0 8px' }}>📎 {m.lab.uploadsNew} new upload{m.lab.uploadsNew === 1 ? '' : 's'} from the athlete to read in (below).</p>}
+        {m.lab.tests.length === 0 ? <p style={{ fontSize: 13, color: '#9A9A9A', margin: 0 }}>No lab results yet.</p> : m.lab.tests.map(t => (
+          <div key={t.test} style={{ marginBottom: 8 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#3DC8FF' }}>{t.test} <span style={{ color: '#9A9A9A', fontWeight: 400 }}>· {t.provider || ''} {fmtD(t.date)}</span></div>
+            {t.rows.slice(0, 12).map(r => <div key={r.metric + (r.side || '')} style={{ display: 'flex', fontSize: 12, padding: '1px 0' }}><span style={{ flex: 1, color: '#D8D8D8' }}>{r.metric}{r.side ? ` (${r.side})` : ''}</span><b>{r.value} {r.unit || ''}</b></div>)}
+            {t.rows.length > 12 && <div style={{ fontSize: 11, color: '#9A9A9A' }}>+{t.rows.length - 12} more</div>}
+          </div>
+        ))}
+        {mode === 'coach' && studentId && <div style={{ marginTop: 8 }}><LabResults studentId={studentId} studentName={studentName} canEdit /></div>}
+      </Section>
+      <Section k="wear">
+        <div style={grid}>
+          <Stat label="Sleep" value={m.wear.sleepH != null ? `${m.wear.sleepH} h` : '—'} sub="average" colour="#C93BFF" />
+          <Stat label="HRV" value={m.wear.hrv ?? '—'} sub="ms avg" />
+          <Stat label="Resting HR" value={m.wear.rhr ?? '—'} sub="bpm avg" />
+          <Stat label="Recovery" value={m.wear.recovery != null ? `${m.wear.recovery}%` : '—'} />
+          <Stat label="Steps" value={m.wear.steps ? m.wear.steps.toLocaleString('en-GB') : '—'} sub="a day" />
+        </div>
+      </Section>
+      <Section k="weight">
+        <div style={grid}>
+          <Stat label="Latest" value={m.weight.latest != null ? `${m.weight.latest} kg` : '—'} colour="#C0C4CC" />
+          <Stat label="Change" value={m.weight.change != null ? `${m.weight.change > 0 ? '+' : ''}${m.weight.change} kg` : '—'} sub="in these dates" />
+          <Stat label="Weigh-ins" value={m.weight.weighIns} />
+          <Stat label="Avg lost in a session" value={m.weight.avgLoss != null ? `${m.weight.avgLoss} kg` : '—'} />
+        </div>
+      </Section>
+      <Section k="mtp">
+        <div style={grid}>
+          <Stat label="Boxing MTP" value={m.mtp.boxing ? `${m.mtp.boxing.avg}/10` : '—'} sub={m.mtp.boxing ? fmtD(m.mtp.boxing.date) : null} colour="#22B14C" />
+          <Stat label="Kickboxing MTP" value={m.mtp.kickboxing ? `${m.mtp.kickboxing.avg}/10` : '—'} sub={m.mtp.kickboxing ? fmtD(m.mtp.kickboxing.date) : null} colour="#22B14C" />
+        </div>
+      </Section>
+    </>
+  )
+}
+
+// full-screen report for one athlete (opened from a profile, the list, or the athlete app)
+export default function AthleteReport({ studentId, studentName, mode = 'coach', onClose }) {
+  const [range, setRange] = useState('3m')
+  const [m, setM] = useState(null), [share, setShare] = useState({}), [loading, setLoading] = useState(true)
+  useEffect(() => {
+    let live = true; setLoading(true)
+    loadReportData([studentId], presetRange(range)).then(D => { if (!live) return; const x = athleteMetrics(studentId, D); setM(x); setShare(x?.share || {}); setLoading(false) })
+    return () => { live = false }
+  }, [studentId, range])
+  async function setShared(k, on) {
+    const next = { ...share, [k]: on }; setShare(next)
+    const { error } = await supabase.from('athlete_profiles').upsert({ student_id: studentId, report_share: next }, { onConflict: 'student_id' })
+    if (error) { setShare(share); alert('Could not save: ' + error.message) }
+  }
+  return createPortal(
+    <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 1500, background: '#0A0D10', color: '#F2F2F2', overflowY: 'auto' }}>
+      <div style={{ maxWidth: 760, margin: '0 auto', padding: 'calc(12px + env(safe-area-inset-top, 0px)) 14px 40px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 900, fontSize: 28, lineHeight: 1 }}>📊 {mode === 'coach' ? 'REPORT' : 'MY REPORT'}</div>
+            <div style={{ fontSize: 14, color: '#9A9A9A' }}>{studentName}</div>
+          </div>
+          <button type="button" onClick={onClose} style={{ height: 40, padding: '0 14px', borderRadius: 8, border: '1px solid #3A4148', background: 'transparent', color: '#F2F2F2', fontWeight: 700, cursor: 'pointer' }}>Close</button>
+        </div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+          {RANGES.map(([k, l]) => <button key={k} type="button" onClick={() => setRange(k)} style={{ padding: '6px 12px', borderRadius: 16, border: `1px solid ${range === k ? '#F5C542' : '#3A4148'}`, background: range === k ? '#F5C54222' : 'transparent', color: range === k ? '#F5C542' : '#D8D8D8', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>{l}</button>)}
+        </div>
+        {mode === 'coach' && <p style={{ fontSize: 12, color: '#9A9A9A', margin: '0 0 10px' }}>Each section starts 🔒 coach only. Tap 👁 on a section to let {studentName?.split(' ')[0] || 'the athlete'} see it in their app.</p>}
+        {loading ? <p style={{ color: '#9A9A9A' }}>Loading…</p> : <ReportBody m={m} mode={mode} share={share} onShare={setShared} studentId={studentId} studentName={studentName} />}
+      </div>
+    </div>, document.body)
+}

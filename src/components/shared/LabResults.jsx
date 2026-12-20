@@ -16,7 +16,30 @@ const parseDate = v => {
   const d = new Date(s); return isNaN(d) ? null : d.toISOString().slice(0, 10)
 }
 
-export default function LabResults({ studentId, studentName = '', canEdit = false }) {
+export default function LabResults({ studentId, studentName = '', canEdit = false, athleteUpload = false }) {
+  // 📎 lab reports the athlete uploaded (PDF / photo) -- the coach reads them in
+  const [uploads, setUploads] = useState([])
+  const [upBusy, setUpBusy] = useState(false)
+  const [readFile, setReadFile] = useState(null)   // coach: a File handed to the PDF reader
+  const loadUploads = async () => { if (!studentId) return; const { data } = await supabase.from('lab_uploads').select('*').eq('student_id', studentId).order('created_at', { ascending: false }); setUploads(data || []) }
+  useEffect(() => { loadUploads() }, [studentId]) // eslint-disable-line react-hooks/exhaustive-deps
+  async function athleteUploadFile(file) {
+    if (!file) return
+    setUpBusy(true)
+    const path = `${studentId}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, '_')}`
+    const { error } = await supabase.storage.from('lab-reports').upload(path, file, { contentType: file.type || undefined })
+    if (!error) await supabase.from('lab_uploads').insert({ student_id: studentId, file_path: path, file_name: file.name, mime: file.type || null })
+    setUpBusy(false)
+    if (error) { alert('Upload failed: ' + error.message); return }
+    loadUploads()
+  }
+  async function openUpload(u) { const { data } = await supabase.storage.from('lab-reports').createSignedUrl(u.file_path, 600); if (data?.signedUrl) window.open(data.signedUrl, '_blank') }
+  async function readUpload(u) {
+    const { data, error } = await supabase.storage.from('lab-reports').download(u.file_path)
+    if (error || !data) { alert('Could not open the file: ' + (error?.message || '')); return }
+    setReadFile({ file: new File([data], u.file_name || 'report.pdf', { type: u.mime || data.type || 'application/pdf' }), id: u.id }); setMode('pdf')
+  }
+  async function markUpload(u, status) { await supabase.from('lab_uploads').update({ status }).eq('id', u.id); loadUploads() }
   const [rows, setRows] = useState([])
   const [open, setOpen] = useState(null)          // test name opened
   const [mode, setMode] = useState(null)          // 'pdf' | 'sheet'
@@ -57,7 +80,28 @@ export default function LabResults({ studentId, studentName = '', canEdit = fals
         </div>
       )}
       {msg && <p style={{ fontSize: 12, color: '#1D9E75', margin: '4px 0 8px' }}>{msg}</p>}
-      {canEdit && mode === 'pdf' && <PdfImport studentId={studentId} studentName={studentName} onDone={m => { setMode(null); setMsg(m); load() }} />}
+      {athleteUpload && (
+        <div style={{ marginBottom: 8 }}>
+          <label className="btn btn-sm" style={{ display: 'inline-flex', cursor: upBusy ? 'wait' : 'pointer' }}>
+            {upBusy ? 'Uploading…' : '⬆ Upload a lab report (PDF / photo)'}
+            <input type="file" accept="application/pdf,image/*" style={{ display: 'none' }} disabled={upBusy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; athleteUploadFile(f) }} />
+          </label>
+          <p style={{ fontSize: 11, color: 'var(--text-tertiary)', margin: '4px 0 0' }}>Your coach checks it and adds the results here.</p>
+        </div>
+      )}
+      {uploads.length > 0 && (athleteUpload || canEdit) && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 8 }}>
+          {uploads.filter(u => canEdit || u.status !== 'dismissed').map(u => (
+            <div key={u.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '6px 8px', borderRadius: 8, border: `1px solid ${u.status === 'new' ? '#3DC8FF' : 'var(--border)'}` }}>
+              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>📎 {u.file_name} <span style={{ color: 'var(--text-tertiary)' }}>· {fmtD(String(u.created_at).slice(0, 10))} · {u.status === 'new' ? (canEdit ? 'new from athlete' : 'waiting for coach') : u.status === 'imported' ? '✓ added' : 'set aside'}</span></span>
+              <button type="button" className="btn btn-sm" onClick={() => openUpload(u)}>Open</button>
+              {canEdit && u.status === 'new' && <button type="button" className="btn btn-sm btn-primary" onClick={() => readUpload(u)}>Read in</button>}
+              {canEdit && u.status === 'new' && <button type="button" className="btn btn-sm" onClick={() => markUpload(u, 'dismissed')}>✕</button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {canEdit && mode === 'pdf' && <PdfImport key={readFile?.id || 'pick'} initialFile={readFile?.file} studentId={studentId} studentName={studentName} onDone={m => { if (readFile?.id) supabase.from('lab_uploads').update({ status: 'imported' }).eq('id', readFile.id).then(loadUploads); setReadFile(null); setMode(null); setMsg(m); load() }} />}
       {canEdit && mode === 'sheet' && <SheetImport onDone={m => { setMode(null); setMsg(m); load() }} />}
 
       {tests.length === 0 ? (
@@ -120,7 +164,7 @@ export default function LabResults({ studentId, studentName = '', canEdit = fals
 }
 
 // ⬆ PDF / photo report -> AI reads it in the background -> coach checks the list -> save
-function PdfImport({ studentId, studentName, onDone }) {
+function PdfImport({ studentId, studentName, onDone, initialFile = null }) {
   const [state, setState] = useState('pick')   // pick | reading | review | saving
   const [err, setErr] = useState('')
   const [info, setInfo] = useState({ date: '', provider: '' })
@@ -151,6 +195,7 @@ function PdfImport({ studentId, studentName, onDone }) {
       throw new Error('No answer from the report reader -- it may not be set up yet (Netlify needs ANTHROPIC_API_KEY and SUPABASE_SERVICE_ROLE_KEY). You can also send the report to Claude to add.')
     } catch (e) { setErr(String(e.message || e)); setState('pick') }
   }
+  useEffect(() => { if (initialFile) start(initialFile) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     setState('saving')
     const ins = list.filter(r => r.keep && num(r.value) != null).map(r => ({ student_id: studentId, test_date: info.date, provider: info.provider || null, test: r.test, metric: r.metric, value: num(r.value), unit: r.unit || null, side: r.side || null, benchmarks: r.benchmarks || null, source: 'report' }))

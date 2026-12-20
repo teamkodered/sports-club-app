@@ -45,6 +45,7 @@ const BoxingTPT = lazyPage(() => import('./pages/forms/BoxingTPT.jsx'))
 const KickboxingTPT = lazyPage(() => import('./pages/forms/KickboxingTPT.jsx'))
 const FitToFight = lazyPage(() => import('./pages/forms/FitToFight.jsx'))
 const AthleteProfiles = lazyPage(() => import('./pages/AthleteProfiles.jsx'))
+const Reports = lazyPage(() => import('./pages/Reports.jsx'))
 const AthleteDashboard = lazyPage(() => import('./pages/AthleteDashboard.jsx'))
 const Dashboard = lazyPage(() => import('./pages/Dashboard.jsx'))
 const Members = lazyPage(() => import('./pages/Members.jsx'))
@@ -229,6 +230,7 @@ function App() {
             <Route path="fit2fight"       element={<FitToFight />} />
             <Route path="hr-hub"         element={<ProtectedRoute staffOnly><HrHub /></ProtectedRoute>} />
             <Route path="athletes"        element={<ProtectedRoute page="athletes"><AthleteProfiles /></ProtectedRoute>} />
+            <Route path="reports"         element={<ProtectedRoute page="athletes"><Reports /></ProtectedRoute>} />
             <Route path="cctv"            element={<ProtectedRoute page="cctv"><CctvViewer /></ProtectedRoute>} />
             <Route path="view-it"         element={<Navigate to="/media" replace />} />
             <Route path="media"           element={<ProtectedRoute page="media"><Media /></ProtectedRoute>} />

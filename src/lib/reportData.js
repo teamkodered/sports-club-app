@@ -1,0 +1,194 @@
+// 📊 Reports (Dec 2026): one loader + one set of numbers for every report view --
+// the team overview, the athlete list, compare, and each athlete's own report (coach + athlete app).
+import { supabase } from './supabase.js'
+import { TEST_CATEGORIES, lowerIsBetter, testInfo } from './testResults.js'
+
+export const REPORT_SECTIONS = [
+  ['attendance', 'Attendance', '#2F6BFF'],
+  ['f2f', 'Fit II Fight logging', '#E24B4A'],
+  ['points', 'Points', '#F5C542'],
+  ['pdp', 'PDP', '#E6B800'],
+  ['tests', 'Tests & PBs', '#EF9F27'],
+  ['heart', 'Heart rate & recovery', '#FF4D6D'],
+  ['lab', 'Lab testing', '#3DC8FF'],
+  ['wear', 'Wearables (sleep, HRV)', '#C93BFF'],
+  ['weight', 'Weight', '#C0C4CC'],
+  ['mtp', 'MTP', '#22B14C'],
+]
+
+const iso = d => d.toISOString().split('T')[0]
+export const todayIso = () => iso(new Date())
+export function presetRange(key) {
+  const t = new Date(), y = t.getFullYear(), m = t.getMonth()
+  if (key === 'month') return { from: iso(new Date(y, m, 1)), to: iso(t) }
+  if (key === 'last') return { from: iso(new Date(y, m - 1, 1)), to: iso(new Date(y, m, 0)) }
+  if (key === '3m') return { from: iso(new Date(y, m - 2, 1)), to: iso(t) }
+  if (key === 'year') return { from: `${y}-01-01`, to: iso(t) }
+  if (key === '12m') return { from: iso(new Date(y - 1, m, t.getDate() + 1)), to: iso(t) }
+  return { from: iso(new Date(y, m, 1)), to: iso(t) }
+}
+
+const chunk = (arr, n = 150) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out }
+async function many(table, select, ids, extra = q => q) {
+  const rows = []
+  for (const part of chunk(ids)) {
+    let from = 0
+    for (;;) {
+      const { data, error } = await extra(supabase.from(table).select(select).in('student_id', part)).range(from, from + 999)
+      if (error || !data) break
+      rows.push(...data)
+      if (data.length < 1000) break
+      from += 1000
+    }
+  }
+  return rows
+}
+
+// everything for these athletes in these dates (lab results + MTP: all-time, the latest is what matters)
+export async function loadReportData(ids, { from, to }) {
+  if (!ids.length) return null
+  const toEnd = to + 'T23:59:59'
+  const [att, assign, f2f, pts, hr, lab, prof, wear, tptB, tptK, uploads] = await Promise.all([
+    many('attendance', 'student_id, session_date, class_id, present, attendance_type, weight_before, weight_after', ids, q => q.gte('session_date', from).lte('session_date', to)),
+    many('student_class_assignments', 'student_id, class_id, start_date, end_date, classes(day_of_week, active)', ids),
+    many('fit2fight_sessions', '*', ids, q => q.gte('session_date', from).lte('session_date', to)),
+    many('points_log', 'student_id, point_type, points_awarded, awarded_at', ids, q => q.gte('awarded_at', from).lte('awarded_at', toEnd)),
+    many('hr_sessions', 'student_id, session_date, minutes, avg_hr, max_hr, avg_pct, max_pct', ids, q => q.gte('session_date', from).lte('session_date', to)),
+    many('lab_results', 'student_id, test_date, provider, test, metric, value, unit, side', ids),
+    many('athlete_profiles', 'student_id, pdp_notes, pdp_done, report_share', ids),
+    many('wearable_daily', 'student_id, day, sleep_seconds, hrv, resting_heart_rate, recovery_score, steps', ids, q => q.gte('day', from).lte('day', to)),
+    many('tpt_boxing', '*', ids),
+    many('tpt_kickboxing', '*', ids),
+    many('lab_uploads', 'student_id, status', ids),
+  ])
+  // all-time tests too, for PBs
+  const allTests = await many('fit2fight_sessions', 'student_id, session_date, test', ids, q => q.not('test', 'is', null))
+  const by = (rows) => { const m = {}; rows.forEach(r => { (m[r.student_id] ||= []).push(r) }); return m }
+  return { from, to, att: by(att), assign: by(assign), f2f: by(f2f), pts: by(pts), hr: by(hr), lab: by(lab), prof: Object.fromEntries(prof.map(p => [p.student_id, p])), wear: by(wear), tptB: by(tptB), tptK: by(tptK), allTests: by(allTests), uploads: by(uploads) }
+}
+
+const has = v => Array.isArray(v) ? v.length > 0 : (v && typeof v === 'object' ? Object.values(v).some(x => x !== '' && x != null && x !== false && !(Array.isArray(x) && !x.length)) : !!v)
+const F2F_SECS = {
+  physical: s => ['running', 'watt_bike', 'bodyweight', 'stretch_flows', 'snc', 'other_session'].some(f => has(s[f])),
+  technique: s => has(s.techniques),
+  tactical: s => has(s.tactical) || has(s.mentality_log?.videoAnalysis?.entries),
+  mentality: s => Object.entries(s.mentality_log || {}).some(([k, v]) => k !== 'videoAnalysis' && has(v)),
+  wellbeing: s => Object.entries(s.wellbeing || {}).some(([k, v]) => !(k === 'sleep' && v?.unconfirmed) && has(v)),
+}
+const SEC_LABEL = { physical: 'Physical', technique: 'Technical', tactical: 'Tactical', mentality: 'Mentality', wellbeing: 'Foundation' }
+const DOW = { mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6, sun: 0 }
+const daysOfClass = dw => String(dw || '').toLowerCase().split(/[/,&+ ]+/).map(x => DOW[x.slice(0, 3)]).filter(x => x != null)
+const numv = v => (v === '' || v == null || isNaN(Number(v))) ? null : Number(v)
+const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null
+const r1 = v => v == null ? null : Math.round(v * 10) / 10
+
+// the numbers for one athlete
+export function athleteMetrics(id, D) {
+  if (!D) return null
+  const last = D.to < todayIso() ? D.to : todayIso()
+  const days = []; for (let d = new Date(D.from + 'T12:00:00'); iso(d) <= last; d.setDate(d.getDate() + 1)) days.push(iso(d))
+  const out = { id }
+
+  // attendance: sessions on their timetable vs sessions attended
+  const att = (D.att[id] || []).filter(r => r.present !== false && !['absent', 'excused'].includes(r.attendance_type))
+  let due = 0
+  ;(D.assign[id] || []).filter(x => x.classes && x.classes.active !== false).forEach(x => {
+    const dws = daysOfClass(x.classes.day_of_week)
+    days.forEach(d => { if ((x.start_date && d < x.start_date) || (x.end_date && d > x.end_date)) return; if (dws.includes(new Date(d + 'T12:00:00').getDay())) due++ })
+  })
+  const sessions = new Set(att.map(r => `${r.session_date}|${r.class_id || ''}`)).size
+  const attDays = new Set(att.map(r => r.session_date)).size
+  out.attendance = { sessions, days: attDays, due, pct: due ? Math.min(100, Math.round(sessions / due * 100)) : null, weeks: Math.max(1, days.length / 7) }
+  out.attendance.perWeek = r1(sessions / out.attendance.weeks)
+
+  // Fit II Fight logging
+  const f2f = D.f2f[id] || []
+  const secDays = {}; Object.entries(F2F_SECS).forEach(([k, fn]) => { secDays[k] = new Set(f2f.filter(s => { try { return fn(s) } catch { return false } }).map(s => s.session_date)).size })
+  const loggedDays = new Set(f2f.filter(s => Object.values(F2F_SECS).some(fn => { try { return fn(s) } catch { return false } })).map(s => s.session_date)).size
+  out.f2f = { days: loggedDays, pct: days.length ? Math.round(loggedDays / days.length * 100) : 0, secDays, secLabel: SEC_LABEL }
+
+  // points
+  const pts = D.pts[id] || []
+  const byReason = {}; pts.forEach(p => { const k = String(p.point_type || 'Other').split(': ')[0]; byReason[k] = (byReason[k] || 0) + (p.points_awarded || 0) })
+  out.points = { total: pts.reduce((a, p) => a + (p.points_awarded || 0), 0), byReason: Object.entries(byReason).sort((a, b) => b[1] - a[1]) }
+
+  // PDP: focus days logged
+  const prof = D.prof[id] || {}
+  const notes = prof.pdp_notes || {}, done = prof.pdp_done || {}
+  const lines = Object.entries(notes).filter(([k, v]) => !k.startsWith('__') && Array.isArray(v)).reduce((a, [, v]) => a + v.length, 0)
+  const foc = done.__focus__ && !done.__focus__.date ? done.__focus__ : {}
+  let focusDays = 0; days.forEach(d => { if (Object.values(foc[d.slice(0, 7)] || {}).some(k => (done[k] || []).includes(d))) focusDays++ })
+  let ticks = 0; Object.entries(done).forEach(([k, v]) => { if (!k.startsWith('__') && Array.isArray(v)) ticks += v.filter(d => d >= D.from && d <= D.to).length })
+  const focusNow = Object.values(foc[todayIso().slice(0, 7)] || {}).map(k => k.split('::').slice(1).join('::'))
+  out.pdp = { lines, focusDays, days: days.length, pct: lines ? Math.round(focusDays / Math.max(1, days.length) * 100) : null, ticks, focusNow }
+
+  // tests: in the dates (latest + best) and all-time PB
+  const tests = {}
+  ;[...(D.allTests[id] || [])].sort((a, b) => String(a.session_date).localeCompare(String(b.session_date))).forEach(s => {
+    Object.entries(s.test || {}).forEach(([k, v]) => {
+      const n = numv(v); if (n == null || !testInfo(k)) return
+      const T = (tests[k] ||= { name: k, unit: testInfo(k)?.unit, cat: testInfo(k)?.category?.label, pb: null, inRange: [] })
+      if (T.pb == null || (lowerIsBetter(k) ? n < T.pb : n > T.pb)) T.pb = n
+      if (s.session_date >= D.from && s.session_date <= D.to) T.inRange.push({ d: s.session_date, v: n })
+    })
+  })
+  Object.values(tests).forEach(T => { T.latest = T.inRange.length ? T.inRange[T.inRange.length - 1] : null; T.best = T.inRange.length ? T.inRange.reduce((b, x) => (lowerIsBetter(T.name) ? x.v < b : x.v > b) ? x.v : b, T.inRange[0].v) : null })
+  out.tests = tests
+  out.testsDone = Object.values(tests).reduce((a, T) => a + T.inRange.length, 0)
+  const pick = re => { const t = Object.values(tests).filter(T => re.test(T.name) && T.pb != null); return t.length ? Math.max(...t.map(T => T.pb)) : null }
+  out.key = {
+    grip: pick(/Grip Test/i), bleep: pick(/^Bleep test$/i), vjump: pick(/Vertical Jump/i),
+    hrr: (() => { const t = Object.values(tests).filter(T => /^HRR %/.test(T.name) && T.best != null); return t.length ? Math.max(...t.map(T => T.best)) : null })(),
+  }
+
+  // heart rate sessions
+  const hr = D.hr[id] || []
+  out.heart = { sessions: hr.length, minutes: Math.round(hr.reduce((a, h) => a + (h.minutes || 0), 0)), avgHr: Math.round(avg(hr.map(h => h.avg_hr).filter(Boolean)) || 0) || null, maxHr: hr.length ? Math.max(...hr.map(h => h.max_hr || 0)) || null : null,
+    hrr: Object.values(tests).filter(T => /HRR|Heart Rate Recovery|Anaerobic/i.test(T.name)) }
+
+  // lab: latest value per test / metric / side
+  const lab = D.lab[id] || []
+  const labLatest = {}
+  lab.forEach(r => { const k = `${r.test}|${r.metric}|${r.side || ''}`; if (!labLatest[k] || r.test_date > labLatest[k].test_date) labLatest[k] = r })
+  const labTests = {}
+  Object.values(labLatest).forEach(r => { (labTests[r.test] ||= { test: r.test, provider: r.provider, date: r.test_date, rows: [] }).rows.push(r); if (r.test_date > labTests[r.test].date) labTests[r.test].date = r.test_date })
+  out.lab = { tests: Object.values(labTests).sort((a, b) => b.date.localeCompare(a.date)), count: Object.keys(labTests).length, uploadsNew: (D.uploads[id] || []).filter(u => u.status === 'new').length }
+
+  // wearables
+  const w = D.wear[id] || []
+  out.wear = { days: w.length, sleepH: r1(avg(w.map(x => x.sleep_seconds).filter(Boolean)) / 3600 || null), hrv: r1(avg(w.map(x => x.hrv).filter(Boolean))), rhr: r1(avg(w.map(x => x.resting_heart_rate).filter(Boolean))), recovery: r1(avg(w.map(x => x.recovery_score).filter(Boolean))), steps: Math.round(avg(w.map(x => x.steps).filter(Boolean)) || 0) || null }
+
+  // weight (weigh-ins on the register)
+  const wts = (D.att[id] || []).filter(r => numv(r.weight_before) != null).sort((a, b) => a.session_date.localeCompare(b.session_date))
+  const wf = wts[0] ? numv(wts[0].weight_before) : null, wl = wts.length ? numv(wts[wts.length - 1].weight_before) : null
+  const outs = (D.att[id] || []).filter(r => numv(r.weight_before) != null && numv(r.weight_after) != null).map(r => numv(r.weight_before) - numv(r.weight_after))
+  out.weight = { weighIns: wts.length, first: wf, latest: wl, change: wf != null && wl != null ? r1(wl - wf) : null, avgLoss: r1(avg(outs)) }
+
+  // MTP: latest boxing / kickboxing assessment, average score
+  const mtpOf = rows => { const l = [...(rows || [])].sort((a, b) => String(b.assessed_at).localeCompare(String(a.assessed_at)))[0]; if (!l) return null
+    const vals = Object.entries(l).filter(([k, v]) => typeof v === 'number' && !/id$/.test(k)).map(([, v]) => v); return { date: String(l.assessed_at).slice(0, 10), avg: r1(avg(vals)), n: vals.length } }
+  out.mtp = { boxing: mtpOf(D.tptB[id]), kickboxing: mtpOf(D.tptK[id]) }
+
+  out.share = prof.report_share || {}
+  return out
+}
+
+// team totals for the overview
+export function teamTotals(list) {
+  const L = list.filter(Boolean)
+  const sum = f => L.reduce((a, m) => a + (f(m) || 0), 0)
+  const attDue = sum(m => m.attendance.due), attDone = sum(m => Math.min(m.attendance.sessions, m.attendance.due || 0))
+  const pdpL = L.filter(m => m.pdp.lines)
+  const avgOf = arr => { const a = arr.filter(v => v != null); return a.length ? r1(avg(a)) : null }
+  return {
+    athletes: L.length,
+    attendancePct: attDue ? Math.round(attDone / attDue * 100) : null, sessions: sum(m => m.attendance.sessions), due: attDue,
+    f2fPct: L.length ? Math.round(avg(L.map(m => m.f2f.pct))) : null, f2fDays: sum(m => m.f2f.days),
+    points: sum(m => m.points.total),
+    pdpPct: pdpL.length ? Math.round(pdpL.reduce((a, m) => a + m.pdp.focusDays, 0) / Math.max(1, pdpL.reduce((a, m) => a + m.pdp.days, 0)) * 100) : null,
+    tests: sum(m => m.testsDone), hrSessions: sum(m => m.heart.sessions), labTests: sum(m => m.lab.count),
+    sleepH: avgOf(L.map(m => m.wear.sleepH)), hrv: avgOf(L.map(m => m.wear.hrv)), hrr: avgOf(L.map(m => m.key.hrr)),
+  }
+}
+
+export { TEST_CATEGORIES }

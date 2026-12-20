@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom'
+import AthleteReport from '../components/shared/AthleteReport.jsx'
 import PdpTickLinker, { PdpTickChips } from '../components/shared/PdpTickLinker.jsx'
 import { useEffect, useState, useRef } from 'react'
 import AppEmoji from '../components/shared/AppEmoji.jsx'
@@ -4463,6 +4464,7 @@ export default function AthleteApp() {
     <span className="neon-sec-pts" title="Points earned in this section this month">{sectionPts[sec] ? `${sectionPts[sec]} PTS` : '0 PTS'}</span>
   )
   // themed pop-up (in place of the browser's confirm box): { title, body, ok, onOk, input?: { placeholder } , info? }
+  const [showMyReport, setShowMyReport] = useState(false)   // 📊 my report (shared sections)
   const [kcAsk, setKcAsk] = useState(null)
   const [kcAskText, setKcAskText] = useState('')
   const askKc = a => { setKcAskText(''); setKcAsk(a) }
@@ -10876,7 +10878,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
           <button type="button" className="btn" onClick={() => setTab('reports')} style={{ width: '100%', justifyContent: 'center', marginBottom: 12 }}>📊 See all results →</button>
 
           {/* 🧪 Lab testing results (DIS and other providers) -- read-only for athletes */}
-          {student?.id && <LabResults studentId={student.id} />}
+          {student?.id && <LabResults studentId={student.id} athleteUpload />}
           {/* 📋 MTP (moved here from the home tiles): results radar if a form has been done, then the form buttons */}
           {(() => {
             const rows = [...(tptData.kickboxing || []).map(r => ({ ...r, _d: 'Kickboxing' })), ...(tptData.boxing || []).map(r => ({ ...r, _d: 'Boxing' }))].filter(r => r.assessed_at)
@@ -10968,6 +10970,12 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
               )}
             </>
           )}
+          {/* 📊 my report -- the sections my coach has shared */}
+          {student?.id && <button type="button" onClick={() => setShowMyReport(true)}
+            style={{ width: '100%', height: 54, margin: '18px 0 8px', border: 'none', cursor: 'pointer', clipPath: 'polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%)', background: '#F5C542', color: '#0A0A0A', fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 900, fontSize: 22, letterSpacing: 1 }}>
+            📊 MY REPORT
+          </button>}
+          {showMyReport && <AthleteReport studentId={student.id} studentName={`${student.members?.first_name || ''} ${student.members?.last_name || ''}`.trim()} mode="athlete" onClose={() => setShowMyReport(false)} />}
         </div>
       )}
 
