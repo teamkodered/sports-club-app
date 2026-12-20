@@ -120,6 +120,7 @@ function PlanPicker({ studentId, dob, cur, bouts, mode, onPick, onClose, onStop 
   const [band, setBand] = useState(cur?.band || bandForDob(dob))
   const [fam, setFam] = useState(cur?.key ? RUN_PLANS.find(p => p.key === cur.key)?.family || 'general' : 'general')
   const [boutFor, setBoutFor] = useState(null)   // plan waiting for a bout date
+  const [openWeeks, setOpenWeeks] = useState(null)   // which plan's weeks are open (only one)
   const [newDate, setNewDate] = useState(''), [newTitle, setNewTitle] = useState(''), [busy, setBusy] = useState(false)
   const today = iso(new Date())
   const nextBout = bouts[0]
@@ -167,7 +168,9 @@ function PlanPicker({ studentId, dob, cur, bouts, mode, onPick, onClose, onStop 
                 </div>
                 <div style={{ fontSize: 12, color: '#9A9A9A', margin: '2px 0 4px' }}>{p.weeks} weeks · {pf.sched[0].length} runs a week</div>
                 <div style={{ fontSize: 13, color: '#D8D8D8' }}><b>Best for:</b> {p.bestFor}</div>
-                <details style={{ marginTop: 6 }}><summary style={{ fontSize: 12, color: GOLD, cursor: 'pointer' }}>See the weeks</summary>
+                {/* one list open at a time -- opening another closes this one */}
+                <details style={{ marginTop: 6 }} open={openWeeks === p.key}><summary style={{ fontSize: 14, color: GOLD, cursor: 'pointer' }}
+                  onClick={e => { e.preventDefault(); const opening = openWeeks !== p.key; setOpenWeeks(opening ? p.key : null); if (opening) { const card = e.currentTarget.closest('details')?.parentElement; setTimeout(() => card?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) } }}>See the weeks</summary>
                   {pf.sched.map((w, i) => (
                     <div key={i} style={{ padding: '10px 0', borderBottom: '1px solid #1F252B' }}>
                       <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 900, fontSize: 18, color: p.bout && i === pf.sched.length - 1 ? '#FF6B6B' : GOLD }}>{p.bout ? (i === pf.sched.length - 1 ? 'FIGHT WEEK' : `${pf.sched.length - 1 - i} WEEKS TO GO`) : `WEEK ${i + 1}`}</div>
