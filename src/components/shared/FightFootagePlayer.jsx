@@ -148,7 +148,8 @@ function CastIcon({ connected, size = 20 }) {
 // shared between player instances -- see the history handover in the component
 const playerHandoff = { open: 0, timer: null }
 
-export default function FightFootagePlayer({ videoUrl, title, footageId, cctvClipId, storagePath, isCoach = false, rotation: initialRotation = 0, onRotationSaved, onTagsSaved, onClose, onNext, onPrev, autoPlay = false, sidewaysCamera = false, viewerName = null, startAt = 0, onClipSwipe, swipeHint }) {
+export default function FightFootagePlayer({ videoUrl, title, footageId, cctvClipId, storagePath, isCoach = false, rotation: initialRotation = 0, onRotationSaved, onTagsSaved, onClose, onNext, onPrev, autoPlay = false, sidewaysCamera = false, viewerName = null, startAt = 0, onClipSwipe, swipeHint, sessionNotes = [] }) {
+  const [showSessNotes, setShowSessNotes] = useState(false)   // 📎 notes the athlete attached to this session
   // ── CCTV protection: watermark with the viewer's name + time, pause when the app goes to the
   // background, and a view log (who watched which clip, when) ──
   const [wmName, setWmName] = useState('')
@@ -1673,6 +1674,21 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
                 cursor: isCoach ? 'pointer' : 'default', // athletes can see it, only coaches can edit
               }}>
               {viewingMarkerNote.note_text ? `📝 ${viewingMarkerNote.note_text}` : '⭐ Highlight'}
+            </div>
+          )}
+          {/* 📎 the athlete's notes attached to this session (Notes > Attach to session) */}
+          {sessionNotes.length > 0 && notesShown && (
+            <div data-no-toggle="" onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()} onTouchStart={e => e.stopPropagation()}
+              style={{ position: 'absolute', top: 10, left: 10, right: showSessNotes ? 10 : 'auto', zIndex: 4, maxHeight: '55%', overflowY: 'auto' }}>
+              <button type="button" onClick={() => setShowSessNotes(v => !v)}
+                style={{ padding: '6px 12px', borderRadius: 16, border: '1px solid #E6B800', background: 'rgba(0,0,0,0.65)', color: '#E6B800', fontWeight: 800, fontSize: 13, cursor: 'pointer' }}>
+                📎 {sessionNotes.length} note{sessionNotes.length === 1 ? '' : 's'} {showSessNotes ? '▲' : '▼'}
+              </button>
+              {showSessNotes && sessionNotes.map(n => (
+                <div key={n.id} style={{ marginTop: 6, padding: '8px 12px', borderRadius: 8, background: 'rgba(0,0,0,0.7)', border: '1px solid #E6B80088', color: '#fff', fontSize: 13, whiteSpace: 'pre-wrap' }}>
+                  {n.who ? <b style={{ color: '#E6B800' }}>{n.who}: </b> : null}{n.note_text}
+                </div>
+              ))}
             </div>
           )}
           {notesToast && (

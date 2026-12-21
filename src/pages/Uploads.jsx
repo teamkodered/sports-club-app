@@ -18,7 +18,7 @@ import { rotationLayout, normaliseRotation } from '../lib/videoRotation.js'
 export default function Uploads({
   pendingFootage, events, setEvents, folders, setFolders, allTags, students, studentName, load,
   filterEventId, setFilterEventId, filterFolderId, setFilterFolderId, filterStudentId, setFilterStudentId, filterTag, setFilterTag,
-  filterGrade, setFilterGrade, filterEventType, setFilterEventType, searchText, setSearchText,
+  filterGrade, setFilterGrade, filterEventType, setFilterEventType, searchText, setSearchText, filterNotes, setFilterNotes,
   dateFrom, setDateFrom, dateTo, setDateTo, hasAnyFilter, clearFilters,
   startUpload, startBulkUpload, calendarItems = [],
 }) {
@@ -1051,7 +1051,7 @@ export default function Uploads({
         <h3 style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>Search &amp; sort the library</h3>
         <p style={{ fontSize: 11, color: 'var(--text-secondary)', marginBottom: 10 }}>These filters also apply to the list shown in the View IT tab.</p>
         <div style={{ display: 'flex', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-          <input type="text" placeholder="🔍 Search title, notes, marker notes…" value={searchText} onChange={e => setSearchText(e.target.value)} style={{ flex: '1 1 220px', fontSize: 13 }} />
+          <input type="text" placeholder="🔍 Search title, notes, marker notes, session notes…" value={searchText} onChange={e => setSearchText(e.target.value)} style={{ flex: '1 1 220px', fontSize: 13 }} />
           <input type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} title="From date" style={{ fontSize: 13 }} />
           <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} title="To date" style={{ fontSize: 13 }} />
         </div>
@@ -1068,6 +1068,10 @@ export default function Uploads({
               {folders.map(fo => <option key={fo.id} value={fo.id}>{fo.name}</option>)}
             </select>
           )}
+          <select value={filterNotes || ''} onChange={e => setFilterNotes?.(e.target.value)} style={{ fontSize: 13, borderColor: filterNotes ? '#E6B800' : undefined }}>
+            <option value="">All videos (notes or not)</option>
+            <option value="with">📎 With notes only</option>
+          </select>
           <select value={filterEventType} onChange={e => setFilterEventType(e.target.value)} style={{ fontSize: 13 }}>
             <option value="">All event types</option>
             {EVENT_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}

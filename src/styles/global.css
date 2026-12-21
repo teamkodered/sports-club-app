@@ -2553,3 +2553,7 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 
 /* 🎯 focus pill inline with the PDP blocks */
 .kc-focus-inline > div[title], .kc-focus-inline > .kc-focus { margin: 0 !important; }
+
+/* 📚 Tactical study videos tile: with a focus set it fills the empty space beside the focus card; hidden when 'Other questions' is open */
+.neon-home .q-swipe:not(.kc-show-all) > .kc-study-pin { grid-column: 2; grid-row: 1; }
+.neon-home .q-swipe.kc-show-all > .kc-study-pin { order: 99; }

@@ -214,11 +214,12 @@ export default function ViewIt({ visibleFootage, footage, events, students, stud
             {!collapsed && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
           {group.items.map(item => (
-            <div key={item.id} className="card" style={{ padding: 14 }}>
+            <div key={item.id} className="card" style={{ padding: 14, ...(item._hasNotes ? { borderLeft: '3px solid #E6B800' } : {}) }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 {item.thumb && <img src={item.thumb} alt="" onClick={() => openFootage(item)} style={{ width: 96, height: 54, objectFit: 'cover', borderRadius: 6, flexShrink: 0, cursor: 'pointer', background: '#000' }} />}
                 <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => openFootage(item)}>
-                  <div style={{ fontSize: 14, fontWeight: 500 }}>▶️ {item.title}</div>
+                  <div style={{ fontSize: 14, fontWeight: 500 }}>▶️ {item.title}{item._hasNotes && <span title="Has notes" style={{ marginLeft: 6, fontSize: 11, color: '#E6B800' }}>📎 notes</span>}</div>
+                  {(item._sessionNotes || []).map(n => <div key={n.id} style={{ margin: '4px 0', padding: '4px 8px', borderRadius: 6, border: '1px solid #E6B80066', background: '#E6B8000F', fontSize: 12, whiteSpace: 'pre-wrap' }}>📎 {studentById[n.student_id] ? studentName(studentById[n.student_id]) + ': ' : ''}{n.note_text}</div>)}
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
                     {new Date(item.uploaded_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                     {item.footage_folders?.name && <> · 📁 {item.footage_folders.name}</>}
@@ -279,7 +280,7 @@ export default function ViewIt({ visibleFootage, footage, events, students, stud
       )}
 
       {playingUrl && (
-        <FightFootagePlayer videoUrl={playingUrl} title={playingTitle} footageId={playingItem?.id} storagePath={playingItem?.storage_path} isCoach
+        <FightFootagePlayer sessionNotes={(playingItem?._sessionNotes || []).map(n => ({ ...n, who: studentById[n.student_id] ? studentName(studentById[n.student_id]) : '' }))} videoUrl={playingUrl} title={playingTitle} footageId={playingItem?.id} storagePath={playingItem?.storage_path} isCoach
           rotation={playingItem?.rotation} onRotationSaved={() => load()} onTagsSaved={() => load()}
           onClose={() => { setPlayingUrl(null); setPlayingTitle(''); setPlayingItem(null) }} />
       )}

@@ -48,6 +48,7 @@ export default function Media() {
   const [filterGrade, setFilterGrade] = useState('')
   const [filterEventType, setFilterEventType] = useState('')
   const [searchText, setSearchText] = useState('')
+  const [filterNotes, setFilterNotes] = useState('')   // 'with' = only videos with notes (marker notes or 📎 session notes)
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
 
@@ -70,7 +71,7 @@ export default function Media() {
   }, [upload?.status])
 
   async function load() {
-    const [{ data: f }, { data: s }, { data: e }, { data: fo }, { data: markerNotes }] = await Promise.all([
+    const [{ data: f }, { data: s }, { data: e }, { data: fo }, { data: markerNotes }, { data: sessNotes }] = await Promise.all([
       supabase.from('fight_footage').select('*, fight_footage_athletes(student_id), fight_footage_featured(student_id, students(members(first_name, last_name))), events(id, name, event_type, event_date), footage_folders(id, name)').order('uploaded_at', { ascending: false }),
       supabase.from('students').select('id, is_kr, is_pts, discipline, in_comp, photo_url, members(first_name, last_name)'),
       supabase.from('events').select('*').order('event_date', { ascending: false }),
@@ -81,6 +82,8 @@ export default function Media() {
       // so a coach doesn't need to separately re-tag something already
       // described in detail while reviewing it.
       supabase.from('fight_footage_markers').select('footage_id, note_text').not('note_text', 'is', null),
+      // 📎 athletes' notes attached to a training session (Notes > Attach to session) -- matched to footage of that athlete on that day
+      supabase.from('athlete_notes_log').select('id, student_id, note_text, session_date, session_label').not('session_date', 'is', null),
     ])
     const notesByFootage = {}
     for (const m of (markerNotes || [])) {
@@ -89,14 +92,21 @@ export default function Media() {
     }
     // Athlete and event names are searchable too, so typing "jake regionals"
     // finds Jake's Regionals fights without touching the dropdowns.
-    const withNotes = (f || []).map(item => ({
+    const withNotes = (f || []).map(item => {
+      const days = new Set([String(item.uploaded_at || '').slice(0, 10), item.events?.event_date].filter(Boolean))
+      const ids = new Set([...(item.fight_footage_featured || []), ...(item.fight_footage_athletes || [])].map(a => a.student_id))
+      const sn = (sessNotes || []).filter(n => ids.has(n.student_id) && days.has(n.session_date))
+      return {
       ...item,
+      _sessionNotes: sn,
+      _hasNotes: !!notesByFootage[item.id] || sn.length > 0,
       _searchableNotes: [
         notesByFootage[item.id] || '',
+        ...sn.map(n => n.note_text || ''),
         item.events?.name || '',
         ...(item.fight_footage_featured || []).map(a => `${a.students?.members?.first_name || ''} ${a.students?.members?.last_name || ''}`),
       ].join(' '),
-    }))
+    } })
     setFootage(withNotes)
     setStudents(s || [])
     setEvents(e || [])
@@ -124,21 +134,22 @@ export default function Media() {
     if (filterEventType && item.events?.event_type !== filterEventType) return false
     if (dateFrom && item.uploaded_at < dateFrom) return false
     if (dateTo && item.uploaded_at > dateTo + 'T23:59:59') return false
+    if (filterNotes === 'with' && !item._hasNotes) return false
     if (searchText.trim() && !matchesSearch(searchText, item.title, item.description, item._searchableNotes)) return false
     return true
   })
 
   const pendingFootage = footage.filter(item => !item.published && item.kind !== 'study')
 
-  const hasAnyFilter = filterEventId || filterFolderId || filterStudentId || filterTag || filterGrade || filterEventType || searchText || dateFrom || dateTo
+  const hasAnyFilter = filterNotes || filterEventId || filterFolderId || filterStudentId || filterTag || filterGrade || filterEventType || searchText || dateFrom || dateTo
   function clearFilters() {
-    setFilterEventId(''); setFilterFolderId(''); setFilterStudentId(''); setFilterTag(''); setFilterGrade(''); setFilterEventType(''); setSearchText(''); setDateFrom(''); setDateTo('')
+    setFilterNotes(''); setFilterEventId(''); setFilterFolderId(''); setFilterStudentId(''); setFilterTag(''); setFilterGrade(''); setFilterEventType(''); setSearchText(''); setDateFrom(''); setDateTo('')
   }
 
   const sharedProps = {
     footage, visibleFootage, pendingFootage, events, setEvents, folders, setFolders, allTags, students, studentName, loaded, load,
     filterEventId, setFilterEventId, filterFolderId, setFilterFolderId, filterStudentId, setFilterStudentId, filterTag, setFilterTag,
-    filterGrade, setFilterGrade, filterEventType, setFilterEventType, searchText, setSearchText,
+    filterGrade, setFilterGrade, filterEventType, setFilterEventType, searchText, setSearchText, filterNotes, setFilterNotes,
     dateFrom, setDateFrom, dateTo, setDateTo, hasAnyFilter, clearFilters,
     upload, startUpload, startBulkUpload, calendarItems,
   }

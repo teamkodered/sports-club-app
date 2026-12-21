@@ -35,6 +35,14 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
   const [sessions, setSessions] = useState(null)  // [{ date, cls, clips: [] }]
   const [player, setPlayer] = useState(null)      // { url, clip }
   const [opening, setOpening] = useState(null)
+  const [notes, setNotes] = useState([])          // 📎 athlete notes attached to sessions
+  const [q, setQ] = useState(''), [onlyNotes, setOnlyNotes] = useState(false)
+  useEffect(() => {
+    if (!studentId) return
+    supabase.from('athlete_notes_log').select('id, note_text, session_date, class_id, session_label, author_role').eq('student_id', studentId).not('session_date', 'is', null)
+      .then(({ data, error }) => setNotes(error ? [] : (data || [])))
+  }, [studentId])
+  const notesFor = s => notes.filter(n => n.session_date === s.date && (!n.class_id || n.class_id === s.cls.id || String(s.cls.id).startsWith('checkin-')))
 
   useEffect(() => {
     Promise.all([
@@ -118,11 +126,14 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
     // start at the class start (inside a long recording), not the start of the file
     let startAt = atSeconds ?? 0
     if (sess && atSeconds == null) { const sm = mins(sess.cls.start_time); if (sm != null) startAt = Math.max(0, Math.round((at(sess.date, sm) - wall(clip.recorded_at)) / 1000)) }
-    setPlayer({ url: data.url, clip, startAt, sess })
+    setPlayer({ url: data.url, clip, startAt, sess, notes: sess ? notesFor(sess) : [] })
   }
 
   const chosenSet = useMemo(() => new Set(chosen || []), [chosen])
+  const ql = q.trim().toLowerCase()
   const withClips = (sessions || []).filter(s => s.clips.length)
+    .filter(s => !onlyNotes || notesFor(s).length)
+    .filter(s => !ql || notesFor(s).some(n => String(n.note_text || '').toLowerCase().includes(ql)) || String(s.cls.name || '').toLowerCase().includes(ql))
   return (
     <div className="card" style={{ marginBottom: 12 }}>
       <div role={collapsible ? 'button' : undefined} tabIndex={collapsible ? 0 : undefined} aria-expanded={collapsible ? open : undefined}
@@ -144,6 +155,12 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
         {[30, 45, 90, 180, 365].map(d => <button key={d} type="button" className={days === d ? 'btn btn-sm btn-primary' : 'btn btn-sm'} onClick={() => setDays(d)}>{d === 365 ? '1 yr' : `${d} days`}</button>)}
       </div>
 
+      <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+        <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search notes" style={{ flex: 1, minWidth: 0 }} />
+        <button type="button" className="btn btn-sm" aria-pressed={onlyNotes} onClick={() => setOnlyNotes(v => !v)}
+          style={{ border: `1px solid ${onlyNotes ? '#E6B800' : 'var(--border-strong)'}`, color: onlyNotes ? '#E6B800' : undefined, whiteSpace: 'nowrap' }}>📎 With notes{notes.length ? ` (${new Set(notes.map(n => n.session_date)).size})` : ''}</button>
+      </div>
+
       {picking && (
         <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 10, marginBottom: 10, maxHeight: 260, overflowY: 'auto' }}>
           <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 6 }}>Footage is matched for these classes (saved for everyone):</div>
@@ -160,10 +177,12 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
         : !sessions.length ? <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>No sessions attended in the chosen classes recently.</p>
         : (
           <>
-            {!withClips.length && <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{sessions.length} session{sessions.length === 1 ? '' : 's'} attended, but no CCTV clips recorded during them.</p>}
+            {(ql || onlyNotes) && !withClips.length && <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>No sessions match.</p>}
+            {!ql && !onlyNotes && !withClips.length && <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{sessions.length} session{sessions.length === 1 ? '' : 's'} attended, but no CCTV clips recorded during them.</p>}
             {withClips.map(s => (
-              <div key={s.date + s.cls.id} style={{ padding: '8px 0', borderTop: '1px solid var(--border)' }}>
-                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{fmtDay(s.date)} · {s.cls.name} {String(s.cls.start_time).slice(0, 5)}</div>
+              <div key={s.date + s.cls.id} style={{ padding: '8px 0', borderTop: '1px solid var(--border)', ...(notesFor(s).length ? { borderLeft: '3px solid #E6B800', paddingLeft: 8 } : {}) }}>
+                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{fmtDay(s.date)} · {s.cls.name} {String(s.cls.start_time).slice(0, 5)}{notesFor(s).length > 0 && <span style={{ marginLeft: 6, fontSize: 11, color: '#E6B800' }}>📎 {notesFor(s).length} note{notesFor(s).length === 1 ? '' : 's'}</span>}</div>
+                {notesFor(s).map(n => <div key={n.id} style={{ margin: '0 0 6px', padding: '6px 10px', borderRadius: 8, border: '1px solid #E6B80066', background: '#E6B8000F', fontSize: 13, whiteSpace: 'pre-wrap' }}>📎 {n.note_text}</div>)}
                 {/* three columns, one per camera (Bags / Ring / Main), square tiles in time order */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
                   {CAMS.map(cam => (
@@ -188,7 +207,7 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
       </div>
       </div>
       {player && (
-        <FightFootagePlayer videoUrl={player.url} title={`${camLabel(player.clip.camera_name)} — ${wall(player.clip.recorded_at).toLocaleString('en-GB')}`}
+        <FightFootagePlayer sessionNotes={player.notes || []} videoUrl={player.url} title={`${camLabel(player.clip.camera_name)} — ${wall(player.clip.recorded_at).toLocaleString('en-GB')}`}
           cctvClipId={player.clip.id} storagePath={player.clip.storage_path} isCoach startAt={player.startAt || 0} key={player.clip.id} onClipSwipe={clipSwipe} sidewaysCamera swipeHint={`${camLabel(player.clip.camera_name)} · swipe ← → for the other cameras (same moment), ↑ ↓ for the next file`} onClose={() => setPlayer(null)} />
       )}
     </div>

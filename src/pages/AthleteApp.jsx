@@ -1590,6 +1590,8 @@ export default function AthleteApp() {
   const [wearableSetup, setWearableSetup] = useState(null) // { provider, code } -- set-up guide open for a phone health app
   const [hcBusy, setHcBusy] = useState(false) // Health Connect connect/sync in progress
   const [newNoteText, setNewNoteText] = useState('')
+  const [noteSession, setNoteSession] = useState(null)        // 📎 { date, classId, label } the new note is attached to
+  const [noteSessionPick, setNoteSessionPick] = useState(false)
   const [showFullscreenNoteComposer, setShowFullscreenNoteComposer] = useState(false)
   const [openNoteId, setOpenNoteId] = useState(null) // which existing note is open full-screen (view/edit), or null
   const [openNoteDraft, setOpenNoteDraft] = useState('')
@@ -2924,15 +2926,39 @@ export default function AthleteApp() {
     }
 
     const { data, error } = await supabase.from('athlete_notes_log')
-      .insert({ student_id: student.id, note_text: newNoteText.trim() || (mediaType === 'video' ? '🎬 Video note' : '📷 Scanned note'), logged_at: new Date().toISOString(), author_role: 'athlete', visible_to_athlete: true, media_storage_path: mediaStoragePath, media_type: mediaType })
+      .insert({ student_id: student.id, note_text: newNoteText.trim() || (mediaType === 'video' ? '🎬 Video note' : '📷 Scanned note'), logged_at: new Date().toISOString(), author_role: 'athlete', visible_to_athlete: true, media_storage_path: mediaStoragePath, media_type: mediaType , ...(noteSession ? { session_date: noteSession.date, class_id: noteSession.classId || null, session_label: noteSession.label } : {}) })
       .select().single()
     if (error) { alert('Error saving note: ' + error.message); setSavingNote(false); return }
     flashSaved('📝 Note added')
     setMyNotesLog(prev => [data, ...prev])
     setNewNoteText('')
+    setNoteSession(null)
     clearPendingNoteMedia()
     setSavingNote(false)
   }
+
+  // 📎 Sessions a note can be attached to: the athlete's timetabled classes (and any other check-ins) over the last 3 weeks
+  function recentSessionsForNotes(days = 21) {
+    const out = [], seen = new Set()
+    const d0 = new Date()
+    for (let k = 0; k <= days; k++) {
+      const d = new Date(d0); d.setDate(d0.getDate() - k)
+      const ds = d.toISOString().split('T')[0], jsDay = d.getDay()
+      ;(assignedClasses || []).filter(a => a.classes && assignmentActiveOn(a, ds) && (DAY_TO_JS_DAYS[a.classes.day_of_week] || []).includes(jsDay)).forEach(a => {
+        const key = ds + '|' + a.classes.id; if (seen.has(key)) return; seen.add(key)
+        const att = (attendanceData || []).find(x => x.session_date === ds && x.class_id === a.classes.id)
+        out.push({ date: ds, classId: a.classes.id, label: a.classes.name, time: a.classes.start_time?.slice(0, 5) || '', attended: att?.attendance_type === 'attended' || att?.attendance_type === 'full_kit' })
+      })
+      ;(attendanceData || []).filter(x => x.session_date === ds && (x.attendance_type === 'attended' || x.attendance_type === 'full_kit')).forEach(x => {
+        const key = ds + '|' + (x.class_id || 'checkin'); if (seen.has(key)) return; seen.add(key)
+        const cls = (assignedClasses || []).find(a => a.classes?.id === x.class_id)?.classes
+        out.push({ date: ds, classId: x.class_id || null, label: cls?.name || 'Training session', time: cls?.start_time?.slice(0, 5) || '', attended: true })
+      })
+    }
+    return out
+  }
+  const fmtSessDay = ds => new Date(ds + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+  const notesForSession = (ds, classId) => (myNotesLog || []).filter(n => n.session_date === ds && (!classId || !n.class_id || n.class_id === classId))
 
   async function openNoteMedia(storagePath) {
     setOpenNoteMediaUrl(null)
@@ -7913,7 +7939,25 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                           </button>
                         )
                       })}
+                      {/* 📚 Study videos the coach shared -- sits in the space beside the focus card. Watching doesn't log or mark anything done. */}
+                      {(!expandedTacticalCategory || expandedTacticalCategory === '__study__') && (
+                        <button type="button" className={`neon-q neon-q-tactical kc-study-tile${myFocus.tactical ? ' kc-study-pin' : ''}${expandedTacticalCategory === '__study__' ? ' is-active' : ''}`}
+                          onClick={() => setExpandedTacticalCategory(c => c === '__study__' ? null : '__study__')}
+                          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '18px 14px', borderRadius: 'var(--radius)', cursor: 'pointer', fontFamily: 'var(--font-sans)',
+                            border: `2px solid ${expandedTacticalCategory === '__study__' ? '#E24B4A' : '#E24B4A66'}`, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
+                          <span style={{ fontSize: 26 }}>📚</span>
+                          <span style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 18, letterSpacing: 0.5, textTransform: 'uppercase', lineHeight: 1.05, textAlign: 'center' }}>View study videos</span>
+                          <span style={{ fontSize: 11, color: '#FF8A8A', fontWeight: 700 }}>{expandedTacticalCategory === '__study__' ? '▲ Hide' : '▼ Show list'}</span>
+                        </button>
+                      )}
                     </div>
+                    {expandedTacticalCategory === '__study__' && (
+                      <div className="card neon-qpanel neon-q-tactical" style={{ marginBottom: 8 }}>
+                        <AthleteFightFootage studentId={student?.id} onlyStudy title="📚 Study videos" />
+                        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 4 }}>Watching a video doesn't log anything -- log what you did on the question card.</div>
+                        <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => setExpandedTacticalCategory(null)}>← Back</button>
+                      </div>
+                    )}
                     {expandedTacticalCategory === '__videoAnalysis__' && (
                       <div className="card neon-qpanel neon-q-tactical" style={{ marginBottom: 8 }}>
                         {PdpNotes({ links: pdpInfo('tactical', '__videoAnalysis__').links })}
@@ -9021,7 +9065,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
             {sessionNoteModal && (
               <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100, padding: 16 }}
                 onClick={() => setSessionNoteModal(null)}>
-                <div className="card" style={{ width: '100%', maxWidth: 400 }} onClick={e => e.stopPropagation()}>
+                <div className="card" style={{ width: '100%', maxWidth: 400, maxHeight: '88vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
                     <h2 style={{ fontSize: 15, fontWeight: 600 }}>
                       {sessionNoteModal.className} — {new Date(sessionNoteModal.dateStr + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
@@ -9055,6 +9099,21 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                       </div>
                     )
                   })()}
+                  {/* 📎 notes attached to this session from Notes, and the athlete's footage for it */}
+                  {(() => { const ns = notesForSession(sessionNoteModal.dateStr, sessionNoteModal.classId); return ns.length > 0 && (
+                    <div style={{ marginBottom: 12 }}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: '#E6B800', marginBottom: 6 }}>📎 Notes attached ({ns.length})</div>
+                      {ns.map(n => (
+                        <div key={n.id} onClick={() => { setOpenNoteId(n.id); setOpenNoteDraft(n.note_text); openNoteMedia(n.media_storage_path) }}
+                          style={{ padding: '8px 10px', marginBottom: 6, borderRadius: 8, border: '1px solid #E6B80066', background: '#E6B8000F', fontSize: 13, whiteSpace: 'pre-wrap', cursor: 'pointer' }}>
+                          {n.note_text}{n.media_storage_path ? (n.media_type === 'video' ? '  🎬' : '  📷') : ''}
+                        </div>
+                      ))}
+                    </div>
+                  ) })()}
+                  <div style={{ marginBottom: 12 }}>
+                    <MySessionFootage onDate={sessionNoteModal.dateStr} label={sessionNoteModal.className} notes={myNotesLog} viewerName={`${student?.members?.first_name || ''} ${student?.members?.last_name || ''}`.trim() || null} />
+                  </div>
                   <label style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500, display: 'block', marginBottom: 6 }}>
                     Note for this session
                   </label>
@@ -9731,7 +9790,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
         <div>
           <button onClick={goBackTab} className="btn btn-sm" style={{ marginBottom: 12 }}>← Back</button>
           {/* 🎥 My session footage (moved here from Home) */}
-          <MySessionFootage viewerName={`${student?.members?.first_name || ''} ${student?.members?.last_name || ''}`.trim() || null} />
+          <MySessionFootage notes={myNotesLog} viewerName={`${student?.members?.first_name || ''} ${student?.members?.last_name || ''}`.trim() || null} />
           {/* 🥊 fight footage the coach shared (moved here from Home) */}
           <AthleteFightFootage studentId={student?.id} noStudy />
           {/* 📚 Study videos (Media > Study from the coach) -- press to show */}
@@ -9858,6 +9917,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                       {note.media_storage_path && (
                         <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{note.media_type === 'video' ? '🎬 Video attached' : '📷 Photo attached'}</span>
                       )}
+                      {note.session_date && <span style={{ display: 'block', fontSize: 11, color: '#E6B800', marginTop: 2 }}>📎 {note.session_label || 'Session'} · {fmtSessDay(note.session_date)}</span>}
                     </div>
                     <button onClick={e => { e.stopPropagation(); deleteNote(note.id) }} title="Delete note"
                       style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 16, flexShrink: 0 }}>×</button>
@@ -9892,7 +9952,31 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
             <button onClick={() => setShowFullscreenNoteComposer(false)} className="btn btn-sm">← Back</button>
             <h2 style={{ fontSize: 15, fontWeight: 600 }}>Write a note</h2>
+            <button type="button" className="btn btn-sm" onClick={() => setNoteSessionPick(p => !p)}
+              style={{ marginLeft: 'auto', border: `1px solid ${noteSession ? '#E6B800' : 'var(--border-strong)'}`, color: noteSession ? '#E6B800' : undefined, fontWeight: 700 }}>
+              📎 {noteSession ? 'Change session' : 'Attach to session'}
+            </button>
           </div>
+          {noteSession && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10, padding: '8px 12px', borderRadius: 'var(--radius)', border: '1px solid #E6B800', background: '#E6B80014', fontSize: 14 }}>
+              <span style={{ flex: 1 }}>📎 <b>{noteSession.label}</b> · {fmtSessDay(noteSession.date)}</span>
+              <button type="button" aria-label="Remove session" onClick={() => setNoteSession(null)} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', fontSize: 18, cursor: 'pointer' }}>✕</button>
+            </div>
+          )}
+          {noteSessionPick && (
+            <div style={{ maxHeight: '45vh', overflowY: 'auto', marginBottom: 10, padding: 8, borderRadius: 'var(--radius)', border: '1px solid var(--border-strong)', background: 'var(--bg-secondary)' }}>
+              <div style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '2px 4px 8px' }}>Pick the session this note is about (last 3 weeks)</div>
+              {(() => { const list = recentSessionsForNotes(); return list.length ? list.map(x => (
+                <button key={x.date + (x.classId || '')} type="button" onClick={() => { setNoteSession({ date: x.date, classId: x.classId, label: x.label }); setNoteSessionPick(false) }}
+                  style={{ display: 'flex', width: '100%', alignItems: 'center', gap: 8, minHeight: 44, padding: '8px 10px', marginBottom: 4, borderRadius: 8, cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', fontSize: 14, color: 'var(--text)',
+                    border: `1px solid ${noteSession?.date === x.date && noteSession?.classId === x.classId ? '#E6B800' : 'var(--border)'}`, background: 'var(--bg)' }}>
+                  <span style={{ width: 92, color: 'var(--text-secondary)', fontSize: 13 }}>{fmtSessDay(x.date)}</span>
+                  <span style={{ flex: 1, fontWeight: 600 }}>{x.label}{x.time ? ` · ${x.time}` : ''}</span>
+                  {x.attended && <span style={{ fontSize: 11, color: '#1D9E75' }}>✓ attended</span>}
+                </button>
+              )) : <div style={{ fontSize: 13, color: 'var(--text-tertiary)', padding: 6 }}>No sessions in the last 3 weeks.</div> })()}
+            </div>
+          )}
           <textarea autoFocus value={newNoteText} onChange={e => setNewNoteText(e.target.value)}
             placeholder={pendingNoteMedia ? 'Add a title or summary (optional)…' : 'Write a note for yourself…'}
             style={{ flex: 1, width: '100%', padding: 14, border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 15, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)', resize: 'none', marginBottom: 14 }} />
