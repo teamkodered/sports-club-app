@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import StretchFigure, { hasStretchFigure } from './StretchFigures.jsx'
 
 // ▶ Follow along (Dec 2026): plays a stretch flow one card per stretch, in order.
 // Runs its own 40s on / 20s off timer (from the flow's timing text) with 3-2-1 beeps,
@@ -106,6 +107,8 @@ export default function StretchPlayer({ flow, colour = '#E6B800', onFinish, onCl
   const pct = phase === 'work' || phase === 'rest' ? Math.max(0, Math.min(1, left / (total || 1))) : 1
   const R = 70, C = 2 * Math.PI * R
   const img = show && STRETCH_IMG[show.base]
+  const fig = !img && show && hasStretchFigure(show.base)
+  const art = img || fig
   const btn = { flex: 1, padding: '14px 8px', borderRadius: 12, border: '1px solid #333', background: '#1B1F24', color: '#F2F2F2', fontWeight: 800, fontSize: 15, cursor: 'pointer' }
 
   return createPortal(
@@ -139,8 +142,9 @@ export default function StretchPlayer({ flow, colour = '#E6B800', onFinish, onCl
           </div>
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, minHeight: 0 }}>
             {/* image slot (when added) else the timer ring */}
-            <div style={{ position: 'relative', width: '100%', maxWidth: 360, flex: img ? 1 : 'none', minHeight: img ? 0 : 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              {img ? <img src={img} alt={show.base} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', opacity: phase === 'rest' ? 0.55 : 1 }} /> : (
+            <div style={{ position: 'relative', width: '100%', maxWidth: 360, flex: art ? 1 : 'none', minHeight: art ? 0 : 'auto', maxHeight: art ? 320 : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              {img ? <img src={img} alt={show.base} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', opacity: phase === 'rest' ? 0.55 : 1 }} />
+                : fig ? <StretchFigure base={show.base} side={show.side} colour={phase === 'rest' ? '#8A93A0' : colour} dim={phase === 'rest'} /> : (
                 <svg width="190" height="190" viewBox="0 0 170 170" aria-hidden="true">
                   <circle cx="85" cy="85" r={R} fill="none" stroke="#22272E" strokeWidth="10" />
                   <circle cx="85" cy="85" r={R} fill="none" stroke={phase === 'rest' ? '#5A6370' : colour} strokeWidth="10" strokeLinecap="round"
@@ -148,7 +152,7 @@ export default function StretchPlayer({ flow, colour = '#E6B800', onFinish, onCl
                   <text x="85" y="98" textAnchor="middle" fill="#F2F2F2" style={{ font: "800 44px 'Saira Condensed', sans-serif" }}>{phase === 'ready' ? '▶' : left}</text>
                 </svg>
               )}
-              {img && phase !== 'ready' && <div style={{ position: 'absolute', top: 6, right: 6, minWidth: 52, padding: '6px 10px', borderRadius: 20, background: phase === 'rest' ? '#333' : colour, color: phase === 'rest' ? '#fff' : '#0A0A0A', fontWeight: 900, fontSize: 22, textAlign: 'center' }}>{left}</div>}
+              {art && phase !== 'ready' && <div style={{ position: 'absolute', top: 6, right: 6, minWidth: 52, padding: '6px 10px', borderRadius: 20, background: phase === 'rest' ? '#333' : colour, color: phase === 'rest' ? '#fff' : '#0A0A0A', fontWeight: 900, fontSize: 22, textAlign: 'center' }}>{left}</div>}
             </div>
             {show && <>
               <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 800, fontSize: 30, lineHeight: 1.05, textTransform: 'uppercase', textAlign: 'center', opacity: phase === 'rest' ? 0.7 : 1 }}>{show.base}</div>
