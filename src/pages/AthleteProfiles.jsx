@@ -65,6 +65,7 @@ import { useBackableTab } from '../hooks/useBackableTab.js'
 import { useSyncedPreference } from '../hooks/useSyncedPreference.js'
 import { matchesSearch } from '../lib/searchMatch.js'
 import StudentProfile from '../components/students/StudentProfile.jsx'
+import StretchPlayer from '../components/shared/StretchPlayer.jsx'
 import Registers from './Registers.jsx'
 import * as XLSXModule from 'xlsx'
 // See CRM.jsx for why this exists -- some bundlers wrap xlsx's exports
@@ -3555,6 +3556,7 @@ export default function AthleteProfiles() {
   const showStretchCards = activePhysicalCategory === 'stretch'
   const [expandedHomeWatt, setExpandedHomeWatt] = useState(null)
   const [expandedHomeBodyweight, setExpandedHomeBodyweight] = useState(null)
+  const [followFlow, setFollowFlow] = useState(null)
   const [expandedHomeStretch, setExpandedHomeStretch] = useState(null)
   const [stretchInfoOpen, setStretchInfoOpen] = useState({})
 
@@ -11059,6 +11061,15 @@ export default function AthleteProfiles() {
                       )
                     })}
                   </div>
+                  {/* ▶ Follow along: one card per stretch with the timer, e.g. on a screen for a class */}
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
+                    {STRETCH_FLOWS.map((flow, i) => (
+                      <button key={i} type="button" className="btn btn-sm" onClick={() => setFollowFlow(i)}
+                        style={{ flex: 1, justifyContent: 'center', border: '1px solid #E6B800', color: '#E6B800', background: 'transparent', fontWeight: 800 }}>▶ {flow.label.replace(/^Stretch flow /i, 'Flow ')}</button>
+                    ))}
+                  </div>
+                  {followFlow != null && STRETCH_FLOWS[followFlow] && <StretchPlayer flow={STRETCH_FLOWS[followFlow]} colour="#E6B800" onClose={() => setFollowFlow(null)}
+                    onFinish={() => { const i = followFlow; setFollowFlow(null); if (!todaysStretches[i]) { const next = [...todaysStretches]; next[i] = STRETCH_FLOWS[i].label; savePhysicalField('stretch_flows', next, setTodaysStretches) } else flashSaved('✓ Saved') }} />}
                   {savingPhysical && <p style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 8 }}>Saving…</p>}
                   {/* Stretches, moved here from the old Test tab and relabelled Ranges */}
                   {renderMovedTest(['stretches'], 'neon-qpanel neon-q-physical neon-run-panel')}

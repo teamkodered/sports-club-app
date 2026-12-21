@@ -1,4 +1,5 @@
 import { createPortal, flushSync } from 'react-dom'
+import StretchPlayer from '../components/shared/StretchPlayer.jsx'
 import RunPlanCard from '../components/shared/RunPlanCard.jsx'
 import { toSecs } from '../components/shared/MinSecInput.jsx'
 import MinSecInput from '../components/shared/MinSecInput.jsx'
@@ -2198,6 +2199,7 @@ export default function AthleteApp() {
   const [todaysBodyweight, setTodaysBodyweight] = useState([])
   const [todaysStretches, setTodaysStretches] = useState(['', '', ''])
   const [expandedStretchFlow, setExpandedStretchFlow] = useState(null) // index of the stretch flow card opened full-size
+  const [followFlow, setFollowFlow] = useState(null)
   const [stretchRangesOpen, setStretchRangesOpen] = useState(false) // Stretch ranges list starts collapsed
   const [todaysSnc, setTodaysSnc] = useState([])
   const [showSncCards, setShowSncCards] = useState(false)
@@ -7575,6 +7577,12 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                             <ol style={{ margin: '0 0 18px', paddingLeft: 22, fontSize: 15, lineHeight: 1.8, color: 'var(--text)' }}>
                               {flow.stretches.map(st => <li key={st}>{st}</li>)}
                             </ol>
+                            <button type="button" className="btn" onClick={e => { e.stopPropagation(); setFollowFlow(i) }}
+                              style={{ width: '100%', justifyContent: 'center', padding: '12px', fontSize: 15, fontWeight: 800, marginBottom: 10, border: '2px solid #E6B800', color: '#E6B800', background: 'transparent' }}>
+                              ▶ Follow along
+                            </button>
+                            {followFlow === i && <StretchPlayer flow={flow} colour="#E6B800" onClose={() => setFollowFlow(null)}
+                              onFinish={() => { setFollowFlow(null); if (!complete) setDone(true); else flashSaved('✓ Saved') }} />}
                             {complete ? (
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} onClick={e => e.stopPropagation()}>
                                 <div style={{ textAlign: 'center', padding: '12px', borderRadius: 'var(--radius)', background: '#EF9F27', color: '#fff', fontWeight: 700, fontSize: 15 }}>✓ Completed today</div>
