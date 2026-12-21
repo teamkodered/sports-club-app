@@ -113,6 +113,7 @@ export default function StretchPlayer({ flow, colour = '#E6B800', onFinish, onCl
 
   return createPortal(
     <div role="dialog" aria-modal="true" aria-label={`${flow.label} follow along`}
+      onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}
       onTouchStart={e => { touch.current = e.touches[0].clientX }}
       onTouchEnd={e => { const s = touch.current; touch.current = null; if (s == null || phase === 'done') return; const dx = e.changedTouches[0].clientX - s; if (dx < -60) next(); else if (dx > 60 && phase !== 'ready') back() }}
       style={{ position: 'fixed', inset: 0, zIndex: 500, background: '#0B0D10', color: '#F2F2F2', display: 'flex', flexDirection: 'column', padding: 'max(14px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))', boxSizing: 'border-box' }}>
