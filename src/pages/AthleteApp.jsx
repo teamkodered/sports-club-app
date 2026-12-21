@@ -353,14 +353,14 @@ function SavableField({ defaultValue, placeholder, onSave, type = 'text', rows, 
   return (
     <div style={{ display: 'flex', flexDirection: stack ? 'column' : 'row', gap: stack ? 8 : 4, alignItems: stack ? 'stretch' : rows ? 'flex-start' : 'center', ...style }}>
       {rows ? (
-        <textarea ref={ref} defaultValue={defaultValue || ''} placeholder={placeholder} rows={rows}
-          style={{ flex: 1, resize: 'vertical', ...inputStyle }} />
+        <textarea ref={ref} defaultValue={defaultValue || ''} placeholder={placeholder} rows={rows} data-kc-savable="1"
+          onInput={e => { e.currentTarget.dataset.dirty = '1' }} style={{ flex: 1, resize: 'vertical', ...inputStyle }} />
       ) : (
-        <input ref={ref} type={type} defaultValue={defaultValue || ''} placeholder={placeholder}
-          style={{ flex: 1, ...inputStyle }} />
+        <input ref={ref} type={type} defaultValue={defaultValue || ''} placeholder={placeholder} data-kc-savable="1"
+          onInput={e => { e.currentTarget.dataset.dirty = '1' }} style={{ flex: 1, ...inputStyle }} />
       )}
       <button type="button" className="btn btn-sm" style={stack ? { width: '100%', justifyContent: 'center' } : { fontSize: 11, flexShrink: 0 }}
-        onClick={() => { onSave(ref.current?.value ?? ''); if (stack && ref.current) ref.current.value = '' }}>{stack ? 'Save entry' : 'Save'}</button>
+        data-kc-save="1" onClick={() => { onSave(ref.current?.value ?? ''); if (ref.current) delete ref.current.dataset.dirty; if (stack && ref.current) ref.current.value = '' }}>{stack ? 'Save entry' : 'Save'}</button>
     </div>
   )
 }
@@ -6007,8 +6007,19 @@ export default function AthleteApp() {
   function QuestionMediaUpload(props) {
     // one line: ⬆ 📷 📅 on the left, ← Back on the right (wraps only while the timetable picker is open)
     return <div className="kc-q-tools" style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: athleteTimetableModal?.fromQuestion ? 'wrap' : 'nowrap', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--border)' }}>{QuestionMediaUploadInner(props)}<QuestionToTimetable questionLabel={props.questionLabel} />
+      {/* ✓ Save: saves anything typed but not saved yet, says so, and closes the question (stays in the section, not home).
+          Everything already auto-saves -- this just makes it clear. */}
+      <button type="button" className="btn btn-sm kc-q-save" style={{ marginLeft: 'auto', alignSelf: 'center', flexShrink: 0, whiteSpace: 'nowrap', background: 'var(--kc-sec, #22B14C)', borderColor: 'var(--kc-sec, #22B14C)', color: '#0A0A0A', fontWeight: 900 }} aria-label="Save and close"
+        onClick={e => {
+          const sec = e.currentTarget.closest('.kc-bh-openwrap, .neon-pillar-quad > div, .neon-foundation-wrap') || document
+          const q = e.currentTarget.closest('.neon-qpanel, .card') || sec
+          q.querySelectorAll('[data-kc-savable][data-dirty="1"]').forEach(f => { if (String(f.value || '').trim()) f.parentElement?.querySelector('[data-kc-save]')?.click() })
+          try { document.activeElement?.blur?.() } catch { /* */ }
+          flashSaved('✓ Saved')
+          setTimeout(() => { (sec.querySelector('.neon-q.is-active') || document.querySelector('.neon-q.is-active'))?.click() }, 350)
+        }}>✓ SAVE</button>
       {/* ← Back: close this question and go back to the section's questions */}
-      <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto', alignSelf: 'center', flexShrink: 0, whiteSpace: 'nowrap' }} aria-label="Back to the questions"
+      <button type="button" className="btn btn-sm" style={{  alignSelf: 'center', flexShrink: 0, whiteSpace: 'nowrap' }} aria-label="Back to the questions"
         onClick={e => { const sec = e.currentTarget.closest('.kc-bh-openwrap, .neon-pillar-quad > div, .neon-foundation-wrap') || document; (sec.querySelector('.neon-q.is-active') || document.querySelector('.neon-q.is-active'))?.click() }}>← Back</button>
     </div>
   }
