@@ -444,47 +444,50 @@ export default function StudentDatabase() {
       </div>
 
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
         <input value={search} onChange={e => setSearch(e.target.value)}
           placeholder="Search name, ID, email, phone…"
-          style={{ flex: 1, minWidth: 200, padding: '7px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }} />
-        <select value={houseFilter} onChange={e => setHouseFilter(e.target.value)}
-          style={{ padding: '7px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
-          <option value="">All houses</option>
-          {houses.map(h => <option key={h}>{h}</option>)}
-        </select>
-        <select value={groupFilter} onChange={e => setGroupFilter(e.target.value)}
-          style={{ padding: '7px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
-          <option value="">All groups</option>
-          <option value="kr">KR Squad</option>
-          <option value="pts">PTs Squad</option>
-          <option value="leader">Leaders</option>
-          <option value="coach">Coaches</option>
-          <option value="none">Main class only</option>
-          <option value="venue_krcentre">KR Centre</option>
-          <option value="venue_moorways">Moorways</option>
-          <option value="venue_derbymoore">Derby Moore</option>
-          <option value="venue_none">No class / pending</option>
-        </select>
-        {joinedFilter && (
-          <button type="button" className="btn btn-sm" onClick={() => setJoinedFilter('')} title="Tap to clear this filter"
-            style={{ borderColor: '#E24B4A', color: '#E24B4A' }}>{joinedFilter === 'month' ? 'New this month' : joinedFilter === '30d' ? 'Joined last 30 days' : 'Stopped last 30 days'} ✕</button>
-        )}
-        <select value={roleFilter || ''} onChange={e => setRoleFilter(e.target.value)}
-          style={{ padding: '7px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
-          <option value="">All roles</option>
-          <option value="admin">Admin</option>
-          <option value="coach">Coach</option>
-          <option value="leader">Leader</option>
-          <option value="member">Member</option>
-        </select>
-        <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
-          style={{ padding: '7px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="pending">Pending</option>
-          <option value="inactive">Inactive</option>
-        </select>
+          style={{ width: '100%', boxSizing: 'border-box', padding: '7px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }} />
+        {/* house / group / role / status: one column on the left */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 8, width: 'min(100%, 240px)' }}>
+          <select value={houseFilter} onChange={e => setHouseFilter(e.target.value)}
+            style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
+            <option value="">All houses</option>
+            {houses.map(h => <option key={h}>{h}</option>)}
+          </select>
+          <select value={groupFilter} onChange={e => setGroupFilter(e.target.value)}
+            style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
+            <option value="">All groups</option>
+            <option value="kr">KR Squad</option>
+            <option value="pts">PTs Squad</option>
+            <option value="leader">Leaders</option>
+            <option value="coach">Coaches</option>
+            <option value="none">Main class only</option>
+            <option value="venue_krcentre">KR Centre</option>
+            <option value="venue_moorways">Moorways</option>
+            <option value="venue_derbymoore">Derby Moore</option>
+            <option value="venue_none">No class / pending</option>
+          </select>
+          {joinedFilter && (
+            <button type="button" className="btn btn-sm" onClick={() => setJoinedFilter('')} title="Tap to clear this filter"
+              style={{ borderColor: '#E24B4A', color: '#E24B4A' }}>{joinedFilter === 'month' ? 'New this month' : joinedFilter === '30d' ? 'Joined last 30 days' : 'Stopped last 30 days'} ✕</button>
+          )}
+          <select value={roleFilter || ''} onChange={e => setRoleFilter(e.target.value)}
+            style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
+            <option value="">All roles</option>
+            <option value="admin">Admin</option>
+            <option value="coach">Coach</option>
+            <option value="leader">Leader</option>
+            <option value="member">Member</option>
+          </select>
+          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}
+            style={{ width: '100%', padding: '7px 10px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
+            <option value="">All statuses</option>
+            <option value="active">Active</option>
+            <option value="pending">Pending</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
       </div>
 
       <div className="desktop-only-zoom-controls" style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
