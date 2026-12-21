@@ -227,7 +227,10 @@ export default function DriveLinker({ students: studentList, onChanged }) {
           <div key={v.id} className="card" style={{ padding: 10, marginBottom: 6, display: 'flex', gap: 10, alignItems: 'flex-start', borderColor: on ? '#1D9E75' : undefined }}>
             {show !== 'added' && <input type="checkbox" checked={on} onChange={() => setTicked(s => { const n = new Set(s); n.has(v.id) ? n.delete(v.id) : n.add(v.id); return n })} style={{ marginTop: 4, width: 18, height: 18 }} />}
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{stem(v.name)}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontWeight: 600, fontSize: 14, overflowWrap: 'anywhere' }}>{stem(v.name)}</span>
+                <button className="btn btn-sm" title="Play" onClick={() => play(v)} style={{ flexShrink: 0 }}>▶</button>
+              </div>
               <div style={{ fontSize: 12, color: 'var(--text-tertiary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v.path.split('/').slice(1).join(' › ')}</div>
               <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 6, alignItems: 'center' }}>
                 {show !== 'added'
@@ -253,7 +256,6 @@ export default function DriveLinker({ students: studentList, onChanged }) {
                 {c.type === 'study' && <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>📚 Study · coach only (share from the Study tab)</span>}
               </div>
             </div>
-            <button className="btn btn-sm" onClick={() => play(v)}>▶</button>
             {show === 'added' && <button className="btn btn-sm" onClick={() => unlink(v)}>Remove</button>}
           </div>
         )
