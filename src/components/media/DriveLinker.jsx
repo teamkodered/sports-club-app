@@ -179,7 +179,7 @@ export default function DriveLinker({ students: studentList, onChanged }) {
       const row = linked.get(v.id)
       const res = row ? await footageUrl({ id: row.id, source: 'gdrive' }) : await call('test_link', { file_id: v.id })
       if (res.error || !res.url) throw new Error(res.error || 'no link')
-      setPlaying({ url: res.url, title: stem(v.name), footageId: row?.id })
+      setPlaying({ url: res.url, title: stem(v.name), footageId: row?.id, vid: v.id })
     } catch (e) { alert("Couldn't open this video: " + e.message) }
   }
 
@@ -269,7 +269,12 @@ export default function DriveLinker({ students: studentList, onChanged }) {
           }
           const v = vids.find(x => x.id === adding); setEdit(v, { who: [...new Set([...cur(v).who, id])] }); setAdding(null)
         }} />}
-      {playing && <FightFootagePlayer videoUrl={playing.url} title={playing.title} footageId={playing.footageId} isCoach autoPlay onClose={() => setPlaying(null)} />}
+      {playing && (() => {
+        // ‹ › step through the list as shown (same filter / search)
+        const list = shown.slice(0, limit), i = list.findIndex(x => x.id === playing.vid)
+        return <FightFootagePlayer key={playing.vid} videoUrl={playing.url} title={playing.title} footageId={playing.footageId} isCoach autoPlay onClose={() => setPlaying(null)}
+          onPrev={i > 0 ? () => play(list[i - 1]) : undefined} onNext={i >= 0 && i < list.length - 1 ? () => play(list[i + 1]) : undefined} />
+      })()}
     </div>
   )
 }

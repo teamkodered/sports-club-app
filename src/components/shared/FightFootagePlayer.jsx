@@ -1834,6 +1834,13 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
       </div>
       )}
 
+      {/* ‹ › big side buttons for the previous / next video (Study, Google Drive lists …) */}
+      {controlsVisible && (onPrev || onNext) && [['prev', onPrev, '‹', { left: 10 }], ['next', onNext, '›', { right: 10 }]].map(([k, fn, ch, pos]) => fn && (
+        <button key={k} type="button" data-no-toggle="" className="view-it-btn" title={k === 'prev' ? 'Previous video' : 'Next video'} aria-label={k === 'prev' ? 'Previous video' : 'Next video'}
+          onClick={e => { e.stopPropagation(); fn() }} onPointerDown={e => e.stopPropagation()}
+          style={{ position: 'absolute', top: '50%', transform: 'translateY(-50%)', ...pos, zIndex: 3, width: 52, height: 52, borderRadius: '50%', fontSize: 34, lineHeight: 1, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 0 4px' }}>{ch}</button>
+      ))}
+
       {/* Bottom bar -- also floats over the video (absolute, not a
           flex sibling), so it never resizes the video when it shows
           or hides -- same tap-to-show/hide as the middle overlay. */}
