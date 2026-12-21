@@ -110,6 +110,7 @@ export async function markSynced(sb: SupabaseClient, connId: string, bodyData?: 
 
 export async function markError(sb: SupabaseClient, connId: string, err: unknown) {
   const msg = String((err as Error)?.message || err).slice(0, 500)
-  const needsReauth = /401|invalid_grant|refresh/i.test(msg)
+  // a refresh token that's been revoked / used up comes back as 400 invalid_request from Whoop -- the athlete must reconnect
+  const needsReauth = /401|invalid_grant|invalid_request|refresh|token request failed/i.test(msg)
   await sb.from('wearable_connections').update({ last_error: msg, status: needsReauth ? 'needs_reauth' : 'active', updated_at: new Date().toISOString() }).eq('id', connId)
 }

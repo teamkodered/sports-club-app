@@ -7056,7 +7056,7 @@ export default function AthleteProfiles() {
     // Shared wearable backend: any provider (Whoop today, others later)
     loadConnections(s.id).then(cs => { if (selectingIdRef.current === s.id) setWhoopConnection(cs.length ? cs : null) })
     loadWorkouts(s.id).then(ws => { if (selectingIdRef.current === s.id) setWhoopSessions(ws) })
-    loadDaily(s.id).then(d => { if (selectingIdRef.current === s.id) setWearableDaily(d) })
+    loadDaily(s.id, { days: 120 }).then(d => { if (selectingIdRef.current === s.id) setWearableDaily(d) })   // 120 days so the last known values still show if a wearable stops syncing
     if (data) {
       setEditForm({
         age_division_kickboxing: kbLabel(data.age_division_kickboxing || ''),
@@ -10310,6 +10310,7 @@ export default function AthleteProfiles() {
                         const latest = [...f2fData].sort((a, b) => new Date(b.session_date) - new Date(a.session_date)).find(s => s.test?.[test] != null)
                         return latest ? <span>{latest.test[test]} bpm <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{new Date(latest.session_date).toLocaleDateString('en-GB')}</span></span> : '—'
                       } })),
+                      ...((whoopConnection || []).filter(c => c.status === 'needs_reauth').map(c => ({ label: 'Wearable', render: () => <span style={{ color: '#E24B4A', fontSize: 12 }}>⚠️ {c.provider === 'whoop' ? 'Whoop' : c.provider === 'polar' ? 'Polar' : c.provider} stopped syncing{c.last_sync_at ? ` on ${new Date(c.last_sync_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''} -- athlete needs to reconnect it in the app</span> }))),
                       { label: 'Resting heart rate', render: () => { const w = wearableVitals(wearableDaily).rhr; return w ? <span>{w.value} bpm <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{new Date(w.day).toLocaleDateString('en-GB')}</span></span> : '—' } },
                       { label: 'Recovery', render: () => { const v = wearableVitals(wearableDaily); return v.rec ? <span style={{ color: v.rec.value >= 67 ? '#1D9E75' : v.rec.value >= 34 ? '#EF9F27' : '#E24B4A' }}>{v.rec.value}%{v.hrv ? <span style={{ color: 'var(--text-tertiary)', fontSize: 11 }}> · HRV {v.hrv.value} ms</span> : null}</span> : '—' } },
                       { label: 'VO2 Max', render: () => { const t = latestTest(f2fData, 'VO2 Max') || (wearableVitals(wearableDaily).vo2 ? { value: wearableVitals(wearableDaily).vo2.value, day: wearableVitals(wearableDaily).vo2.day } : null); return t ? <span>{t.value} ml/kg/min <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{new Date(t.day).toLocaleDateString('en-GB')}</span></span> : '—' } },
