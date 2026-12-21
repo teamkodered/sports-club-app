@@ -410,7 +410,8 @@ export default function StudentDatabase() {
               : isAdmin ? `${filtered.length} of ${activeStudentsCount} students` : `${filtered.length} students`}   {/* club-wide total: admins only */}
           </p>
         </div>
-        <button className="btn btn-sm" onClick={() => setShowColPicker(v => !v)}>⚙️ Columns</button>
+        {/* Columns only changes the table -- hidden on a phone showing cards */}
+        {(!isPhoneW || phoneTable) && <button className="btn btn-sm" onClick={() => setShowColPicker(v => !v)}>⚙️ Columns</button>}
       </div>
 
       {/* Column picker */}
@@ -525,7 +526,7 @@ export default function StudentDatabase() {
       {tab !== 'Archived athletes' && isPhoneW && (
         <div style={{ marginBottom: 10 }}>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-            <button type="button" className="btn btn-sm" onClick={() => setPhoneTable(v => !v)}>{phoneTable ? '▤ Card view' : '▦ Table view'}</button>
+            <button type="button" className="btn btn-sm" onClick={() => setPhoneTable(v => !v)} title={phoneTable ? 'Switch to cards' : 'Switch to table'} aria-label={phoneTable ? 'Switch to card view' : 'Switch to table view'} style={{ fontSize: 20, minWidth: 44, padding: '0 10px' }}>{phoneTable ? '🪪' : '📋'}</button>
             {!phoneTable && <>
               <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Sort</label>
               <select value={sortKey} onChange={e => { setSortKey(e.target.value); setSortDir('asc') }} style={{ fontSize: 13 }}>
