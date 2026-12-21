@@ -71,7 +71,8 @@ function normalizeName(s) {
   // hyphenated names like "Ellis-Jay" split into separate words instead
   // of getting squashed into "ellisjay" -- a bank export writing it as
   // "Ellis Jay" would otherwise never be able to match.
-  return (s || '').toString().trim().toLowerCase().replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim()
+  // "(snr)" / "(jnr)" style tags in brackets are ignored, so "Reid (snr)" still matches REID on a statement
+  return (s || '').toString().replace(/\([^)]*\)/g, ' ').trim().toLowerCase().replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
 const TITLE_WORDS = new Set(['mr', 'mrs', 'miss', 'ms', 'mx', 'dr'])

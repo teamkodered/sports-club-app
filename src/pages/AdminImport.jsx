@@ -90,7 +90,7 @@ export default function AdminImport() {
       // filename's hyphens already became plain spaces.
       const candidates = (students || []).filter(s => {
         const first = (s.members?.first_name || '').toLowerCase().replace(/[_\-.]/g, ' ')
-        const last = (s.members?.last_name || '').toLowerCase().replace(/[_\-.]/g, ' ')
+        const last = (s.members?.last_name || '').replace(/\([^)]*\)/g, ' ').trim().toLowerCase().replace(/[_\-.]/g, ' ')
         return first && last && nameLower.includes(first) && nameLower.includes(last)
       })
       const alreadyHasDoc = candidates.length === 1 && hasDocByMemberId.has(candidates[0].member_id)

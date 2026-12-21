@@ -27,7 +27,7 @@ export function buildMatcher(students) {
   const list = Object.values(students).filter(s => s?.members?.first_name && s?.members?.last_name)
   const count = (arr) => arr.reduce((m, k) => (m[k] = (m[k] || 0) + 1, m), {})
   const fn = s => s.members.first_name.trim().toLowerCase()
-  const ln = s => s.members.last_name.trim().toLowerCase()
+  const ln = s => s.members.last_name.replace(/\([^)]*\)/g, ' ').trim().toLowerCase()   // ignore (snr) / (jnr)
   const ini = s => (s.members.first_name.trim()[0] + ln(s).split(/[-\s]+/).map(x => x[0]).join('')).toUpperCase()
   const lnCount = count(list.map(ln)), fnCount = count(list.map(fn)), iniCount = count(list.map(ini))
   return function suggest(path) {
