@@ -311,8 +311,9 @@ export default function Dashboard() {
       <div className="kc-dash-league" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, marginBottom: 14 }}>
         {/* House standings */}
         <div className="card" style={{ padding: 0 }}>
-          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2 style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="shield" size={16} color="#E24B4A" /> House standings</h2>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, minHeight: 92, boxSizing: 'border-box' }}>
+            {/* both league headers: three lines (title on two + link) so the two tables line up */}
+            <h2 style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, lineHeight: 1.25 }}><KcIcon name="shield" size={16} color="#E24B4A" /><span>House<br />standings</span></h2>
             <Link to="/league" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Full league →</Link>
           </div>
           {standings.map((h, i) => {
@@ -340,8 +341,8 @@ export default function Dashboard() {
 
         {/* Top students */}
         <div className="card" style={{ padding: 0 }}>
-          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h2 style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}><KcIcon name="star" size={16} color="#F5C542" /> Top students</h2>
+          <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, minHeight: 92, boxSizing: 'border-box' }}>
+            <h2 style={{ fontSize: 14, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, lineHeight: 1.25 }}><KcIcon name="star" size={16} color="#F5C542" /><span>Top<br />students</span></h2>
             <Link to="/league" style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Individual →</Link>
           </div>
           <table>
