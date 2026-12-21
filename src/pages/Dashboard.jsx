@@ -260,13 +260,6 @@ export default function Dashboard() {
       </div>
       <InstallAppButton subtitle="Open the Klass Champ dashboard straight from your home screen" />
 
-      {/* 🌐 notification: website profile changes waiting (the card itself is at the bottom) */}
-      {showWebsite && websiteWaiting > 0 && (
-        <button onClick={() => document.getElementById('website-profiles-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-          style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '10px 14px', marginBottom: 14, background: '#378ADD15', border: '1px solid #378ADD40', borderRadius: 'var(--border-radius-lg)', color: '#378ADD', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font-sans)', textAlign: 'left' }}>
-          <KcIcon name="globe" size={16} color="#378ADD" /> {websiteWaiting} website profile change{websiteWaiting === 1 ? '' : 's'} waiting for approval <span style={{ marginLeft: 'auto' }}>↓</span>
-        </button>
-      )}
 
 
       {/* Stats row */}
