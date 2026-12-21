@@ -1,4 +1,5 @@
 import { createPortal, flushSync } from 'react-dom'
+import SelfGratitudeCues, { GRATITUDE_FOCUS } from '../components/shared/SelfGratitudeCues.jsx'
 import StretchPlayer from '../components/shared/StretchPlayer.jsx'
 import RunPlanCard from '../components/shared/RunPlanCard.jsx'
 import { toSecs } from '../components/shared/MinSecInput.jsx'
@@ -1759,6 +1760,8 @@ export default function AthleteApp() {
   const [expandedLoggerHowTo, setExpandedLoggerHowTo] = useState({}) // "field::type" -> true if its how-to text is shown
   const [coldWaterCustomAdd, setColdWaterCustomAdd] = useState('')
   const [gratitudeDraft, setGratitudeDraft] = useState('')
+  const [gratitudeCues, setGratitudeCues] = useSyncedPreference('gratitude_cues', [])     // 🙏 up to 3 chosen cues
+  const [gratitudeFocus, setGratitudeFocus] = useSyncedPreference('gratitude_focus', '')   // Body / Confidence / Beat self-criticism
   const [todaysTest, setTodaysTest] = useState({})
   const [savingTest, setSavingTest] = useState(false)
   const [runCategoryTests, setRunCategoryTests] = useState({})
@@ -8088,9 +8091,10 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                         )}
                         {expandedHomeMentality === 'gratitude' && (
                           <>
+                            <SelfGratitudeCues cues={Array.isArray(gratitudeCues) ? gratitudeCues : []} setCues={setGratitudeCues} focus={gratitudeFocus} setFocus={setGratitudeFocus} />
                             <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 8 }}>{todaysMentalityLog.gratitude?.count || 0} entr{(todaysMentalityLog.gratitude?.count || 0) === 1 ? 'y' : 'ies'} logged today</div>
                             <textarea value={gratitudeDraft} onChange={e => setGratitudeDraft(e.target.value)}
-                              placeholder="Write down three good things…"
+                              placeholder={GRATITUDE_FOCUS[gratitudeFocus] || 'Write down three good things…'}
                               rows={4} style={{ width: '100%', padding: '10px 12px', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 14, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)', resize: 'vertical', marginBottom: 8 }} />
                             <button type="button" className="btn btn-sm" style={{ width: '100%', justifyContent: 'center' }}
                               onClick={() => { saveMentalityField('gratitude', cur => ({ count: (cur.count || 0) + 1, notes: gratitudeDraft })); setGratitudeDraft('') }}>
