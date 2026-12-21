@@ -25,6 +25,7 @@ export default function Dashboard() {
   const [recentOpen, setRecentOpen] = useState(false)   // Recent points starts folded   // 📞 Quick enquiry tile
   const [tilePrefs, setTilePrefs] = useSyncedPreference('dash_tiles', { order: [], hidden: [] })   // ✏️ tile order / hidden, per person
   const [editTiles, setEditTiles] = useState(false)
+  const [tileDrag, setTileDrag] = useState(null)   // { key, order } while a tile is being dragged in Edit tiles
   const { profile, isAdmin, isHeadCoach, pageAccess } = useAuth()
   const [websiteWaiting, setWebsiteWaiting] = useState(0) // 🌐 website profile changes waiting for a coach
   const showWebsite = isAdmin   // website profile approvals: admins only
@@ -386,8 +387,23 @@ export default function Dashboard() {
         ].filter(l => !l.page || (l.edit ? pageAccess(l.page) === 'edit' : pageAccess(l.page) !== 'none'))
         const order = [...(tilePrefs.order || []).filter(k => ALL.some(t => t.key === k)), ...ALL.map(t => t.key).filter(k => !(tilePrefs.order || []).includes(k))]
         const hidden = new Set(tilePrefs.hidden || [])
-        const tiles = order.map(k => ALL.find(t => t.key === k)).filter(t => t && (editTiles || !hidden.has(t.key)))
-        const move = (k, d) => { const o = [...order], i = o.indexOf(k), j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; setTilePrefs({ ...tilePrefs, order: o }) }
+        const shown = tileDrag?.order || order
+        const tiles = shown.map(k => ALL.find(t => t.key === k)).filter(t => t && (editTiles || !hidden.has(t.key)))
+        // ✋ drag to move: hold a tile and slide it over another -- they swap places as you go, saved when you let go
+        const dragStart = (e, k) => {
+          if (e.target.closest('button')) return
+          e.currentTarget.setPointerCapture?.(e.pointerId)
+          setTileDrag({ key: k, order: [...order] })
+        }
+        const dragMove = e => {
+          if (!tileDrag) return
+          const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-tile]')?.dataset.tile
+          if (!over || over === tileDrag.key) return
+          const o = tileDrag.order.filter(k => k !== tileDrag.key)
+          o.splice(tileDrag.order.indexOf(over), 0, tileDrag.key)
+          setTileDrag({ ...tileDrag, order: o })
+        }
+        const dragEnd = () => { if (!tileDrag) return; setTilePrefs({ ...tilePrefs, order: tileDrag.order }); setTileDrag(null) }
         const toggle = k => { const h = new Set(hidden); h.has(k) ? h.delete(k) : h.add(k); setTilePrefs({ ...tilePrefs, order, hidden: [...h] }) }
         const tileStyle = (l, off) => ({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, padding: '14px 8px', background: l.colour + '12',
           border: `1px ${editTiles ? 'dashed' : 'solid'} ${l.colour}${editTiles ? '88' : '30'}`, borderRadius: 'var(--border-radius-lg)', cursor: 'pointer',
@@ -399,18 +415,17 @@ export default function Dashboard() {
               {editTiles && <button type="button" className="btn btn-sm" onClick={() => setTilePrefs({ order: [], hidden: [] })}>Reset</button>}
               <button type="button" className={`btn btn-sm${editTiles ? ' btn-primary' : ''}`} onClick={() => setEditTiles(v => !v)}>{editTiles ? '✓ Done' : '✏️ Edit tiles'}</button>
             </div>
-            {editTiles && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>◀ ▶ move a tile · 👁 hide or show it · saved for you on every device</div>}
+            {editTiles && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>✋ drag a tile to move it · 👁 hide or show it · saved for you on every device</div>}
             <div className="kc-dash-tiles" style={{ display: 'grid', gap: 8 }}>
               {tiles.map((l, idx) => {
                 const off = hidden.has(l.key)
                 if (editTiles) return (
-                  <div key={l.key} style={tileStyle(l, off)}>
+                  <div key={l.key} data-tile={l.key}
+                    onPointerDown={e => dragStart(e, l.key)} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerCancel={dragEnd}
+                    style={{ ...tileStyle(l, off), cursor: 'grab', touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none',
+                      ...(tileDrag?.key === l.key ? { transform: 'scale(1.06)', boxShadow: `0 8px 24px ${l.colour}55`, borderStyle: 'solid', zIndex: 2, cursor: 'grabbing' } : {}) }}>
                     {inner(l)}
-                    <div style={{ display: 'flex', gap: 4, marginTop: 2 }}>
-                      <button type="button" className="btn btn-sm" aria-label={`Move ${l.label} earlier`} disabled={idx === 0} onClick={() => move(l.key, -1)} style={{ padding: '2px 8px', minHeight: 32 }}>◀</button>
-                      <button type="button" className="btn btn-sm" aria-label={`${off ? 'Show' : 'Hide'} ${l.label}`} onClick={() => toggle(l.key)} style={{ padding: '2px 8px', minHeight: 32 }}>{off ? '🚫' : '👁'}</button>
-                      <button type="button" className="btn btn-sm" aria-label={`Move ${l.label} later`} disabled={idx === tiles.length - 1} onClick={() => move(l.key, 1)} style={{ padding: '2px 8px', minHeight: 32 }}>▶</button>
-                    </div>
+                    <button type="button" className="btn btn-sm" aria-label={`${off ? 'Show' : 'Hide'} ${l.label}`} onClick={() => toggle(l.key)} style={{ padding: '2px 12px', minHeight: 32, marginTop: 2 }}>{off ? '🚫' : '👁'}</button>
                   </div>
                 )
                 return l.action
