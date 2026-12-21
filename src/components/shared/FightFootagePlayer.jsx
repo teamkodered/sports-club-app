@@ -148,7 +148,11 @@ function CastIcon({ connected, size = 20 }) {
 // shared between player instances -- see the history handover in the component
 const playerHandoff = { open: 0, timer: null }
 
-export default function FightFootagePlayer({ videoUrl, title, footageId, cctvClipId, storagePath, isCoach = false, rotation: initialRotation = 0, onRotationSaved, onTagsSaved, onClose, onNext, onPrev, autoPlay = false, sidewaysCamera = false, viewerName = null, startAt = 0, onClipSwipe, swipeHint, sessionNotes = [] }) {
+export default function FightFootagePlayer({ videoUrl, title, footageId, cctvClipId, storagePath, isCoach = false, rotation: initialRotation = 0, onRotationSaved, onTagsSaved, onClose, onNext, onPrev, autoPlay = false, sidewaysCamera = false, viewerName = null, startAt = 0, onClipSwipe, swipeHint, sessionNotes = [], athleteNotes = false, noteMemberId = null }) {
+  // athleteNotes (Dec 2026): athletes can add / edit their OWN notes + colour highlights on their session
+  // clips (📍); they only ever see their own marks (and coaches see everyone's). noteMemberId = whose note.
+  const canNote = isCoach || athleteNotes
+  const ownsMarker = m => isCoach || (athleteNotes && !!noteMemberId && m?.created_by === noteMemberId)
   const [showSessNotes, setShowSessNotes] = useState(false)   // 📎 notes the athlete attached to this session
   // ── CCTV protection: watermark with the viewer's name + time, pause when the app goes to the
   // background, and a view log (who watched which clip, when) ──
@@ -606,6 +610,14 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
     return () => clearTimeout(autoHideTimerRef.current)
   }, [])
 
+  // who a new marker belongs to: the athlete being viewed (athlete app), else the signed-in coach
+  async function noteAuthor() {
+    if (noteMemberId) return { id: noteMemberId }
+    const { data: { user } } = await supabase.auth.getUser()
+    const { data: member } = await supabase.from('members').select('id').eq('auth_id', user.id).single()
+    return member
+  }
+
   async function loadClipsAndMarkers() {
     const [{ data: c }, { data: m }] = await Promise.all([
       footageId ? supabase.from('fight_footage_clips').select('*').eq('source_footage_id', footageId).order('created_at', { ascending: false }) : Promise.resolve({ data: [] }),
@@ -614,7 +626,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
         : supabase.from('fight_footage_markers').select('*').eq('cctv_clip_id', cctvClipId).order('start_seconds'),
     ])
     setClips(c || [])
-    setMarkers(m || [])
+    setMarkers((m || []).filter(x => isCoach || !athleteNotes || x.created_by === noteMemberId))
   }
 
   function togglePlay() {
@@ -1340,8 +1352,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
       const put = await fetch(up.upload_url, { method: 'PUT', headers: { 'Content-Type': recResult.mime }, body: recResult.blob })
       if (!put.ok) throw new Error(`upload failed (${put.status})`)
 
-      const { data: { user } } = await supabase.auth.getUser()
-      const { data: member } = await supabase.from('members').select('id').eq('auth_id', user.id).single()
+      const member = await noteAuthor()
       const { data: newMarker, error: mErr } = await supabase.from('fight_footage_markers').insert({
         footage_id: footageId,
         start_seconds: recResult.start,
@@ -1397,8 +1408,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
       drawRotatedFrame(v, canvas, rotation)
       const photoDataUrl = canvas.toDataURL('image/jpeg', 0.7)
 
-      const { data: { user } } = await supabase.auth.getUser()
-      const { data: member } = await supabase.from('members').select('id').eq('auth_id', user.id).single()
+      const member = await noteAuthor()
       const { data: newMarker, error } = await supabase.from('fight_footage_markers').insert({
         ...(footageId ? { footage_id: footageId } : { cctv_clip_id: cctvClipId }),
         start_seconds: currentTime,
@@ -1418,8 +1428,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
   async function saveMarker() {
     const start = Math.min(markerRangeStart, currentTime)
     const end = Math.max(markerRangeStart, currentTime)
-    const { data: { user } } = await supabase.auth.getUser()
-    const { data: member } = await supabase.from('members').select('id').eq('auth_id', user.id).single()
+    const member = await noteAuthor()
     const { data: newMarker } = await supabase.from('fight_footage_markers').insert({
       ...(footageId ? { footage_id: footageId } : { cctv_clip_id: cctvClipId }),
       start_seconds: start,
@@ -1507,6 +1516,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
   function handleMarkerPointerDown(m) {
     markerHeldRef.current = false
     clearTimeout(markerHoldTimerRef.current)
+    if (!ownsMarker(m)) return   // athletes can only edit their own notes
     markerHoldTimerRef.current = setTimeout(() => openMarkerEditor(m), HOLD_THRESHOLD_MS)
   }
 
@@ -1531,8 +1541,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
 
   async function duplicateMarker(m) {
     closeMarkerEditor() // any unsaved time edits are dropped; the copy is of the saved marker
-    const { data: { user } } = await supabase.auth.getUser()
-    const { data: member } = await supabase.from('members').select('id').eq('auth_id', user.id).single()
+    const member = await noteAuthor()
     const { data: copy } = await supabase.from('fight_footage_markers').insert({
       ...(footageId ? { footage_id: footageId } : { cctv_clip_id: cctvClipId }),
       start_seconds: m.start_seconds,
@@ -1663,15 +1672,15 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
           )}
           {viewingMarkerNote && (
             <div
-              data-no-toggle={isCoach && notesShown ? '' : undefined}
+              data-no-toggle={ownsMarker(viewingMarkerNote) && notesShown ? '' : undefined}
               aria-hidden={!notesShown}
-              onClick={() => { if (isCoach && notesShown) openMarkerEditor(viewingMarkerNote) }}
+              onClick={() => { if (ownsMarker(viewingMarkerNote) && notesShown) openMarkerEditor(viewingMarkerNote) }}
               style={{
                 transform: notesShown ? 'translateY(0)' : 'translateY(160%)', opacity: notesShown ? 1 : 0,
                 transition: 'transform 0.3s ease, opacity 0.25s ease', pointerEvents: notesShown ? 'auto' : 'none',
                 position: 'absolute', bottom: noteBottom, left: 16, right: 16, zIndex: 3, color: '#fff', fontSize: 13, padding: '10px 14px', borderRadius: 8,
                 background: hexToRgba(viewingMarkerNote.highlight_color || '#000000', 0.55), backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)',
-                cursor: isCoach ? 'pointer' : 'default', // athletes can see it, only coaches can edit
+                cursor: ownsMarker(viewingMarkerNote) ? 'pointer' : 'default', // coaches edit any, athletes their own
               }}>
               {viewingMarkerNote.note_text ? `📝 ${viewingMarkerNote.note_text}` : '⭐ Highlight'}
             </div>
@@ -1718,7 +1727,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
             onClick={e => { e.stopPropagation(); toggleFullscreen() }}>
             {isFullscreen ? '⤢' : '⛶'}
           </button>
-          {isCoach && sourceId && !showMarkerChoice && (
+          {canNote && sourceId && !showMarkerChoice && (
             (markerRangeStart === null || addMarkerHoldEngagedRef.current) ? (
               <button className="view-it-btn" title="Add marker here"
                 style={{ width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
@@ -1986,7 +1995,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
         </div>
 
 
-        {isCoach && sourceId && !showMarkerChoice && (
+        {canNote && sourceId && !showMarkerChoice && (
           <div style={{ display: 'flex', justifyContent: 'center', gap: 8, marginTop: 10 }}>
             {markerRangeStart === null ? null : (
               <button className="view-it-btn btn btn-sm" onClick={cancelMarkerRange}>✕ Cancel</button>

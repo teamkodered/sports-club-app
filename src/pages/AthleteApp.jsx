@@ -9112,7 +9112,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                     </div>
                   ) })()}
                   <div style={{ marginBottom: 12 }}>
-                    <MySessionFootage onDate={sessionNoteModal.dateStr} label={sessionNoteModal.className} notes={myNotesLog} viewerName={`${student?.members?.first_name || ''} ${student?.members?.last_name || ''}`.trim() || null} />
+                    <MySessionFootage memberId={student?.member_id || null} onDate={sessionNoteModal.dateStr} label={sessionNoteModal.className} notes={myNotesLog} viewerName={`${student?.members?.first_name || ''} ${student?.members?.last_name || ''}`.trim() || null} />
                   </div>
                   <label style={{ fontSize: 12, color: 'var(--text-secondary)', fontWeight: 500, display: 'block', marginBottom: 6 }}>
                     Note for this session
@@ -9790,7 +9790,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
         <div>
           <button onClick={goBackTab} className="btn btn-sm" style={{ marginBottom: 12 }}>← Back</button>
           {/* 🎥 My session footage (moved here from Home) */}
-          <MySessionFootage notes={myNotesLog} viewerName={`${student?.members?.first_name || ''} ${student?.members?.last_name || ''}`.trim() || null} />
+          <MySessionFootage memberId={student?.member_id || null} notes={myNotesLog} viewerName={`${student?.members?.first_name || ''} ${student?.members?.last_name || ''}`.trim() || null} />
           {/* 🥊 fight footage the coach shared (moved here from Home) */}
           <AthleteFightFootage studentId={student?.id} noStudy />
           {/* 📚 Study videos (Media > Study from the coach) -- press to show */}

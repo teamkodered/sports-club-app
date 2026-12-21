@@ -8,7 +8,7 @@ import { camLabel, wall } from './SessionFootage.jsx'
 const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 // notes: the athlete's notes log -- sessions with a 📎 attached note are highlighted, the notes show under them,
 // and '🔍 Search notes' / '📝 With notes' filter the list. onDate: only that day's footage (Sessions calendar popup).
-export default function MySessionFootage({ days = 45, viewerName = null, notes = [], onDate = null, label = '' }) {
+export default function MySessionFootage({ days = 45, viewerName = null, memberId = null, notes = [], onDate = null, label = '' }) {
   const [openDay, setOpenDay] = useState(null)   // which day's clips are showing
   const [rows, setRows] = useState(null), [open, setOpen] = useState(!!onDate), [q, setQ] = useState(''), [onlyNotes, setOnlyNotes] = useState(false), [player, setPlayer] = useState(null), [opening, setOpening] = useState(null)
   useEffect(() => { supabase.rpc('kc_my_session_footage', { p_days: days }).then(({ data, error }) => setRows(error ? [] : (data || []))) }, [days])
@@ -78,7 +78,7 @@ export default function MySessionFootage({ days = 45, viewerName = null, notes =
           </div>}
         </div>
       ))}
-      {player && <FightFootagePlayer sessionNotes={player.notes} viewerName={viewerName} videoUrl={player.url} autoPlay startAt={player.startAt} cctvClipId={player.clip.clip_id} storagePath={player.clip.storage_path} title={`${camLabel(player.clip.camera_name)} — ${wall(player.clip.recorded_at).toLocaleString('en-GB')}`} onClose={() => setPlayer(null)} />}
+      {player && <FightFootagePlayer athleteNotes noteMemberId={memberId} sessionNotes={player.notes} viewerName={viewerName} videoUrl={player.url} autoPlay startAt={player.startAt} cctvClipId={player.clip.clip_id} storagePath={player.clip.storage_path} title={`${camLabel(player.clip.camera_name)} — ${wall(player.clip.recorded_at).toLocaleString('en-GB')}`} onClose={() => setPlayer(null)} />}
     </div>
   )
 }
