@@ -45,6 +45,10 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   const [total, setTotal] = useState(0)
   const [thumbs, setThumbs] = useState({})
   const [selected, setSelected] = useState(new Set())
+  const [anchor, setAnchor] = useState(null)        // last ticked: Shift+click (or Range on phones) ticks everything between
+  const [rangeMode, setRangeMode] = useState(false)
+  const [folderView, setFolderView] = useState(null) // a folder opened from its 📁 heading: every file in it
+  const press = useRef(null)
   const [viewing, setViewing] = useState(null)
   const [tagFor, setTagFor] = useState(null)       // array of item ids to tag
   const [boutFor, setBoutFor] = useState(null)     // video being added to an athlete's 🥊 Fights
@@ -86,18 +90,20 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     setItems(null)
     if (filter === 'dupes' || filter === 'events' || filter === 'bouts') { setItems([]); setTotal(0); return }
     let q = supabase.from('media_items').select('*', { count: 'exact' }).eq('missing', false).eq('is_duplicate', false)   // each photo / video once
-    if (filter === 'unchecked') q = q.eq('status', 'unchecked')
-    if (filter === 'nofaces') q = q.eq('status', 'unchecked').eq('kind', 'photo').eq('face_count', 0)
-    if (filter === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true)
-    if (filter === 'blocked') q = q.eq('status', 'checked').eq('consent_ok', false)
-    if (filter === 'binned') q = q.eq('status', 'binned')
-    if (filter === 'all') q = q.neq('status', 'binned')
+    const f = folderView ? 'all' : filter        // an opened folder shows all its files
+    if (f === 'unchecked') q = q.eq('status', 'unchecked')
+    if (f === 'nofaces') q = q.eq('status', 'unchecked').eq('kind', 'photo').eq('face_count', 0)
+    if (f === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true)
+    if (f === 'blocked') q = q.eq('status', 'checked').eq('consent_ok', false)
+    if (f === 'binned') q = q.eq('status', 'binned')
+    if (f === 'all') q = q.neq('status', 'binned')
     if (kind !== 'all') q = q.eq('kind', kind)
     if (year) q = q.gte('taken_at', `${year}-01-01`).lt('taken_at', `${Number(year) + 1}-01-01`)
     if (disc) q = disc === 'none' ? q.is('discipline', null) : q.eq('discipline', disc)
     if (cat) q = cat === 'none' ? q.is('category', null) : q.eq('category', cat)
     if (eventName) q = eventName === 'No event' ? q.is('event_name', null) : q.eq('event_name', eventName)
     if (search.trim()) q = q.ilike('path', `%${search.trim().replace(/[%_]/g, '')}%`)
+    if (folderView) q = q.like('path', `${folderView.replace(/([\\%_])/g, '\\$1')}/%`)
     const { data, count, error } = await q.order('taken_at', { ascending: false, nullsFirst: false }).range(p * PAGE, p * PAGE + PAGE - 1)
     if (error) { setItems([]); return }
     setItems(data || []); setTotal(count || 0); setSelected(new Set())
@@ -111,7 +117,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       window.history.replaceState(window.history.state, '', window.location.pathname)
     }
   }, [])
-  useEffect(() => { setPage(0); loadItems(0) }, [filter, kind, year, disc, cat, eventName])
+  useEffect(() => { setPage(0); loadItems(0) }, [filter, kind, year, disc, cat, eventName, folderView])
 
   // previews for what's on screen, 25 at a time
   useEffect(() => {
@@ -162,6 +168,19 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       else { const r = await dbx('image', { path: it.path }); setViewing(v => v?.id === it.id ? { ...v, big: r.dataUrl } : v) }
     } catch (e) { setViewing(v => v?.id === it.id ? { ...v, loadError: e.message } : v) }
   }
+
+  // ticking: a plain tick toggles one; Shift+click (computer), Range mode or press-and-hold (phone)
+  // ticks every file between the last one ticked and this one
+  function tick(it, range) {
+    const order = (items || []).map(x => x.id)
+    if (range && anchor && order.includes(anchor) && anchor !== it.id) {
+      const [a, b] = [order.indexOf(anchor), order.indexOf(it.id)].sort((x, y) => x - y)
+      setSelected(sel => { const n = new Set(sel); order.slice(a, b + 1).forEach(id => n.add(id)); return n })
+    } else setSelected(sel => { const n = new Set(sel); n.has(it.id) ? n.delete(it.id) : n.add(it.id); return n })
+    setAnchor(it.id)
+  }
+  const holdStart = it => { press.current = setTimeout(() => { press.current = 'held'; tick(it, true); navigator.vibrate?.(30) }, 500) }
+  const holdEnd = () => { if (press.current && press.current !== 'held') clearTimeout(press.current) }
 
   // group the page by folder (event)
   const groups = useMemo(() => {
@@ -253,17 +272,26 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           <button className="btn btn-sm" onClick={() => setSortFor([...selected])}>🏷 Sort</button>
           {filter === 'binned' ? <button className="btn btn-sm" onClick={() => bin([...selected], false)}>Restore</button>
             : <button className="btn btn-sm" onClick={() => bin([...selected], true)}>🗑 Bin (hide)</button>}
-          <button className="btn btn-sm" onClick={() => setSelected(new Set())}>Untick</button>
+          <button className="btn btn-sm" onClick={() => { setSelected(new Set()); setAnchor(null); setRangeMode(false) }}>Untick</button>
+          <button className={rangeMode ? 'btn btn-sm btn-primary' : 'btn btn-sm'} onClick={() => setRangeMode(r => !r)} title="Tick one, turn this on, then tick another: everything between is ticked too (Shift+click on a computer, or press and hold on a phone)">⇔ Range{rangeMode ? ' on' : ''}</button>
         </div>
       )}
 
+      {folderView && (
+        <div className="card" style={{ padding: 10, marginBottom: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, fontSize: 14 }}>📂 <b>{lastPart(folderView)}</b> <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{folderView} · {total.toLocaleString()} files (all, any status)</span></div>
+          <button className="btn btn-sm" onClick={() => setFolderView(folderOf(folderView))} disabled={folderOf(folderView).split('/').filter(Boolean).length < 2}>⬆ Up a folder</button>
+          <button className="btn btn-sm" onClick={() => setFolderView(null)}>✕ Close folder</button>
+        </div>
+      )}
       {filter === 'events' && !eventName ? <EventsView year={year} disc={disc} cat={cat} onOpen={name => { setEventName(name); setFilter('all') }} />
         : filter === 'dupes' ? <DuplicatesReport /> : filter === 'bouts' ? <BoutsMatcher students={students} onOpen={openItem} /> : items === null ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading…</div>
         : items.length === 0 ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing here.</div>
         : groups.map(([name, list]) => (
           <div key={name + list[0].id} style={{ marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0' }}>
-              <div style={{ fontWeight: 700, fontSize: 14, flex: 1 }}>📁 {name} <span style={{ fontWeight: 400, color: 'var(--text-tertiary)', fontSize: 12 }}>{fmtDate(list[0].taken_at)}</span></div>
+              <div style={{ fontWeight: 700, fontSize: 14, flex: 1, cursor: folderView ? 'default' : 'pointer' }} title={folderView ? '' : 'Open this folder'}
+                onClick={() => { if (!folderView) { setFolderView(folderOf(list[0].path)); window.scrollTo(0, 0) } }}>📁 {name}{!folderView && <span style={{ color: 'var(--text-tertiary)' }}> ›</span>} <span style={{ fontWeight: 400, color: 'var(--text-tertiary)', fontSize: 12 }}>{fmtDate(list[0].taken_at)}</span></div>
               <button className="btn btn-sm" onClick={() => setSelected(s => { const n = new Set(s); const all = list.every(i => n.has(i.id)); list.forEach(i => all ? n.delete(i.id) : n.add(i.id)); return n })}>Tick all {list.length}</button>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 6 }}>
@@ -271,13 +299,18 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                 const on = selected.has(it.id), ok = usable(it)
                 return (
                   <div key={it.id} style={{ position: 'relative', aspectRatio: '1', borderRadius: 8, overflow: 'hidden', background: 'var(--bg-secondary)', outline: on ? '3px solid #EC4899' : 'none', cursor: 'pointer' }}
-                    onClick={() => openItem(it)}>
+                    onClick={e => {
+                      if (press.current === 'held') { press.current = null; return }
+                      if (e.shiftKey || (rangeMode && selected.size)) { e.preventDefault(); tick(it, true); return }
+                      openItem(it)
+                    }}
+                    onTouchStart={() => holdStart(it)} onTouchEnd={holdEnd} onTouchMove={holdEnd} onContextMenu={e => e.preventDefault()}>
                     {thumbs[it.path] ? <img src={thumbs[it.path]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                       : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 26 }}>{it.kind === 'video' ? '🎬' : '🖼'}</div>}
                     {it.kind === 'video' && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 14 }}>▶️</span>}
                     {it.status === 'unchecked' && it.face_count != null && it.face_count >= 0 && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 11, background: 'rgba(0,0,0,0.6)', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{it.face_count ? `👤 ${it.face_count}` : 'no faces'}</span>}
                     {it.status === 'checked' && <span style={{ position: 'absolute', bottom: 4, right: 4, fontSize: 12, background: ok ? '#1D9E75' : '#E24B4A', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{ok ? '✓' : '⚠'}</span>}
-                    <button onClick={e => { e.stopPropagation(); setSelected(s => { const n = new Set(s); n.has(it.id) ? n.delete(it.id) : n.add(it.id); return n }) }}
+                    <button onClick={e => { e.stopPropagation(); tick(it, e.shiftKey || rangeMode) }}
                       style={{ position: 'absolute', top: 4, left: 4, width: 28, height: 28, borderRadius: 14, border: '2px solid #fff', background: on ? '#EC4899' : 'rgba(0,0,0,0.35)', color: '#fff', fontSize: 14, padding: 0 }}>{on ? '✓' : ''}</button>
                   </div>
                 )
