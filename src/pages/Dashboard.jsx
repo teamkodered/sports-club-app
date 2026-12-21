@@ -18,7 +18,15 @@ const HOUSE_COLOURS = {
   'Dragon House': '#E24B4A', 'Super House': '#378ADD',
   'Ice House': '#1D9E75', 'Jet House': '#EF9F27',
 }
-const MEDALS = ['🥇','🥈','🥉','🎖️']
+const MEDAL_COLOURS = ['#F5C542', '#C0C7D0', '#CD7F32']   // gold, silver, bronze
+// 🏅 league position in the app's own icon style: medal for 1st-3rd, a numbered badge after that
+function Rank({ i }) {
+  if (i < 3) return <span style={{ position: 'relative', display: 'inline-flex', width: 26, height: 26, alignItems: 'center', justifyContent: 'center' }} aria-label={`Position ${i + 1}`}>
+    <KcIcon name="medal" size={24} color={MEDAL_COLOURS[i]} />
+    <b style={{ position: 'absolute', right: -3, bottom: -3, fontSize: 10, lineHeight: '14px', minWidth: 14, height: 14, borderRadius: 7, background: MEDAL_COLOURS[i], color: '#111', textAlign: 'center' }}>{i + 1}</b>
+  </span>
+  return <span aria-label={`Position ${i + 1}`} style={{ display: 'inline-flex', width: 22, height: 22, borderRadius: 11, border: '1.5px solid var(--border-strong, #3A434C)', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>{i + 1}</span>
+}
 
 export default function Dashboard() {
   const [showQuickEnquiry, setShowQuickEnquiry] = useState(false)
@@ -323,7 +331,7 @@ export default function Dashboard() {
             return (
               <div key={h.id} style={{ padding: '10px 16px', borderBottom: i < standings.length-1 ? '1px solid var(--border)' : 'none' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 5 }}>
-                  <span style={{ fontSize: 18, width: 24 }}>{MEDALS[i] || i+1}</span>
+                  <span style={{ width: 28, display: 'inline-flex', justifyContent: 'center' }}><Rank i={i} /></span>
                   <div style={{ flex: 1 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                       <span style={{ fontSize: 13, fontWeight: 600, color: colour }}>{h.name}</span>
@@ -353,7 +361,7 @@ export default function Dashboard() {
                 const colour = HOUSE_COLOURS[houseName] || '#888'
                 return (
                   <tr key={s.id}>
-                    <td style={{ width: 28, textAlign: 'center', fontSize: 16 }}>{MEDALS[i] || <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{i+1}</span>}</td>
+                    <td style={{ width: 28, textAlign: 'center', fontSize: 16 }}><Rank i={i} /></td>
                     <td>
                       <Link to={studentProfileLink(s)} style={{ fontSize: 13, fontWeight: 500, color: 'var(--text)', textDecoration: 'underline' }}>{m?.first_name} {m?.last_name}</Link>
                       <div style={{ fontSize: 10, color: colour }}>{houseName}</div>
@@ -414,7 +422,7 @@ export default function Dashboard() {
           <div style={{ marginBottom: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginBottom: 6 }}>
               {editTiles && <button type="button" className="btn btn-sm" onClick={() => setTilePrefs({ order: [], hidden: [] })}>Reset</button>}
-              <button type="button" className={`btn btn-sm${editTiles ? ' btn-primary' : ''}`} onClick={() => setEditTiles(v => !v)}>{editTiles ? '✓ Done' : '✏️ Edit tiles'}</button>
+              <button type="button" className={`btn btn-sm${editTiles ? ' btn-primary' : ''}`} onClick={() => setEditTiles(v => !v)}>{editTiles ? '✓ Done' : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><KcIcon name="pencil" size={14} color="#EF9F27" />Edit tiles</span>}</button>
             </div>
             {editTiles && <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 6 }}>✋ drag a tile to move it · 👁 hide or show it · saved for you on every device</div>}
             <div className="kc-dash-tiles" style={{ display: 'grid', gap: 8 }}>
