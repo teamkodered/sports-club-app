@@ -33,6 +33,7 @@ const ALL_COLUMNS = [
   { key: 'email',             label: 'Email',       sortable: true  },
   { key: 'phone',             label: 'Phone',       sortable: false },
   { key: 'joined_date',       label: 'Joined',      sortable: true  },
+  { key: 'signed_up',         label: 'Signed up',   sortable: true  },   // when their record was added (sign-up form / added in the app)
   { key: 'trained_for',       label: 'Trained (mo)',sortable: true  },
   { key: 'media',             label: 'Media',       sortable: true  },
   { key: 'house_points',      label: 'H pts',       sortable: true  },
@@ -224,6 +225,7 @@ export default function StudentDatabase() {
       case 'role':           return m?.role || ''
       case 'email':          return m?.email || ''
       case 'joined_date':    return m?.joined_date || ''
+      case 'signed_up':      return s.created_at || ''
       case 'trained_for':    return m?.joined_date ? Math.floor((Date.now()-new Date(m.joined_date))/(30*24*60*60*1000)) : 0
       case 'media':          return s.media_restriction || ''
       case 'house_points':   return s.house_points || 0
@@ -857,6 +859,7 @@ export default function StudentDatabase() {
                       case 'email':       return <td key={c.key} style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{m?.email?.includes('@kr-centre.placeholder') ? '—' : m?.email || '—'}</td>
                       case 'phone':       return <td key={c.key} style={{ fontSize: 12 }}>{m?.phone || '—'}</td>
                       case 'joined_date': return <td key={c.key} style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{m?.joined_date ? new Date(m.joined_date).toLocaleDateString('en-GB') : '—'}</td>
+                      case 'signed_up': return <td key={c.key} style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{s.created_at ? new Date(s.created_at).toLocaleDateString('en-GB') : '—'}</td>
                       case 'trained_for': return (
                         <td key={c.key} style={{ fontSize: 12, textAlign: 'center' }}>
                           {m?.joined_date ? Math.floor((Date.now()-new Date(m.joined_date))/(30*24*60*60*1000)) : '—'}
