@@ -4884,7 +4884,7 @@ export default function AthleteApp() {
       if (m && value) lines.push(`${value}${m[1] ? ` ${m[1]}` : ''}`)
       if (q === 'sleep' && d.efficiency) lines.push(`Efficiency ${d.efficiency}`)
       if (q === 'nutrition') { if (d.quality) lines.push(`Quality: ${d.quality}`); if (d.coffee) lines.push(`Coffee ×${d.coffee}`) }
-      if (q === 'screenFree') lines.push(d.hours || d.custom || 'Logged')
+      if (q === 'screenFree') lines.push((d.hours || d.custom || 'Logged') + (d.screenTime ? ` · 📱 ${d.screenTime} screen time` : ''))
       if (d.notes && !(q === 'journal' && (d.privateJournal || false))) lines.push(d.notes)
       return { value: value || 1, lines: lines.length ? lines : ['Logged'] }
     }
@@ -6099,6 +6099,29 @@ export default function AthleteApp() {
       return { data: d.data || [], error: d.error }
     }
     return { data: [], error: r.error }
+  }
+
+  // ── 📱 Screen free from a screenshot: Digital Wellbeing / Screen Time total read by the AI reader,
+  // turned into screen-free hours (24 - screen time). Typing it in still works as before.
+  const [stBusy, setStBusy] = useState(false), [stMsg, setStMsg] = useState('')
+  async function readScreenTime(file) {
+    if (!file) return
+    setStBusy(true); setStMsg('Reading your screen time…')
+    try {
+      const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file) })
+      const sc = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement('canvas')
+      c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+      const dataUrl = c.toDataURL('image/jpeg', 0.85)
+      const r = await fetch('/.netlify/functions/read-screen-time', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: dataUrl.split(',')[1] }) })
+      const out = await r.json().catch(() => ({}))
+      if (out.mins != null) {
+        const st = `${Math.floor(out.mins / 60)}h ${out.mins % 60}m`
+        const free = Math.max(0, Math.round((24 - out.mins / 60) * 2) / 2)
+        saveWellbeingField('screenFree', () => ({ hours: '', custom: `${free} hours`, screenTime: st, source: 'screenshot' }))
+        setStMsg(`📱 Read ${st} screen time${out.period === 'avg' ? ' (daily average)' : ''} → ${free} hrs screen free. Change it below if it's not right.`)
+      } else setStMsg(out.error || 'Couldn\u2019t read a total -- make sure the screenshot shows the screen time total, or type it in below.')
+    } catch { setStMsg('Could not read the screenshot -- try again or type it in.') }
+    setStBusy(false)
   }
 
   // ── 📷 Scan the scales: photo -> weight read by the AI reader (Netlify function), photo kept as proof ──
@@ -8476,6 +8499,15 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                         )}
                         {expandedHomeWb === 'screenFree' && (
                           <>
+                            <div style={{ marginBottom: 10 }}>
+                              <label className="btn btn-sm" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: stBusy ? 'wait' : 'pointer', border: '1px solid #0E9F6E', color: '#0E9F6E', fontWeight: 800 }}>
+                                {stBusy ? 'Reading…' : '📱 Upload screen time screenshot'}
+                                <input type="file" accept="image/*" hidden disabled={stBusy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; readScreenTime(f) }} />
+                              </label>
+                              <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>Android: Settings → Digital Wellbeing. iPhone: Settings → Screen Time. Best done at the end of the day.</div>
+                              {stMsg && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>{stMsg}</div>}
+                              {!stMsg && todaysWellbeing.screenFree?.screenTime && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 6 }}>📱 Screen time today: {todaysWellbeing.screenFree.screenTime}</div>}
+                            </div>
                             <div className="field"><label>Time off screen</label>
                               {(() => {
                                 const raw = String(todaysWellbeing.screenFree?.hours || todaysWellbeing.screenFree?.custom || '')

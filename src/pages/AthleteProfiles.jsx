@@ -4589,7 +4589,7 @@ export default function AthleteProfiles() {
       if (m && value) lines.push(`${value}${m[1] ? ` ${m[1]}` : ''}`)
       if (q === 'sleep' && d.efficiency) lines.push(`Efficiency ${d.efficiency}`)
       if (q === 'nutrition') { if (d.quality) lines.push(`Quality: ${d.quality}`); if (d.coffee) lines.push(`Coffee ×${d.coffee}`) }
-      if (q === 'screenFree') lines.push(d.hours || d.custom || 'Logged')
+      if (q === 'screenFree') lines.push((d.hours || d.custom || 'Logged') + (d.screenTime ? ` · 📱 ${d.screenTime} screen time` : ''))
       if (d.notes && !(q === 'journal' && (d.privateJournal || true))) lines.push(d.notes)
       return { value: value || 1, lines: lines.length ? lines : ['Logged'] }
     }
