@@ -66,6 +66,7 @@ import { useSyncedPreference } from '../hooks/useSyncedPreference.js'
 import { matchesSearch } from '../lib/searchMatch.js'
 import StudentProfile from '../components/students/StudentProfile.jsx'
 import { scoreAttendance } from '../lib/sessionTarget.js'
+import MediaLinks from '../components/shared/MediaLinks.jsx'
 import StretchPlayer from '../components/shared/StretchPlayer.jsx'
 import Registers from './Registers.jsx'
 import * as XLSXModule from 'xlsx'
@@ -6685,6 +6686,18 @@ export default function AthleteProfiles() {
     setNewNoteTitle('')
     setNewNoteShared(false)
     setSavingNote(false)
+  }
+
+  // 🎬 media linked to a note
+  async function saveNoteMedia(note, links) {
+    setNotesLog(prev => prev.map(n => n.id === note.id ? { ...n, media_links: links } : n))
+    const { error } = await supabase.from('athlete_notes_log').update({ media_links: links }).eq('id', note.id)
+    if (error) alert('Could not save the link: ' + error.message)
+  }
+  async function saveOpponentMedia(note, links) {
+    setOpponentNotes(prev => prev.map(n => n.id === note.id ? { ...n, media_links: links } : n))
+    const { error } = await supabase.from('opponent_notes').update({ media_links: links }).eq('id', note.id)
+    if (error) alert('Could not save the link: ' + error.message)
   }
 
   async function toggleNoteShared(note) {
@@ -14512,6 +14525,7 @@ export default function AthleteProfiles() {
                                     ) : (
                                       <p style={{ fontSize: 12, margin: 0, whiteSpace: 'pre-line' }}>{n.note_text}</p>
                                     )}
+                                    <MediaLinks links={n.media_links} onChange={l => saveOpponentMedia(n, l)} studentId={selected.id} opponent={name} text={n.note_text} date={n.created_at} canEdit={isAdmin} colour="#E24B4A" />
                                   </div>
                                 ))}
                                 <OpponentQuickNoteForm opponentName={name} onSave={(text, sharedFlag) => addOpponentNote(name, text, 'coach', sharedFlag)} showShareToggle />
@@ -14609,6 +14623,7 @@ export default function AthleteProfiles() {
                               {note.session_date && <span style={{ marginLeft: 6, color: '#E6B800' }}>📎 {new Date(note.session_date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}{note.session_label ? ` · ${note.session_label}` : ''}</span>}
                             </div>
                             <NoteText text={note.note_text} />
+                            <MediaLinks links={note.media_links} onChange={l => saveNoteMedia(note, l)} studentId={selected.id} text={note.note_text} date={note.session_date || note.logged_at} />
                           </div>
                           <button onClick={e => { e.stopPropagation(); deleteNote(note.id) }} title="Delete note"
                             style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 16, flexShrink: 0 }}>×</button>

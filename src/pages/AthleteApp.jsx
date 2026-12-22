@@ -1,5 +1,6 @@
 import { createPortal, flushSync } from 'react-dom'
 import SelfGratitudeCues, { GRATITUDE_FOCUS } from '../components/shared/SelfGratitudeCues.jsx'
+import MediaLinks from '../components/shared/MediaLinks.jsx'
 import StretchPlayer from '../components/shared/StretchPlayer.jsx'
 import RunPlanCard from '../components/shared/RunPlanCard.jsx'
 import { toSecs } from '../components/shared/MinSecInput.jsx'
@@ -1599,6 +1600,7 @@ export default function AthleteApp() {
   const [showTrainingTips, setShowTrainingTips] = useState(false), [tipIdx, setTipIdx] = useState(0)
   const [noteSession, setNoteSession] = useState(null)        // 📎 { date, classId, label } the new note is attached to
   const [noteSessionPick, setNoteSessionPick] = useState(false)
+  const [noteMedia, setNoteMedia] = useState([])               // 🎬 videos linked to the new note
   const [showFullscreenNoteComposer, setShowFullscreenNoteComposer] = useState(false)
   const [openNoteId, setOpenNoteId] = useState(null) // which existing note is open full-screen (view/edit), or null
   const [openNoteDraft, setOpenNoteDraft] = useState('')
@@ -2937,13 +2939,14 @@ export default function AthleteApp() {
     }
 
     const { data, error } = await supabase.from('athlete_notes_log')
-      .insert({ student_id: student.id, note_text: newNoteText.trim() || (mediaType === 'video' ? '🎬 Video note' : '📷 Scanned note'), logged_at: new Date().toISOString(), author_role: 'athlete', visible_to_athlete: true, media_storage_path: mediaStoragePath, media_type: mediaType , ...(noteSession ? { session_date: noteSession.date, class_id: noteSession.classId || null, session_label: noteSession.label } : {}) })
+      .insert({ student_id: student.id, note_text: newNoteText.trim() || (mediaType === 'video' ? '🎬 Video note' : '📷 Scanned note'), logged_at: new Date().toISOString(), author_role: 'athlete', visible_to_athlete: true, media_storage_path: mediaStoragePath, media_type: mediaType , ...(noteSession ? { session_date: noteSession.date, class_id: noteSession.classId || null, session_label: noteSession.label } : {}), ...(noteMedia.length ? { media_links: noteMedia } : {}) })
       .select().single()
     if (error) { alert('Error saving note: ' + error.message); setSavingNote(false); return }
     flashSaved('📝 Note added')
     setMyNotesLog(prev => [data, ...prev])
     setNewNoteText('')
     setNoteSession(null)
+    setNoteMedia([])
     clearPendingNoteMedia()
     setSavingNote(false)
   }
@@ -9806,6 +9809,8 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                         ) : (
                           <p style={{ fontSize: 12, margin: '2px 0 0', whiteSpace: 'pre-line' }}>{n.note_text}</p>
                         )}
+                        <MediaLinks links={n.media_links} canEdit={n.author_role === 'athlete'} colour="#E24B4A" studentId={student?.id} opponent={name} text={n.note_text} date={n.created_at}
+                          onChange={async l => { setOpponentNotes(prev => prev.map(x => x.id === n.id ? { ...x, media_links: l } : x)); const { error } = await supabase.from('opponent_notes').update({ media_links: l }).eq('id', n.id); if (error) alert('Could not save the link: ' + error.message) }} />
                       </div>
                     ))}
                   </div>
@@ -9965,6 +9970,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                         <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{note.media_type === 'video' ? '🎬 Video attached' : '📷 Photo attached'}</span>
                       )}
                       {note.session_date && <span style={{ display: 'block', fontSize: 11, color: '#E6B800', marginTop: 2 }}>📎 {note.session_label || 'Session'} · {fmtSessDay(note.session_date)}</span>}
+                      {note.media_links?.length > 0 && <span style={{ display: 'block', fontSize: 11, color: '#E6B800', marginTop: 2 }}>🎬 {note.media_links.length} video{note.media_links.length === 1 ? '' : 's'} linked</span>}
                     </div>
                     <button onClick={e => { e.stopPropagation(); deleteNote(note.id) }} title="Delete note"
                       style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 16, flexShrink: 0 }}>×</button>
@@ -10010,6 +10016,9 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
               <button type="button" aria-label="Remove session" onClick={() => setNoteSession(null)} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', fontSize: 18, cursor: 'pointer' }}>✕</button>
             </div>
           )}
+          <div style={{ marginBottom: 10 }}>
+            <MediaLinks links={noteMedia} onChange={setNoteMedia} studentId={student?.id} text={newNoteText} date={noteSession?.date || new Date().toISOString()} />
+          </div>
           {noteSessionPick && (
             <div style={{ maxHeight: '45vh', overflowY: 'auto', marginBottom: 10, padding: 8, borderRadius: 'var(--radius)', border: '1px solid var(--border-strong)', background: 'var(--bg-secondary)' }}>
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', margin: '2px 4px 8px' }}>Pick the session this note is about (last 3 weeks)</div>
@@ -10075,6 +10084,10 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                 <p style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 14 }}>Loading attachment…</p>
               )
             )}
+            <div style={{ marginBottom: 12 }}>
+              <MediaLinks links={note.media_links} canEdit={note.author_role !== 'coach'} studentId={student?.id} text={openNoteDraft || note.note_text} date={note.session_date || note.logged_at}
+                onChange={async l => { setMyNotesLog(prev => prev.map(x => x.id === note.id ? { ...x, media_links: l } : x)); const { error } = await supabase.from('athlete_notes_log').update({ media_links: l }).eq('id', note.id); if (error) alert('Could not save the link: ' + error.message) }} />
+            </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button className="btn" style={{ flex: 1, justifyContent: 'center' }} onClick={() => { setOpenNoteId(null); setOpenNoteMediaUrl(null) }}>Cancel</button>
               <button className="btn btn-primary" style={{ flex: 1, justifyContent: 'center' }} disabled={!openNoteDraft.trim() || savingNote}
