@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import FeesPanel, { FeesSales } from './FeesPanel.jsx'
+import WebShopCard from './WebShopCard.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
 
 // CRM -> Stock: stock levels, selling (discounts + coach commission), sales history with refunds,
@@ -97,6 +98,7 @@ function StockLevels({ items, onChanged, supplier, onSupplierChanged, isAdmin })
     <>
       <div className="stk-note">Stock value at cost: <b>{money(value)}</b> · tap a size to add a delivery or correct the count</div>
       {isAdmin && <SupplierUpload supplier={supplier} onDone={onSupplierChanged} />}
+      {isAdmin && <WebShopCard listDate={supplier?.updated} onSupplierChanged={onSupplierChanged} />}
       {items.filter(i => i.active).map(i => (
         <div key={i.id} className="card stk-item">
           <div className="stk-item-head"><b>{i.name}</b><span>{i.category || ''} · sells {money(i.sell_price)}</span></div>
@@ -434,12 +436,17 @@ function SupplierUpload({ supplier, onDone }) {
       return m ? { in_stock: m[1] === '1', description: m[2].replace(/""/g, '"').replace(/\*/g, '').replace(/\s+/g, ' ').trim(), code: m[3].trim(), qty: Math.round(parseFloat(m[4])) } : null
     }).filter(Boolean)
     if (!rows.length) return alert("That doesn't look like a Cimac stock list (in stock, description, code, quantity).")
+    const known = Object.keys(supplier?.map || {}).length
+    if (rows.length < known * 0.6 && !window.confirm(`This list only has ${rows.length} lines and we already know ${known} Cimac codes. Anything missing from it will show as out. Use it anyway?`)) return
     setBusy(true)
     const now = new Date().toISOString()
     for (let i = 0; i < rows.length; i += 500) {
       const { error } = await supabase.from('supplier_stock').upsert(rows.slice(i, i + 500).map(r => ({ ...r, updated_at: now })), { onConflict: 'code' })
       if (error) { setBusy(false); return alert('Could not upload: ' + error.message) }
     }
+    // anything Cimac has dropped from the list counts as out (it used to keep its old number)
+    const { error: dropErr } = await supabase.from('supplier_stock').update({ in_stock: false, qty: 0 }).lt('updated_at', now)
+    if (dropErr) { setBusy(false); return alert('List loaded, but items missing from it could not be marked as out: ' + dropErr.message) }
     setBusy(false); onDone?.()
     alert(`✓ Cimac stock updated -- ${rows.length} lines (${rows.filter(r => !r.in_stock || r.qty <= 0).length} out of stock at Cimac). Your own stock counts haven't changed.`)
   }

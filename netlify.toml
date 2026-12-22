@@ -58,3 +58,7 @@
 # 🟢 Google Drive: weekly check for new videos not yet added to athletes -- Monday 07:10 UTC (read-only in Drive)
 [functions."drive-new-videos"]
   schedule = "10 7 * * 1"
+
+# 🌐 krsportz.co.uk: Cimac's emailed stock list -> website stock, hourly (does nothing until connected; preview until switched to live)
+[functions."shop-stock-sync"]
+  schedule = "25 * * * *"
