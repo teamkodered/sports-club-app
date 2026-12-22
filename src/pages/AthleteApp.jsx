@@ -64,7 +64,7 @@ import ChessGame from '../components/shared/ChessGame.jsx'
 import GuidedSession from '../components/shared/GuidedSession.jsx'
 import VideoMeasureTool from '../components/shared/VideoMeasureTool.jsx'
 import PunchCountTool from '../components/shared/PunchCountTool.jsx'
-import { assignmentActiveOn, isPastAssignment, isFutureAssignment, askAssignmentDates, insertAssignment, endAssignment, setAssignmentDates, todayISO, fmtDMY } from '../lib/classAssignments.jsx'
+import { assignmentActiveOn, isPastAssignment, isFutureAssignment, askAssignmentDates, insertAssignment, endAssignment, setAssignmentDates, todayISO, fmtDMY, sortByDayTime } from '../lib/classAssignments.jsx'
 import { PDP_GOLD, pdpLinksFor, PdpNotes, PdpAddModal, pdpSectionKey, pdpLinkKey, pdpPillarForSection, pdpLinkForLine, pdpVisibleToAthlete, PDP_AREA_FOR_PILLAR } from '../components/shared/pdpLinks.jsx'
 import { newRunId, runKey, isSuicideTest, suicideMetres, SUICIDE_PRESETS, EffortSwitcher, SuicideInput, bigNums, OnOffBoxes } from '../components/shared/RunEfforts.jsx'
 import LeagueBoard from './LeagueBoard.jsx'
@@ -2263,7 +2263,7 @@ export default function AthleteApp() {
 
         supabase.from('student_class_assignments').select('*, classes(*)')
           .eq('student_id', s.id)
-          .then(({ data, error }) => { if (!error) setAssignedClasses(data || []) })
+          .then(({ data, error }) => { if (!error) setAssignedClasses(sortByDayTime(data || [])) })
 
         supabase.from('holidays').select('*').then(({ data }) => setHolidays(data || []))
 
@@ -3639,7 +3639,7 @@ export default function AthleteApp() {
     if (!dates) { setSavingClassAdd(false); return }
     const { data, error } = await insertAssignment({ student_id: student.id, class_id: addClassSelection, ...dates }, '*, classes(*)')
     if (error) { alert('Error adding class: ' + error.message); setSavingClassAdd(false); return }
-    setAssignedClasses(prev => [...prev, data])
+    setAssignedClasses(prev => sortByDayTime([...prev, data]))
     setShowAddClass(false)
     setAddClassSelection('')
     setSavingClassAdd(false)

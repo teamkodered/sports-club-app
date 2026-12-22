@@ -2557,3 +2557,10 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 /* 📚 Tactical study videos tile: with a focus set it fills the empty space beside the focus card; hidden when 'Other questions' is open */
 .neon-home .q-swipe:not(.kc-show-all) > .kc-study-pin { grid-column: 2; grid-row: 1; }
 .neon-home .q-swipe.kc-show-all > .kc-study-pin { order: 99; }
+
+/* Scrolling fix (Dec 2026): a sideways-swipe row (overflow-x: auto) also becomes a vertical scroller, and any few px of
+   overflow made the phone 'latch' up/down swipes onto it -- so the page wouldn't scroll when the swipe started on a panel.
+   Clip the vertical axis so up/down always scrolls the page. */
+.q-swipe, .opt-swipe,
+.neon-qpanel div[style*="flex-wrap: wrap"]:not(.opt-swipe):has(> .btn:nth-child(4)),
+.neon-qpanel div[style*="flex-wrap: wrap"]:not(.opt-swipe):has(> span:nth-child(4) > .btn) { overflow-y: hidden; }

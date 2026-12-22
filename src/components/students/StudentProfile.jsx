@@ -10,7 +10,7 @@ import MembershipFormView from '../shared/MembershipFormView.jsx'
 import { printMembershipForm } from '../../lib/printForm.jsx'
 import { useAuth } from '../../hooks/useAuth.jsx'
 import { supabase } from '../../lib/supabase.js'
-import { assignmentActiveOn, isPastAssignment, isFutureAssignment, askAssignmentDates, insertAssignment, endAssignment, setAssignmentDates, todayISO, fmtDMY } from '../../lib/classAssignments.jsx'
+import { assignmentActiveOn, isPastAssignment, isFutureAssignment, askAssignmentDates, insertAssignment, endAssignment, setAssignmentDates, todayISO, fmtDMY, sortByDayTime } from '../../lib/classAssignments.jsx'
 
 const HOUSE_COLOURS = { Phoenix: '#e24b4a', Titan: '#378add', Viper: '#1d9e75', Storm: '#ef9f27' }
 
@@ -172,7 +172,7 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
   async function loadAssignedClasses() {
     if (!localStudent?.id) return
     const { data } = await supabase.from('student_class_assignments').select('*, classes(*)').eq('student_id', localStudent.id)
-    setAssignedClasses(data || [])
+    setAssignedClasses(sortByDayTime(data || []))
   }
 
   async function addClassAssignment() {
@@ -183,7 +183,7 @@ export default function StudentProfile({ student, onClose, isAdmin, embedded = f
     if (!dates) { setSavingClassAdd(false); return }
     const { data, error } = await insertAssignment({ student_id: localStudent.id, class_id: addClassSelection, ...dates }, '*, classes(*)')
     if (error) { alert('Error adding class: ' + error.message); setSavingClassAdd(false); return }
-    setAssignedClasses(prev => [...prev, data])
+    setAssignedClasses(prev => sortByDayTime([...prev, data]))
     setAddingClass(false)
     setAddClassSelection('')
     setSavingClassAdd(false)

@@ -100,3 +100,10 @@ export async function endAssignment(id, end_date) {
 export async function setAssignmentDates(id, patch) {
   return supabase.from('student_class_assignments').update(patch).eq('id', id)
 }
+
+// Timetable order: Monday first, then by start time (day_of_week can be 'Monday' or 'Mon/Fri' -- first day counts)
+const DAY_ORDER = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+export function sortByDayTime(list) {
+  const d = c => { const i = DAY_ORDER.indexOf(String(c?.day_of_week || '').trim().slice(0, 3).toLowerCase()); return i < 0 ? 9 : i }
+  return [...(list || [])].sort((a, b) => { const A = a.classes || a, B = b.classes || b; return d(A) - d(B) || String(A.start_time || '').localeCompare(String(B.start_time || '')) })
+}
