@@ -1444,6 +1444,25 @@ function pdpCustomSectionsFrom(pdp) {
     return { key, label: meta.label || '📝 Section', colour: meta.colour || '#378ADD', coachOnly: false }
   }).filter(Boolean)
 }
+// PDP -> Maintain (Dec 2026): moving an item into a Maintain list earns the PDP points (once per
+// item -- remembered in pdp_notes.__maintain_awarded { text: 'YYYY-MM-DD' }) and logs a
+// "✅ Moved to Maintain" note the athlete can see, so their Notes keep a history of what they've
+// mastered. Moving the same item to Maintain again logs the note with "points already awarded on …".
+// Completing a Maintain item no longer gives points (it still logs "Completed PDP task").
+const isMaintainKey = k => !!k && String(k).endsWith('maintain')
+function stampMaintain(N, text) {
+  const A = { ...(N.__maintain_awarded || {}) }
+  const prev = A[text] || null
+  if (!prev) { A[text] = new Date().toISOString().slice(0, 10); N.__maintain_awarded = A }
+  return { first: !prev, awardedOn: prev }
+}
+async function afterMaintain({ studentId, text, stamp, award, onLogged }) {
+  const on = stamp.awardedOn ? new Date(stamp.awardedOn + 'T12:00:00').toLocaleDateString('en-GB') : ''
+  const note_text = `✅ Moved to Maintain: ${text}${stamp.first ? '' : ` (points already awarded on ${on})`}`
+  const { data } = await supabase.from('athlete_notes_log').insert({ student_id: studentId, note_text, author_role: 'coach', visible_to_athlete: true }).select().single()
+  if (data) onLogged?.(data)
+  if (stamp.first) await award?.('pdp_complete')
+}
 function buildPdpMoveRow(apData, studentId, fromKey, oldText, toKey, newText) {
   const N = { ...(apData?.pdp_notes || {}) }
   const from = N[fromKey] || []
@@ -1486,7 +1505,7 @@ function buildPdpMoveRow(apData, studentId, fromKey, oldText, toKey, newText) {
   return row
 }
 // Save an edit / move. Returns true when done.
-async function savePdpItemMove({ apData, setApData, studentId, fromKey, oldText, dest, text }) {
+async function savePdpItemMove({ apData, setApData, studentId, fromKey, oldText, dest, text, onAward, onLogged }) {
   if (!text) { alert('The note cannot be empty.'); return false }
   if (dest === '__notes_coach' || dest === '__notes_athlete') {
     const { error } = await supabase.from('athlete_notes_log').insert({ student_id: studentId, note_text: text, author_role: 'coach', visible_to_athlete: dest === '__notes_athlete' })
@@ -1496,12 +1515,14 @@ async function savePdpItemMove({ apData, setApData, studentId, fromKey, oldText,
     alert('That note is already in the chosen section.'); return false
   }
   const row = buildPdpMoveRow(apData, studentId, fromKey, oldText, dest, text)
+  const stamp = isMaintainKey(dest) && !isMaintainKey(fromKey) ? stampMaintain(row.pdp_notes, text) : null
   const { error } = await supabase.from('athlete_profiles').upsert(row, { onConflict: 'student_id' })
   if (error) { alert('Could not save: ' + error.message); return false }
   setApData(a => ({ ...a, ...row }))
+  if (stamp) await afterMaintain({ studentId, text, stamp, award: onAward, onLogged })
   return true
 }
-function PdpItemEditorModal({ editor, apData, setApData, studentId, onClose, onEditSection }) {
+function PdpItemEditorModal({ editor, apData, setApData, studentId, onClose, onEditSection, onAward, onLogged }) {
   const [draft, setDraft] = useState(editor.text)
   const [dest, setDest] = useState(editor.sectionKey)
   const [saving, setSaving] = useState(false)
@@ -1509,7 +1530,7 @@ function PdpItemEditorModal({ editor, apData, setApData, studentId, onClose, onE
   const labelFor = s => { const g = PDP_CATEGORY_GROUPS.find(g => g.keys.includes(s.key)); return g ? `${g.label} — ${s.label}` : s.label }
   const save = async () => {
     setSaving(true)
-    try { if (await savePdpItemMove({ apData, setApData, studentId, fromKey: editor.sectionKey, oldText: editor.text, dest, text: draft.trim() })) onClose() }
+    try { if (await savePdpItemMove({ apData, setApData, studentId, fromKey: editor.sectionKey, oldText: editor.text, dest, text: draft.trim(), onAward, onLogged })) onClose() }
     finally { setSaving(false) }
   }
   return (
@@ -1745,9 +1766,11 @@ function PDPTab({ apData, setApData, student, isAdmin, opponentNotes, onAddOppon
         [maintainKey]: [...(pdp[maintainKey] || []), item],
         [key]: current.filter(i => i !== item),
       }
+      const stamp = stampMaintain(updated, item)
       const { error } = await supabase.from('athlete_profiles').upsert({ student_id: student.id, pdp_notes: updated }, { onConflict: 'student_id' })
       if (error) { alert('Error moving to maintain: ' + error.message); return }
       setApData(a => ({ ...a, pdp_notes: updated }))
+      await afterMaintain({ studentId: student.id, text: item, stamp, award: onAwardHousePoints })
       return
     }
 
@@ -1765,7 +1788,7 @@ function PDPTab({ apData, setApData, student, isAdmin, opponentNotes, onAddOppon
   function openItemEditor(sectionKey, text) { setItemEditor({ sectionKey, text }) }
   function renderItemEditor() {
     if (!itemEditor) return null
-    return <PdpItemEditorModal key={itemEditor.sectionKey + itemEditor.text} editor={itemEditor} apData={apData} setApData={setApData} studentId={student.id}
+    return <PdpItemEditorModal key={itemEditor.sectionKey + itemEditor.text} editor={itemEditor} apData={apData} setApData={setApData} studentId={student.id} onAward={onAwardHousePoints}
       onClose={() => setItemEditor(null)} onEditSection={k => { const sec = [...PDP_SECTIONS, ...customSections].find(s => s.key === k); if (sec) startEdit(sec) }} />
   }
 
@@ -1778,7 +1801,7 @@ function PDPTab({ apData, setApData, student, isAdmin, opponentNotes, onAddOppon
     })
     if (err2) { alert('Error logging completed task: ' + err2.message); return }
     setApData(a => ({ ...a, pdp_notes: updated }))
-    onAwardHousePoints?.('pdp_complete')
+    // points were given when it moved to Maintain -- none here
   }
 
   // "What to do" (Check) notes can be sent to the athlete's timetable/
@@ -3454,7 +3477,7 @@ export default function AthleteProfiles() {
     const reasonLabels = {
       f2f_question: 'F2F question logged',
       checkin: 'Self check-in (app)',
-      pdp_complete: 'PDP task completed',
+      pdp_complete: 'PDP item moved to Maintain',
       pdp_calendar: 'PDP added to calendar',
     }
     const { data: s } = await supabase.from('students').select('members(houses(name))').eq('id', selected.id).single()
@@ -4475,9 +4498,11 @@ export default function AthleteProfiles() {
       const maintainKey = sectionKey.replace(/what_to_do$/, 'maintain')
       const ck = `__completed_${sectionKey}`
       const updated = { ...pdp, [sectionKey]: (pdp[sectionKey] || []).filter(i => i !== text), [maintainKey]: [...(pdp[maintainKey] || []), text], [ck]: (pdp[ck] || []).filter(i => i !== text) }
+      const stamp = stampMaintain(updated, text)
       const { error } = await supabase.from('athlete_profiles').upsert({ student_id: selected.id, pdp_notes: updated }, { onConflict: 'student_id' })
       if (error) { alert('Error: ' + error.message); return }
       setApData(a => ({ ...a, pdp_notes: updated }))
+      await afterMaintain({ studentId: selected.id, text, stamp, award: awardHousePoints, onLogged: n => setNotesLog(prev => [n, ...prev]) })
       return
     }
     if (sectionKey.endsWith('maintain')) {
@@ -4488,7 +4513,7 @@ export default function AthleteProfiles() {
       const { data: logged } = await supabase.from('athlete_notes_log').insert({ student_id: selected.id, note_text: `Completed PDP task: ${text}`, author_role: 'coach', visible_to_athlete: true }).select().single()
       if (logged) setNotesLog(prev => [logged, ...prev])
       setApData(a => ({ ...a, pdp_notes: updated }))
-      awardHousePoints?.('pdp_complete')
+      // points were given when it moved to Maintain -- none here
     }
   }
   const [homePdpEditor, setHomePdpEditor] = useState(null) // { sectionKey, text }
@@ -10777,7 +10802,7 @@ export default function AthleteProfiles() {
                         if (data && selected?.id === hrrRunFor.id) setF2fData(data)
                       }} />
                   )}
-                  {homePdpEditor && selected && <PdpItemEditorModal key={homePdpEditor.sectionKey + homePdpEditor.text} editor={homePdpEditor} apData={apData} setApData={setApData} studentId={selected.id} onClose={() => setHomePdpEditor(null)} />}
+                  {homePdpEditor && selected && <PdpItemEditorModal key={homePdpEditor.sectionKey + homePdpEditor.text} editor={homePdpEditor} apData={apData} setApData={setApData} studentId={selected.id} onAward={awardHousePoints} onLogged={n => setNotesLog(prev => [n, ...prev])} onClose={() => setHomePdpEditor(null)} />}
                   <PdpAddModal key={pdpAddTarget ? `${pdpAddTarget.q}:${pdpAddTarget.item}` : "none"} target={pdpAddTarget} options={pdpAddTarget && !pdpAddTarget.item ? ((pdpQuestionCatalog(pdpAddTarget.pillar) || []).find(x => x.q === pdpAddTarget.q)?.items || []) : []} onClose={() => setPdpAddTarget(null)} onSave={addToPdp} />
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10, marginBottom: 8 }}>
                     <div className="card neon-stat" style={{ textAlign: 'center', padding: '10px 4px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, background: 'var(--bg-secondary)' }}>

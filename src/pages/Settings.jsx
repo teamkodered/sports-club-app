@@ -288,7 +288,7 @@ export default function Settings() {
       { key: 'full_checkin', label: 'Full check-in bonus (checked in, weighed in, weighed out, checked out)' },
       { key: 'pdp_focus', label: "🎯 Today's PDP focus action done (one a day)" },
       { key: 'pdp_day', label: '✓ PDP done for today (one a day)' },
-      { key: 'pdp_complete', label: 'Each PDP task completed (ticked off as done / completed)' },
+      { key: 'pdp_complete', label: 'Each PDP item moved to Maintain (once per item -- completing a Maintain item gives no points)' },
       { key: 'target_week', label: 'Bonus for hitting a section’s whole weekly target (once per section per week)' },
       { key: 'pdp_calendar', label: 'PDP note sent to calendar' },
       { key: 'sweep_task', label: '🧹 Each Sweep the sheds task completed (once per task)' },

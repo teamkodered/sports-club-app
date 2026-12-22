@@ -2806,7 +2806,7 @@ export default function AthleteApp() {
       full_checkin: 'Full check-in',
       f2f_focus: 'F2F question logged',
       pdp_day: 'PDP done for today',
-      pdp_complete: 'PDP task completed',
+      pdp_complete: 'PDP item moved to Maintain',
       pdp_calendar: 'PDP added to calendar',
       target_week: 'Weekly target hit',
       sweep_task: 'Sweep the sheds task done',
