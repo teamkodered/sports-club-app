@@ -76,8 +76,9 @@ async function client() {
 function takenAt(f) {
   const t = f.media_info?.metadata?.time_taken
   if (t) return t
-  const m = f.name.match(/(20\d{2}|19\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])/)
-  if (m) return `${m[1]}-${m[2]}-${m[3]}T12:00:00Z`
+  // phone names like 20261218_201227 or "2026-12-18 20.12.27" carry the time too (used to match the class)
+  const m = f.name.match(/(20\d{2}|19\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:[ _\-T.]+([01]\d|2[0-3])[.\-:]?([0-5]\d)[.\-:]?([0-5]\d))?/)
+  if (m) return m[4] ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}` : `${m[1]}-${m[2]}-${m[3]}T12:00:00Z`
   return f.client_modified || null
 }
 

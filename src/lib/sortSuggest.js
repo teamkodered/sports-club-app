@@ -49,11 +49,22 @@ function brandOfClass(c, people, isKr) {
   return people.length >= 3 && kr / people.length >= 0.6 ? 'KR' : 'PKA'
 }
 
+// the time a file was taken: from the index, or -- when the index only knew the date (12:00) -- from a
+// phone-style name like 20261218_201227
+function whenTaken(it) {
+  const name = String(it.name || '')
+  const m = name.match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[ _\-T.]+([01]\d|2[0-3])[.\-:]?([0-5]\d)[.\-:]?([0-5]\d)/)
+  const t = it.taken_at ? new Date(it.taken_at) : null
+  if (m && (!t || (t.getUTCHours() === 12 && t.getUTCMinutes() === 0 && t.getUTCSeconds() === 0))) return new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`)
+  return t
+}
+
 export function suggestSort(it, ctx) {
   const name = String(it.name || it.path?.split('/').pop() || '')
+  const when = whenTaken(it)
   const text = `${it.path || ''}`.toLowerCase()
   const isVideo = it.kind === 'video'
-  const d = it.taken_at ? day(it.taken_at) : null
+  const d = when ? day(when) : null
   const year = d ? d.slice(0, 4) : 'Undated'
   const ym = d ? d.slice(0, 7) : 'Undated'
   const why = []
@@ -71,21 +82,26 @@ export function suggestSort(it, ctx) {
   }
   // 2. grading list that day
   if (!type && d && ctx.grading?.[d]) { brand = ctx.grading[d]; type = 'Grading'; sure = true; why.push('🥋 Grading that day') }
-  // 3. which class was on (register), ±60 min for camera clocks
+  // 3. which class was on (register): a class running at that minute first, else the nearest within an hour
   if (d && ctx.att?.[d]) {
-    const m = mins(it.taken_at)
-    const rows = ctx.att[d].filter(a => a.classes?.start_time && m >= toMin(a.classes.start_time) - 60 && m <= toMin(a.classes.end_time || a.classes.start_time) + 60)
-    if (rows.length) {
-      const cls = rows[0].classes
-      people = [...new Set(rows.filter(r => r.classes?.name === cls.name).map(r => r.student_id))]
+    const m = mins(when)
+    const byClass = {}
+    ctx.att[d].forEach(a => { if (a.classes?.start_time) (byClass[`${a.classes.name}|${a.classes.start_time}`] ||= { c: a.classes, ids: [] }).ids.push(a.student_id) })
+    const fit = Object.values(byClass).map(x => {
+      const s0 = toMin(x.c.start_time), e0 = toMin(x.c.end_time || x.c.start_time) || s0 + 60
+      return { ...x, miss: m >= s0 && m <= e0 ? 0 : Math.min(Math.abs(m - s0), Math.abs(m - e0)) }
+    }).filter(x => x.miss <= 60).sort((a, b) => a.miss - b.miss || b.ids.length - a.ids.length)
+    if (fit.length) {
+      const best = fit[0]
+      people = [...new Set(best.ids)]
       if (!type) {
-        brand = brandOfClass(cls, people, ctx.isKr || {}); type = 'Training'; sure = true
-        why.push(`🕒 ${cls.name} class (${people.length} on the register)`)
+        brand = brandOfClass(best.c, people, ctx.isKr || {}); type = 'Training'; sure = true
+        why.push(`🕒 ${best.c.name} ${String(best.c.start_time).slice(0, 5)} class (${people.length} on the register)`)
       }
     }
   }
   // 4. Class Champ belts that day (photos)
-  if (d && ctx.champs?.[d] && !isVideo && (!type || type === 'Training')) { type = 'Class Champs'; brand = brand || 'PKA'; sure = true; why.push('🏅 Class Champ belts awarded that day') }
+  if (d && ctx.champs?.[d] && !isVideo && (!type || (type === 'Training' && brand === 'PKA'))) { type = 'Class Champs'; brand = brand || 'PKA'; sure = true; why.push('🏅 Class Champ belts awarded that day') }
   // 5. words in the file / folder name
   const words = [
     [/spar/, 'Sparring'], [/bout|fight|final|semi|quarter|ring\b/, 'Bouts'], [/grading/, 'Grading'],
