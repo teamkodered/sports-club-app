@@ -2564,3 +2564,9 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
 .q-swipe, .opt-swipe,
 .neon-qpanel div[style*="flex-wrap: wrap"]:not(.opt-swipe):has(> .btn:nth-child(4)),
 .neon-qpanel div[style*="flex-wrap: wrap"]:not(.opt-swipe):has(> span:nth-child(4) > .btn) { overflow-y: hidden; }
+
+/* Scrolling fix 2 (Dec 2026): 'overflow-x: hidden' quietly turns an element into an up/down scroll box too, so a swipe
+   that started on an open section got caught by the section instead of moving the page. 'clip' hides the sideways
+   overflow without making a scroll box. (Older phones fall back to the line above.) */
+body.kc-bh.kc-bh-open .neon-pillar-quad, body.kc-bh.kc-bh-open .neon-foundation-wrap { overflow-x: clip; }
+html.is-app body { overflow-x: clip; }
