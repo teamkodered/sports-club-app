@@ -3361,6 +3361,9 @@ export default function AthleteProfiles() {
   const [pendingNoteDelete, setPendingNoteDelete] = useState(null) // note object while its undo window is open, or null
   const pendingNoteDeleteRef = useRef(null)
   const [newNoteText, setNewNoteText] = useState('')
+  // 📎 attach a logged note to one of the athlete's sessions (shows on that session's CCTV footage)
+  const [noteSessions, setNoteSessions] = useState([])   // [{ key, date, classId, label }]
+  const [newNoteSession, setNewNoteSession] = useState('')
   const [newNoteTitle, setNewNoteTitle] = useState('')
   const [newNoteShared, setNewNoteShared] = useState(false)
   const [editingNoteId, setEditingNoteId] = useState(null) // athlete_notes_log.id being edited, or null
@@ -6609,6 +6612,26 @@ export default function AthleteProfiles() {
     'Physical':     'physical_notes',
   }
 
+  useEffect(() => {
+    setNewNoteSession(''); setNoteSessions([])
+    if (!selected?.id) return
+    const since = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10)
+    supabase.from('attendance').select('session_date, class_id, classes(name, start_time)').eq('student_id', selected.id).gte('session_date', since)
+      .order('session_date', { ascending: false }).limit(200)
+      .then(({ data }) => {
+        const seen = new Set(), out = []
+        for (const a of data || []) {
+          const key = `${a.session_date}|${a.class_id || ''}`
+          if (seen.has(key)) continue
+          seen.add(key)
+          const day = new Date(a.session_date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+          const label = a.classes ? `${a.classes.name} ${String(a.classes.start_time || '').slice(0, 5)}`.trim() : 'Check-in'
+          out.push({ key, date: a.session_date, classId: a.class_id || null, label, text: `${day} · ${label}` })
+        }
+        setNoteSessions(out)
+      }, () => setNoteSessions([]))
+  }, [selected?.id])
+
   async function addNote() {
     if (!newNoteText.trim()) return
     setSavingNote(true)
@@ -6616,10 +6639,12 @@ export default function AthleteProfiles() {
     // clear first line instead, rather than needing a schema change.
     const fullText = newNoteTitle.trim() ? `${newNoteTitle.trim()}\n${newNoteText.trim()}` : newNoteText.trim()
     const { data, error } = await supabase.from('athlete_notes_log')
-      .insert({ student_id: selected.id, note_text: fullText, author_role: 'coach', visible_to_athlete: newNoteShared })
+      .insert({ student_id: selected.id, note_text: fullText, author_role: 'coach', visible_to_athlete: newNoteShared,
+        ...(() => { const ss = noteSessions.find(x => x.key === newNoteSession); return ss ? { session_date: ss.date, class_id: ss.classId, session_label: ss.label } : {} })() })
       .select('*').single()
     if (error) { alert('Error saving note: ' + error.message); setSavingNote(false); return }
     setNotesLog(prev => [data, ...prev])
+    setNewNoteSession('')
     setNewNoteText('')
     setNewNoteTitle('')
     setNewNoteShared(false)
@@ -14423,6 +14448,13 @@ export default function AthleteProfiles() {
                     <input type="checkbox" checked={newNoteShared} onChange={e => setNewNoteShared(e.target.checked)} style={{ width: 14, height: 14 }} />
                     Share with athlete (private/coach-only by default)
                   </label>
+                  {/* 📎 attach to a session -- the note then shows with that session's CCTV clips (📝 Noted) */}
+                  <select value={newNoteSession} onChange={e => setNewNoteSession(e.target.value)} aria-label="Attach to a session"
+                    style={{ width: '100%', marginTop: 8, padding: '8px 10px', border: `1px solid ${newNoteSession ? '#E6B800' : 'var(--border-strong)'}`, borderRadius: 'var(--radius)', fontSize: 14, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
+                    <option value="">📎 Attach to a session (optional)</option>
+                    {noteSessions.map(x => <option key={x.key} value={x.key}>{x.text}</option>)}
+                  </select>
+                  {!noteSessions.length && <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 4 }}>No sessions attended in the last 90 days.</div>}
                 </div>
 
                 <div className="card" style={{ cursor: 'pointer', marginBottom: notesLog.length > 0 && showNotesList ? 10 : 0 }} onClick={() => setShowNotesList(v => !v)}>
@@ -14464,6 +14496,7 @@ export default function AthleteProfiles() {
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 4 }}>
                               {new Date(note.logged_at).toLocaleDateString('en-GB')} · {new Date(note.logged_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}
+                              {note.session_date && <span style={{ marginLeft: 6, color: '#E6B800' }}>📎 {new Date(note.session_date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}{note.session_label ? ` · ${note.session_label}` : ''}</span>}
                             </div>
                             <NoteText text={note.note_text} />
                           </div>
