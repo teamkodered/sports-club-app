@@ -108,6 +108,7 @@ export function athleteMetrics(id, D) {
   const attDays = new Set(att.map(r => r.session_date)).size
   out.attendance = { sessions, days: attDays, due, done: sc.done, holidayAttended: sc.holidayAttended, holidaySessions: sc.holidaySessions, linked: sc.linked, pct: sc.due ? Math.min(100, Math.round(sc.done / sc.due * 100)) : null, weeks: Math.max(1, days.length / 7) }
   out.attendance.perWeek = r1(sessions / out.attendance.weeks)
+  out.attendance.duePerWeek = r1(due / out.attendance.weeks)   // timetabled sessions a week (linked count once, holidays per toggle)
 
   // Fit II Fight logging
   const f2f = D.f2f[id] || []
@@ -221,7 +222,7 @@ export function teamTotals(list) {
     rhr: avgOf(L.map(m => m.wear.rhr)), recovery: avgOf(L.map(m => m.wear.recovery)), steps: (() => { const a = L.map(m => m.wear.steps).filter(v => v != null); return a.length ? Math.round(avg(a)) : null })(),
     wearables: L.filter(m => m.wear.days > 0).length,
     vo2: avgOf(L.map(m => m.key.vo2)), at: avgOf(L.map(m => m.key.at)),
-    perWeek: avgOf(L.map(m => m.attendance.perWeek)),
+    perWeek: avgOf(L.map(m => m.attendance.perWeek)), duePerWeek: avgOf(L.filter(m => m.attendance.due).map(m => m.attendance.duePerWeek)),
     weighIns: sum(m => m.weight.weighIns), avgLoss: avgOf(L.map(m => m.weight.avgLoss)),
     mtpB: avgOf(L.map(m => m.mtp.boxing?.avg)), mtpK: avgOf(L.map(m => m.mtp.kickboxing?.avg)),
     bouts: sum(m => m.bouts?.inRange), upcoming: sum(m => m.bouts?.upcoming),

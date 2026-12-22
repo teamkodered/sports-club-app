@@ -66,7 +66,7 @@ export function ReportBody({ m, prev = null, mode = 'coach', share = {}, onShare
         </button>}
         <div style={grid}>
           <Stat label="Attendance" value={A.pct != null ? `${A.pct}%` : '—'} sub={A.due ? `${A.done} of ${A.due} sessions${A.linked ? ' · 🔗 linked count once' : ''}` : 'No timetable set'} colour="#2F6BFF" delta={dl(x => x.attendance.pct, '%')} />
-          <Stat label="Sessions" value={A.sessions} sub={`${A.perWeek} a week`} delta={dl(x => x.attendance.sessions)} />
+          <Stat label="Sessions" value={A.sessions} sub={`${A.perWeek} a week${A.duePerWeek ? ` of ${A.duePerWeek} timetabled` : ''}`} delta={dl(x => x.attendance.sessions)} />
           <Stat label="Days in" value={A.days} />
           <Stat label="🏖 On holiday" value={A.holidayAttended || 0} sub={`${A.holidaySessions || 0} holiday session${A.holidaySessions === 1 ? '' : 's'} · ${inclHol ? 'counted' : 'left out'}`} />
         </div>
