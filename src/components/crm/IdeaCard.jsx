@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
-import { BRANDS } from '../../lib/postIdeas.js'
+import { BRANDS, FREQ_LABEL } from '../../lib/postIdeas.js'
 import { suggestForIdea } from '../../lib/postMedia.js'
 import { dbx, TagPeople } from './MediaLibrary.jsx'
 import { postName } from '../../lib/postIdeas.js'
@@ -97,18 +97,19 @@ function IdeaMedia({ idea, chosen, setChosen, students }) {
   )
 }
 
-export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphic, onCopy, copied }) {
+export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphic, onCopy, copied, onFreq }) {
   const [open, setOpen] = useState(false)
   const [cap, setCap] = useState(false)
   const [chosen, setChosen] = useState([])
   const count = i.people?.length || 0
   const summary = [count ? `${count} ${count === 1 ? 'person' : 'people'}` : '', i.hidden ? `${i.hidden} named only` : '', i.mix || ''].filter(Boolean).join(' · ')
   return (
-    <div className="card" style={{ padding: 14, marginBottom: 10, opacity: i.planned ? 0.55 : 1, borderLeft: `4px solid ${BRANDS[i.brand]?.colour || '#888'}` }}>
+    <div className="card" style={{ padding: 14, marginBottom: 10, opacity: i.planned || i.freq === 'off' ? 0.55 : 1, borderLeft: `4px solid ${BRANDS[i.brand]?.colour || '#888'}` }}>
       <div onClick={() => setOpen(o => !o)} style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', cursor: 'pointer' }}>
         <span style={{ fontSize: 13, color: 'var(--text-tertiary)', width: 12 }}>{open ? '▾' : '▸'}</span>
         <div style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>{i.icon} {i.title}</div>
         {i.planned && <span style={{ fontSize: 12, color: '#1D9E75' }}>✓ In calendar</span>}
+        {i.type === 'plan' && onFreq && <button className="btn btn-sm" title="How often this idea comes back — press to change" onClick={e => { e.stopPropagation(); onFreq() }}>{FREQ_LABEL[i.freq] || FREQ_LABEL.monthly}</button>}
         <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{i.mix ? '' : fmt(i.date)}</span>
       </div>
       {!open && summary && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 2, marginLeft: 20 }}>{summary}</div>}
@@ -127,7 +128,9 @@ export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphi
           <button className="btn btn-sm" onClick={() => onPreview(chosen)}>👁 Preview</button>
           <button className="btn btn-sm" onClick={onCopy}>{copied ? '✓ Copied' : 'Copy caption'}</button>
           <button className="btn btn-sm" onClick={onGraphic}>🎨 Graphic</button>
+          {i.type === 'plan' && onFreq && <button className="btn btn-sm" title="How often this idea comes back — press to change" onClick={onFreq}>{FREQ_LABEL[i.freq] || FREQ_LABEL.monthly}</button>}
           {i.planned ? <span style={{ fontSize: 13, color: '#1D9E75', alignSelf: 'center' }}>✓ In calendar</span>
+            : i.freq === 'off' ? <span style={{ fontSize: 13, color: 'var(--text-tertiary)', alignSelf: 'center' }}>⏸ Off — press the frequency button to turn it back on</span>
             : <button className="btn btn-sm btn-primary" onClick={() => onPlan(chosen)}>📅 Add to calendar{chosen.length ? ` with ${chosen.length} picture${chosen.length === 1 ? '' : 's'}` : ''}</button>}
         </div>
       </>}

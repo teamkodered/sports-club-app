@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { fetchAll } from '../../lib/fetchAll.js'
-import { loadPostIdeas, postName, consentOk, BRANDS } from '../../lib/postIdeas.js'
+import { loadPostIdeas, postName, consentOk, BRANDS, FREQS } from '../../lib/postIdeas.js'
 import PostGraphic from './PostGraphic.jsx'
 import MediaLibrary from './MediaLibrary.jsx'
 import PostLook from './PostLook.jsx'
@@ -24,6 +24,15 @@ export default function PostsPanel() {
   const [missingSql, setMissingSql] = useState(false)
   const [days, setDays] = useState(30)
   const [ideas, setIdeas] = useState(null)
+  // 📋 content-plan idea frequency: press to go weekly → every 2 weeks → monthly → every 3 months → off
+  async function cycleFreq(idea) {
+    const next = FREQS[(FREQS.indexOf(idea.freq || 'monthly') + 1) % FREQS.length]
+    const { data: cur } = await supabase.from('settings').select('value').eq('key', 'plan_frequency').maybeSingle()
+    const value = { ...(cur?.value || {}), [idea.slug]: next }
+    const { error } = await supabase.from('settings').upsert({ key: 'plan_frequency', value }, { onConflict: 'key' })
+    if (error) return alert('Not saved: ' + error.message)
+    try { setIdeas(await loadPostIdeas(days)) } catch { /* keep the list */ }
+  }
   const [showPlanned, setShowPlanned] = useState(false)
   const [posts, setPosts] = useState([])
   const [moments, setMoments] = useState([])
@@ -140,7 +149,7 @@ export default function PostsPanel() {
           {ideas === null && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Finding things to post…</div>}
           {ideas && shownIdeas.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing new in this period. Try a longer period, or add your own post in the Calendar.</div>}
           {shownIdeas.filter(i => i.type !== 'plan').map(i => (
-            <IdeaCard key={i.key} i={i} students={students} copied={copied === i.key}
+            <IdeaCard key={i.key} i={i} students={students} onFreq={() => cycleFreq(i)} copied={copied === i.key}
               onPlan={ids => planIdea(i, ids)}
               onCopy={() => { copyText(i.caption); flash(i.key) }}
               onPreview={ids => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: ids, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
@@ -152,7 +161,7 @@ export default function PostsPanel() {
             </div>
           )}
           {shownIdeas.filter(i => i.type === 'plan').map(i => (
-            <IdeaCard key={i.key} i={i} students={students} copied={copied === i.key}
+            <IdeaCard key={i.key} i={i} students={students} onFreq={() => cycleFreq(i)} copied={copied === i.key}
               onPlan={ids => planIdea(i, ids)}
               onCopy={() => { copyText(i.caption); flash(i.key) }}
               onPreview={ids => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: ids, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}

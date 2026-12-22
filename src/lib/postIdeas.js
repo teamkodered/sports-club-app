@@ -202,19 +202,84 @@ export async function loadPostIdeas(days = 30) {
     })
   }
 
+  // 📊 Round-ups: last month (all month long) and the year (December and January). Numbers only, no names.
+  const now = new Date()
+  const lastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+  const lmFrom = isoDay(lastMonth), lmTo = isoDay(new Date(now.getFullYear(), now.getMonth(), 0))
+  const lmName = lastMonth.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+  try {
+    const m = await roundUp(lmFrom, lmTo)
+    if (m.any) add({
+      key: `roundup:${lmFrom.slice(0, 7)}`, type: 'roundup', icon: '📊', date: lmTo, brand: 'KR', people: [], hidden: 0, allowEmpty: true,
+      title: `${lmName} round-up`, headline: `${lastMonth.toLocaleDateString('en-GB', { month: 'long' })} round-up`, subline: m.lines.slice(0, 3).join(' · '),
+      note: 'Numbers come from the app. Add a photo or two from the month.',
+      caption: `That's a wrap on ${lmName}! 📊\n\n${m.lines.map(l => '✅ ' + l).join('\n')}\n\nThank you to every athlete, parent and coach. On to the next one! 💪\n\n${TAGS}`,
+    })
+  } catch { /* round-ups are optional */ }
+  const ry = now.getMonth() === 11 ? now.getFullYear() : now.getMonth() === 0 ? now.getFullYear() - 1 : null
+  if (ry) {
+    try {
+      const y = await roundUp(`${ry}-01-01`, `${ry}-12-31`)
+      if (y.any) add({
+        key: `roundup:${ry}`, type: 'roundup', icon: '🎆', date: `${ry}-12-31`, brand: 'KR', people: [], hidden: 0, allowEmpty: true,
+        title: `${ry} — the year in numbers`, headline: `${ry} in numbers`, subline: y.lines.slice(0, 3).join(' · '),
+        note: 'Registers in the app only go back to July 2026, so session numbers are from then. Pair it with the awards post.',
+        caption: `What a year! ${ry} in numbers 🎆\n\n${y.lines.map(l => '🔥 ' + l).join('\n')}\n\nThank you for being part of the KR family. Here's to next year! 🥂\n\n${TAGS}`,
+      })
+    } catch { /* optional */ }
+  }
+
   ideas.sort((a, b) => String(b.date).localeCompare(String(a.date)))
-  const month = todayIso.slice(0, 7)
-  return [...ideas, ...PLAN_IDEAS.map(i => ({
-    ...i, key: `plan:${i.slug}:${month}`, type: 'plan', date: todayIso, people: [], hidden: 0, allowEmpty: true,
-    caption: `${i.caption}\n\n${TAGS}`, planned: plannedKeys.has(`plan:${i.slug}:${month}`),
-  }))]
+  // 📋 content-plan ideas come back on their own frequency (weekly / fortnightly / monthly / quarterly / off)
+  const { data: fq } = await supabase.from('settings').select('value').eq('key', 'plan_frequency').maybeSingle()
+  const freqs = fq?.value || {}
+  return [...ideas, ...PLAN_IDEAS.map(i => {
+    const freq = freqs[i.slug] || i.freq || 'monthly'
+    const key = `plan:${i.slug}:${periodKey(freq, today)}`
+    return { ...i, key, freq, type: 'plan', date: todayIso, people: [], hidden: 0, allowEmpty: true,
+      caption: `${i.caption}\n\n${TAGS}`, planned: plannedKeys.has(key) }
+  }).sort((a, b) => (a.freq === 'off') - (b.freq === 'off'))]
+}
+
+export const FREQS = ['weekly', 'fortnightly', 'monthly', 'quarterly', 'off']
+export const FREQ_LABEL = { weekly: '🔁 Weekly', fortnightly: '🔁 Every 2 weeks', monthly: '🔁 Monthly', quarterly: '🔁 Every 3 months', off: '⏸ Off' }
+function periodKey(freq, d) {
+  const monday = new Date(d); monday.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  const wk = Math.floor(monday.getTime() / (7 * 864e5))
+  if (freq === 'weekly') return isoDay(monday)
+  if (freq === 'fortnightly') return `f${Math.floor(wk / 2)}`
+  if (freq === 'quarterly') return `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`
+  return isoDay(d).slice(0, 7)
+}
+
+// Numbers for a round-up post between two dates (inclusive). Counts only, so no consent issue.
+async function roundUp(from, to) {
+  const toEnd = to + 'T23:59:59'
+  const cnt = async q => { const { count, error } = await q; return error ? 0 : count || 0 }
+  const [sessions, belts, champs, joined, comps] = await Promise.all([
+    cnt(supabase.from('attendance').select('*', { count: 'exact', head: true }).eq('present', true).gte('session_date', from).lte('session_date', to)),
+    cnt(supabase.from('grading_expressions').select('*', { count: 'exact', head: true }).gte('grading_date', from).lte('grading_date', to)),
+    cnt(supabase.from('points_log').select('*', { count: 'exact', head: true }).eq('point_type', 'Class Champ').gte('awarded_at', from).lte('awarded_at', toEnd)),
+    cnt(supabase.from('members').select('id', { count: 'exact', head: true }).gte('joined_date', from).lte('joined_date', to)),
+    supabase.from('fixtures').select('id, title').gte('date', from).lte('date', to),
+  ])
+  const compList = (comps.data || []).filter(c => c.title)
+  let compAthletes = 0
+  if (compList.length) compAthletes = new Set(((await supabase.from('fixture_athletes').select('student_id').in('fixture_id', compList.map(c => c.id))).data || []).map(r => r.student_id)).size
+  const lines = []
+  if (sessions) lines.push(`${sessions.toLocaleString()} training sessions attended`)
+  if (joined) lines.push(`${joined} new ${joined === 1 ? 'member' : 'members'} welcomed`)
+  if (belts) lines.push(`${belts} new ${belts === 1 ? 'belt' : 'belts'} at gradings`)
+  if (champs) lines.push(`${champs} Class Champ ${champs === 1 ? 'belt' : 'belts'} won`)
+  if (compList.length) lines.push(`${compList.length} ${compList.length === 1 ? 'competition' : 'competitions'}${compAthletes ? ` with ${compAthletes} athletes competing` : ''}`)
+  return { lines, any: lines.length > 0 }
 }
 
 // 📋 Evergreen ideas from the club's content plan (PKA Social media plan.xlsx). Mix: ⅓ promote, ⅓ interact, ⅓ share.
 // No people are named, so there's nothing to consent-check here -- but any photo/video used still is.
 export const PLAN_IDEAS = [
-  { slug: 'tonights-session', mix: 'Share', icon: '🎬', brand: 'KR', title: 'Short clip of tonight’s session', headline: 'Tonight’s session', subline: 'KR Centre', note: 'A 10–20 s clip from tonight. Check who’s in it.', caption: 'Tonight’s session 🔥 This is what it’s all about.' },
-  { slug: 'training-tip', mix: 'Share', icon: '💡', brand: 'KRBA', title: 'Training tip', headline: 'Training tip', subline: 'Hands home after every punch', caption: 'Training tip 💡 Bring your hands home after every punch — that’s when you get caught. Practise it slow, then fast.' },
+  { slug: 'tonights-session', freq: 'weekly', mix: 'Share', icon: '🎬', brand: 'KR', title: 'Short clip of tonight’s session', headline: 'Tonight’s session', subline: 'KR Centre', note: 'A 10–20 s clip from tonight. Check who’s in it.', caption: 'Tonight’s session 🔥 This is what it’s all about.' },
+  { slug: 'training-tip', freq: 'weekly', mix: 'Share', icon: '💡', brand: 'KRBA', title: 'Training tip', headline: 'Training tip', subline: 'Hands home after every punch', caption: 'Training tip 💡 Bring your hands home after every punch — that’s when you get caught. Practise it slow, then fast.' },
   { slug: 'progression', mix: 'Promote', icon: '📈', brand: 'PKA', title: 'Progression video — then and now', headline: 'Then and now', subline: 'Progress takes time', note: 'Pair an old clip with a recent one of the same student (consent for both).', caption: 'Then ➡️ now. Every session counts. 📈 Proud of the progress!' },
   { slug: 'throwback-to-now', mix: 'Share', icon: '⏪', brand: 'PKA', title: 'Pathways: throwback to now', headline: 'Throwback to now', subline: 'Where it started', note: 'Junior to coach / leader / competitor pathways.', caption: 'Throwback ⏪ From first class to where they are now — leadership, competing, coaching. This is the pathway.' },
   { slug: 'new-starters', mix: 'Promote', icon: '👋', brand: 'PKA', title: 'New starters welcome — free first class', headline: 'Start this week', subline: 'Free first class', caption: 'Thinking about starting? 👋 Beginners are always welcome — your first class is free. Message us to book.' },
