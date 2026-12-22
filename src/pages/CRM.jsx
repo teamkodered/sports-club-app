@@ -14,6 +14,7 @@ import { beltStyle } from '../lib/beltColours.js'
 import { saveSetting, saveErrorText } from '../lib/saveSetting.js'
 import PhoneText from '../components/shared/PhoneText.jsx'
 import { useNavigate } from 'react-router-dom'
+import AdminNotesCard from '../components/shared/AdminNotes.jsx'
 import StockPanel from '../components/crm/StockPanel.jsx'
 import LevelUpPanel from '../components/crm/LevelUpPanel.jsx'
 import CampaignsPanel from '../components/crm/CampaignsPanel.jsx'
@@ -3492,6 +3493,9 @@ export default function CRM() {
           </div>
         )
       })()}
+
+      {/* set-up reminders: admins only, and never on the Sell screen customers see */}
+      {isAdmin && !viewAs && !(tab === 'sell' && shopView === 'sell') && <AdminNotesCard />}
 
       {(() => {
         const TAB_DEFS = {
