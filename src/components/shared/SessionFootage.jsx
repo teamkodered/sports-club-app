@@ -42,6 +42,24 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
     supabase.from('athlete_notes_log').select('id, note_text, session_date, class_id, session_label, author_role').eq('student_id', studentId).not('session_date', 'is', null)
       .then(({ data, error }) => setNotes(error ? [] : (data || [])))
   }, [studentId])
+  // 📍 notes / colour highlights saved on the clips themselves (player markers), per clip
+  const [marks, setMarks] = useState({})          // clip id -> [{ note_text, highlight_color }]
+  useEffect(() => {
+    const ids = [...new Set((sessions || []).flatMap(x => x.clips.map(c => c.id)))]
+    if (!ids.length) { setMarks({}); return }
+    let gone = false
+    ;(async () => {
+      const out = {}
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data } = await supabase.from('fight_footage_markers').select('cctv_clip_id, note_text, highlight_color, marker_type').in('cctv_clip_id', ids.slice(i, i + 200))
+        for (const m of data || []) (out[m.cctv_clip_id] = out[m.cctv_clip_id] || []).push(m)
+      }
+      if (!gone) setMarks(out)
+    })()
+    return () => { gone = true }
+  }, [sessions, !!player])   // re-read when the player closes, so new 📍 notes show straight away
+  const marksIn = s => s.clips.reduce((n, c) => n + (marks[c.id]?.length || 0), 0)
+  const hasNotes = s => notesFor(s).length > 0 || marksIn(s) > 0
   const notesFor = s => notes.filter(n => n.session_date === s.date && (!n.class_id || n.class_id === s.cls.id || String(s.cls.id).startsWith('checkin-')))
 
   useEffect(() => {
@@ -132,8 +150,10 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
   const chosenSet = useMemo(() => new Set(chosen || []), [chosen])
   const ql = q.trim().toLowerCase()
   const withClips = (sessions || []).filter(s => s.clips.length)
-    .filter(s => !onlyNotes || notesFor(s).length)
-    .filter(s => !ql || notesFor(s).some(n => String(n.note_text || '').toLowerCase().includes(ql)) || String(s.cls.name || '').toLowerCase().includes(ql))
+    .filter(s => !onlyNotes || hasNotes(s))
+    .filter(s => !ql || notesFor(s).some(n => String(n.note_text || '').toLowerCase().includes(ql)) || String(s.cls.name || '').toLowerCase().includes(ql)
+      || s.clips.some(c => (marks[c.id] || []).some(m => String(m.note_text || '').toLowerCase().includes(ql))))
+  const notedCount = (sessions || []).filter(s => s.clips.length && hasNotes(s)).length
   return (
     <div className="card" style={{ marginBottom: 12 }}>
       <div role={collapsible ? 'button' : undefined} tabIndex={collapsible ? 0 : undefined} aria-expanded={collapsible ? open : undefined}
@@ -145,7 +165,12 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
             {sessions === null ? 'Loading…' : withClips.length ? `${withClips.length} session${withClips.length === 1 ? '' : 's'} with clips · last ${days === 365 ? 'year' : `${days} days`}` : 'No clips in this period'} · tap to view
           </div>}
         </div>
-        {isAdmin && <button className="btn btn-sm" onClick={e => { e.stopPropagation(); setOpen(true); setPicking(v => !v) }}>{picking ? 'Done' : '⚙ Classes'}</button>}
+        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+          {isAdmin && <button className="btn btn-sm" onClick={e => { e.stopPropagation(); setOpen(true); setPicking(v => !v) }}>{picking ? 'Done' : '⚙ Classes'}</button>}
+          {/* 📝 Noted: only sessions with notes (session notes or 📍 notes / highlights on the clips) */}
+          <button type="button" className="btn btn-sm" aria-pressed={onlyNotes} onClick={e => { e.stopPropagation(); setOpen(true); setOnlyNotes(v => !v) }}
+            style={{ border: `1px solid ${onlyNotes ? '#E6B800' : 'var(--border-strong)'}`, color: onlyNotes ? '#E6B800' : undefined, whiteSpace: 'nowrap' }}>📝 Noted{notedCount ? ` (${notedCount})` : ''}</button>
+        </div>
       </div>
       {/* slides open / shut (grid rows 0fr <-> 1fr) */}
       <div style={{ display: 'grid', gridTemplateRows: open ? '1fr' : '0fr', transition: 'grid-template-rows 0.3s ease' }}>
@@ -157,8 +182,6 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
 
       <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
         <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search notes" style={{ flex: 1, minWidth: 0 }} />
-        <button type="button" className="btn btn-sm" aria-pressed={onlyNotes} onClick={() => setOnlyNotes(v => !v)}
-          style={{ border: `1px solid ${onlyNotes ? '#E6B800' : 'var(--border-strong)'}`, color: onlyNotes ? '#E6B800' : undefined, whiteSpace: 'nowrap' }}>📎 With notes{notes.length ? ` (${new Set(notes.map(n => n.session_date)).size})` : ''}</button>
       </div>
 
       {picking && (
@@ -180,22 +203,24 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
             {(ql || onlyNotes) && !withClips.length && <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>No sessions match.</p>}
             {!ql && !onlyNotes && !withClips.length && <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{sessions.length} session{sessions.length === 1 ? '' : 's'} attended, but no CCTV clips recorded during them.</p>}
             {withClips.map(s => (
-              <div key={s.date + s.cls.id} style={{ padding: '8px 0', borderTop: '1px solid var(--border)', ...(notesFor(s).length ? { borderLeft: '3px solid #E6B800', paddingLeft: 8 } : {}) }}>
-                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{fmtDay(s.date)} · {s.cls.name} {String(s.cls.start_time).slice(0, 5)}{notesFor(s).length > 0 && <span style={{ marginLeft: 6, fontSize: 11, color: '#E6B800' }}>📎 {notesFor(s).length} note{notesFor(s).length === 1 ? '' : 's'}</span>}</div>
+              <div key={s.date + s.cls.id} style={{ padding: '8px 0', borderTop: '1px solid var(--border)', ...(hasNotes(s) ? { borderLeft: '3px solid #E6B800', paddingLeft: 8 } : {}) }}>
+                <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>{fmtDay(s.date)} · {s.cls.name} {String(s.cls.start_time).slice(0, 5)}{notesFor(s).length > 0 && <span style={{ marginLeft: 6, fontSize: 11, color: '#E6B800' }}>📎 {notesFor(s).length} note{notesFor(s).length === 1 ? '' : 's'}</span>}{marksIn(s) > 0 && <span style={{ marginLeft: 6, fontSize: 11, color: '#E6B800' }}>📍 {marksIn(s)} on clips</span>}</div>
                 {notesFor(s).map(n => <div key={n.id} style={{ margin: '0 0 6px', padding: '6px 10px', borderRadius: 8, border: '1px solid #E6B80066', background: '#E6B8000F', fontSize: 13, whiteSpace: 'pre-wrap' }}>📎 {n.note_text}</div>)}
                 {/* three columns, one per camera (Bags / Ring / Main), square tiles in time order */}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
                   {CAMS.map(cam => (
                     <div key={cam.key} style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 0 }}>
                       <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)', textAlign: 'center' }}>{cam.label}</div>
-                      {s.clips.filter(c => camKey(c.camera_name) === cam.key).map(c => (
-                        <button key={c.id} className="btn" disabled={opening === c.id} onClick={() => play(c, s)}
-                          style={{ aspectRatio: '1 / 1', width: '100%', padding: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 10 }}>
+                      {s.clips.filter(c => camKey(c.camera_name) === cam.key).map(c => { const mk = marks[c.id] || [], col = mk.find(m => m.highlight_color)?.highlight_color || '#E6B800'; return (
+                        <button key={c.id} className="btn" disabled={opening === c.id} onClick={() => play(c, s)} title={mk.length ? mk.map(m => m.note_text || 'Highlight').join(' · ') : undefined}
+                          style={{ aspectRatio: '1 / 1', width: '100%', padding: 4, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, borderRadius: 10, position: 'relative',
+                            ...(mk.length ? { border: `2px solid ${col}`, background: `${col}1A` } : {}) }}>
+                          {mk.length > 0 && <span style={{ position: 'absolute', top: 4, right: 6, fontSize: 11, fontWeight: 700, color: col }}>📍{mk.length}</span>}
                           <span style={{ fontSize: 16 }}>▶</span>
                           <span style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 13, fontWeight: 700 }}>{wall(c.recorded_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</span>
                           {c.duration_seconds ? <span style={{ fontSize: 10, color: 'var(--text-tertiary)' }}>{Math.round(c.duration_seconds / 60)} min</span> : null}
                         </button>
-                      ))}
+                      ) })}
                     </div>
                   ))}
                 </div>
