@@ -33,6 +33,10 @@ Version 3 (01/10/2026):
   - Optional ACTIVITY_ONLY mode (off by default): quiet clips aren't
     uploaded, just noted in cctv_skipped_clips.
 
+Version 6 (22/12/2026):
+  - Quiet clips are only left out at night (NIGHT_FROM-NIGHT_TO); every daytime hour is uploaded,
+    and daytime hours left out earlier are fetched again (GAP_FILL_DAYS = 10).
+
 Version 5 (10/12/2026):
   - Each uploaded clip is also copied to the backup drive (a USB drive with a
     'KR CCTV Backup' folder). cctv_archive.py then clears clips over 90 days
@@ -103,7 +107,34 @@ BACKUP_MIN_FREE_GB = 20
 # Version 5: each run looks back this many days and uploads any hour that's
 # missing (failed / skipped earlier), not just what's newer than the last clip.
 # The DVR keeps about 11 days, so up to 10 works for a one-off catch-up.
-GAP_FILL_DAYS = 3
+GAP_FILL_DAYS = 10
+
+# Version 6 (22/12/2026): the movement check missed real sessions (a wide CCTV view of people training
+# barely changes the picture), so whole daytime hours were left out. Now a quiet clip is only left out
+# if it's entirely in the NIGHT window below (recorder clock); every daytime hour is always uploaded.
+# Daytime hours left out before are no longer counted as done, so the 10-day look-back re-uploads them
+# (the recorder keeps about 11 days).
+NIGHT_FROM = "22:30"
+NIGHT_TO = "06:00"
+
+
+def _mins(hhmm):
+    h, m = hhmm.split(":")
+    return int(h) * 60 + int(m)
+
+
+def is_night_clip(start_iso, end_iso=None):
+    """True when the clip lies wholly inside NIGHT_FROM..NIGHT_TO (crossing midnight)."""
+    def in_night(iso):
+        t = str(iso)[11:16]
+        if len(t) < 5:
+            return False
+        m = _mins(t)
+        a, b = _mins(NIGHT_FROM), _mins(NIGHT_TO)
+        return m >= a or m < b if a > b else a <= m < b
+    if not in_night(start_iso):
+        return False
+    return end_iso is None or in_night(end_iso)
 
 NS = {"h": "http://www.hikvision.com/ver20/XMLSchema"}
 DVR_AUTH = HTTPDigestAuth(DVR_USERNAME, DVR_PASSWORD)
@@ -183,7 +214,7 @@ def already_have_clip(camera_name, start_time_str):
     url = f"{SUPABASE_URL}/rest/v1/cctv_clips?camera_name=eq.{camera_name}&recorded_at=eq.{start_time_str}&select=id"
     if len(supabase_get(url)) > 0:
         return True
-    if ACTIVITY_ONLY:
+    if ACTIVITY_ONLY and is_night_clip(start_time_str):   # a daytime "quiet" note no longer counts as done
         url = f"{SUPABASE_URL}/rest/v1/cctv_skipped_clips?camera_name=eq.{camera_name}&recorded_at=eq.{start_time_str}&select=id"
         return len(supabase_get(url)) > 0
     return False
@@ -506,7 +537,8 @@ def saved_starts(camera_name, since):
             url = (f"{SUPABASE_URL}/rest/v1/{table}?camera_name=eq.{camera_name}&recorded_at=gte.{since_s}"
                    f"&select=recorded_at&order=recorded_at&limit=1000&offset={offset}")
             rows = supabase_get(url)
-            have |= {_ts(r["recorded_at"]) for r in rows}
+            # skipped (quiet) clips only count as done if they were at night -- see NIGHT_FROM
+            have |= {_ts(r["recorded_at"]) for r in rows if table == "cctv_clips" or is_night_clip(r["recorded_at"])}
             if len(rows) < 1000:
                 break
             offset += 1000
@@ -670,7 +702,7 @@ def run():
                 print(f"  [{cam['name']}] Stopping this camera for this run so that hour isn't skipped -- it'll be retried next run.")
                 cam["stopped"] = True
                 continue
-            if ACTIVITY_ONLY and prep["motion_detected"] is False:
+            if ACTIVITY_ONLY and prep["motion_detected"] is False and is_night_clip(rec["start"], rec["end"]):
                 # Wait for this camera's previous upload first: if it
                 # failed, noting a later clip as done would let the next
                 # run skip past the failed hour.
