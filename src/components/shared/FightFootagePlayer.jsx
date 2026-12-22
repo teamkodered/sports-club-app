@@ -884,13 +884,26 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
       v.currentTime = next
     }
     go()
-    clearTimeout(q.safety); q.safety = setTimeout(() => { q.busy = false; if (q.want != null) scrubSeek(q.want) }, 700)   // a lost 'seeked' never jams it
+    // a lost 'seeked' never jams it -- but a slow seek (CCTV: long gaps between key frames) is left to
+    // finish; cutting it off with a new one is what made CCTV scrubbing glitch
+    clearTimeout(q.safety)
+    const guard = () => { if (v.seeking) { q.safety = setTimeout(guard, 400); return } q.busy = false; if (q.want != null) scrubSeek(q.want) }
+    q.safety = setTimeout(guard, 2500)
   }
   // Dragging is frame-by-frame (Dec 2026): while your finger is down the bar covers just FINE_WINDOW
   // seconds around where you touched, and the playhead sits exactly under your finger the whole time.
   // A quick tap still jumps to that spot on the full bar; lift and drag again to keep going.
-  const FINE_WINDOW = 4
+  const FINE_WINDOW = 4, FINE_STAY_MS = 2000
   const [fineScrub, setFineScrub] = useState(null)   // { t, start } while dragging -- label + the bar's window
+  // after you lift your finger the bar stays on that 4-second window for a moment (no spring back),
+  // and dragging again straight away carries on from the same window
+  const fineStayRef = useRef({ timer: null, start: null })
+  function fineStay(start, t) {
+    clearTimeout(fineStayRef.current.timer)
+    fineStayRef.current.start = start
+    setFineScrub({ t, start })
+    fineStayRef.current.timer = setTimeout(() => { fineStayRef.current.start = null; setFineScrub(null) }, FINE_STAY_MS)
+  }
   function handleScrubPointerDown(e) {
     const v = videoRef.current
     const rect = e.currentTarget.getBoundingClientRect()
@@ -903,7 +916,10 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
     }
     // the drag window: put the current moment under the finger
     const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-    scrubDragRef.current.fineStart = v.currentTime - frac * FINE_WINDOW
+    clearTimeout(fineStayRef.current.timer)
+    // still showing the last window? keep it, so the bar doesn't jump under your finger
+    scrubDragRef.current.fineStart = fineStayRef.current.start ?? (v.currentTime - frac * FINE_WINDOW)
+    scrubDragRef.current.sticky = fineStayRef.current.start != null
     if (!v.paused) v.pause()
     handleScrubStart()
   }
@@ -925,11 +941,13 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
     const d = scrubDragRef.current
     if (!d || d.id !== e.pointerId) return
     scrubDragRef.current = null
+    const pct = Math.max(0, Math.min(1, (e.clientX - d.left) / d.width))
     if (!d.moved) {
-      const pct = Math.max(0, Math.min(1, (e.clientX - d.left) / d.width))
-      seekTo(snapToMarkerEdge(d.winStart + pct * d.winDuration))
+      if (d.sticky) { const t = Math.max(0, Math.min(duration, d.fineStart + pct * FINE_WINDOW)); scrubSeek(t); fineStay(d.fineStart, t) }   // tap on the 4-second bar
+      else { seekTo(snapToMarkerEdge(d.winStart + pct * d.winDuration)); clearTimeout(fineStayRef.current.timer); fineStayRef.current.start = null; setFineScrub(null) }
+    } else {
+      fineStay(d.fineStart, Math.max(0, Math.min(duration, d.fineStart + pct * FINE_WINDOW)))
     }
-    setFineScrub(null)
     if (d.wasPlaying) videoRef.current?.play().catch(() => {})
     handleScrubEnd()
   }
@@ -1943,7 +1961,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
               {duration > 0 && (() => {
                 // while dragging, the playhead line follows the finger in the 4-second drag window
                 const windowDuration = fineScrub ? FINE_WINDOW : zoomLevel === 1 ? duration : duration / zoomLevel
-                const pct = fineScrub ? ((fineScrub.t - fineScrub.start) / FINE_WINDOW) * 100 : ((currentTime - zoomWindowStart) / windowDuration) * 100
+                const pct = fineScrub ? (((scrubDragRef.current ? fineScrub.t : currentTime) - fineScrub.start) / FINE_WINDOW) * 100 : ((currentTime - zoomWindowStart) / windowDuration) * 100
                 if (pct < 0 || pct > 100) return null
                 return <div style={{ position: 'absolute', top: 0, bottom: 0, left: `${pct}%`, width: 2, background: '#fff', pointerEvents: 'none', transform: 'translateX(-1px)' }} />
               })()}
@@ -1984,7 +2002,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
                 min={fineScrub ? fineScrub.start : zoomWindowStart}
                 max={fineScrub ? fineScrub.start + FINE_WINDOW : zoomLevel === 1 ? (duration || 0) : zoomWindowStart + duration / zoomLevel}
                 step={0.01}
-                value={fineScrub ? fineScrub.t : currentTime}
+                value={fineScrub ? (scrubDragRef.current ? fineScrub.t : currentTime) : currentTime}
                 onChange={() => {}}
                 tabIndex={-1}
                 style={{ width: '100%', position: 'relative', pointerEvents: 'none' }}
