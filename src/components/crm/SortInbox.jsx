@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { dbx } from './MediaLibrary.jsx'
-import { loadSortContext, suggestSort, folderFor, TYPES, BRAND_FOLDER, categoryFor, disciplineFor } from '../../lib/sortSuggest.js'
+import { loadSortContext, suggestSort, whenTaken, folderFor, TYPES, BRAND_FOLDER, categoryFor, disciplineFor } from '../../lib/sortSuggest.js'
 
 // 📥 To sort (Dec 2026): everything dropped into Club Media/_Inbox (or uploaded in class) with a
 // suggested home. Tick, check, "Sort ticked" -> moved in Dropbox to Club Media/<brand>/<year>/<event or type>
@@ -95,7 +95,7 @@ export default function SortInbox({ onOpen }) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   <b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260 }}>{r.it.name}</b>
-                  <span style={{ color: 'var(--text-tertiary)' }}>{r.it.taken_at ? new Date(r.it.taken_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'no date'}</span>
+                  <span style={{ color: 'var(--text-tertiary)' }}>{whenTaken(r.it) ? whenTaken(r.it).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'no date'}</span>
                   <span className={`badge ${r.s.sure ? 'badge-green' : 'badge-amber'}`} style={{ fontSize: 11 }}>{r.s.sure ? 'sure' : 'needs a look'}</span>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>

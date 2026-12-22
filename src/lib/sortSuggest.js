@@ -51,7 +51,7 @@ function brandOfClass(c, people, isKr) {
 
 // the time a file was taken: from the index, or -- when the index only knew the date (12:00) -- from a
 // phone-style name like 20261218_201227
-function whenTaken(it) {
+export function whenTaken(it) {
   const name = String(it.name || '')
   const m = name.match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[ _\-T.]+([01]\d|2[0-3])[.\-:]?([0-5]\d)[.\-:]?([0-5]\d)/)
   const t = it.taken_at ? new Date(it.taken_at) : null
