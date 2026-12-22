@@ -425,6 +425,10 @@ const SNC_ROUTINE_PRESETS = ['Routine 1', 'Routine 2', 'Routine 3', 'Routine 4']
 // Maps a class's day_of_week label to actual JS day-of-week numbers,
 // and converts a "HH:MM" time into a 0-100% vertical position within
 // a 06:00-22:00 day range, for the Sessions calendar/weekly timetable.
+// 💡 Training tips shown on the Notes page (add more lines here)
+const TRAINING_TIPS = [
+  'When preparing for a session, try to recap what you worked on last session.',
+]
 const DAY_TO_JS_DAYS = {
   Monday: [1], Tuesday: [2], Wednesday: [3], Thursday: [4], Friday: [5], Saturday: [6], Sunday: [0],
   'Mon/Fri': [1, 5], 'Tue/Thu': [2, 4],
@@ -1591,6 +1595,7 @@ export default function AthleteApp() {
   const [wearableSetup, setWearableSetup] = useState(null) // { provider, code } -- set-up guide open for a phone health app
   const [hcBusy, setHcBusy] = useState(false) // Health Connect connect/sync in progress
   const [newNoteText, setNewNoteText] = useState('')
+  const [showTrainingTips, setShowTrainingTips] = useState(false), [tipIdx, setTipIdx] = useState(0)
   const [noteSession, setNoteSession] = useState(null)        // 📎 { date, classId, label } the new note is attached to
   const [noteSessionPick, setNoteSessionPick] = useState(false)
   const [showFullscreenNoteComposer, setShowFullscreenNoteComposer] = useState(false)
@@ -9878,7 +9883,18 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
               </button>
             </div>
           )}
-          <button onClick={goBackTab} className="btn btn-sm" style={{ marginBottom: 12 }}>← Back</button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+            <button onClick={goBackTab} className="btn btn-sm">← Back</button>
+            <button type="button" className="btn btn-sm" aria-expanded={showTrainingTips} onClick={() => setShowTrainingTips(v => !v)}
+              style={{ marginLeft: 'auto', border: '1px solid #E6B800', color: '#E6B800', fontWeight: 700 }}>💡 Training tips {showTrainingTips ? '▲' : '▼'}</button>
+          </div>
+          {showTrainingTips && (
+            <div className="card" style={{ marginBottom: 12, border: '1px solid #E6B800', background: '#E6B8000F' }}>
+              <div style={{ fontSize: 11, letterSpacing: 1, color: '#E6B800', fontWeight: 700, textTransform: 'uppercase', marginBottom: 6 }}>Training tip {TRAINING_TIPS.length > 1 ? `${(tipIdx % TRAINING_TIPS.length) + 1} of ${TRAINING_TIPS.length}` : ''}</div>
+              <div style={{ fontSize: 15, lineHeight: 1.5 }}>{TRAINING_TIPS[tipIdx % TRAINING_TIPS.length]}</div>
+              {TRAINING_TIPS.length > 1 && <button type="button" className="btn btn-sm" style={{ marginTop: 8 }} onClick={() => setTipIdx(i => i + 1)}>Next tip ▶</button>}
+            </div>
+          )}
           <div className="card" style={{ marginBottom: 12 }}>
             <h2 style={{ fontSize: 14, fontWeight: 600, marginBottom: 10 }}>Log a note</h2>
             <textarea value={newNoteText} onChange={e => setNewNoteText(e.target.value)}
