@@ -1,4 +1,4 @@
-// 🌐 krsportz.co.uk stock: Cimac's weekly stock list (emailed to krsportzshop@gmail.com) -> supplier_stock -> website.
+// 🌐 krsportz.co.uk stock: Cimac's stock list (sent most working days by Sales@cimac.net, to krsportzshop@gmail.com) -> supplier_stock -> website.
 // Used two ways:
 //   • shop-stock-sync.js runs syncJob() every hour (schedule in netlify.toml)
 //   • the krsportz.co.uk card in CRM -> Shop -> Stock calls this function (admins only)
@@ -13,7 +13,7 @@ const SITE = () => (process.env.WC_SITE || 'https://krsportz.co.uk').replace(/\/
 const KEY = 'web_shop_sync'
 const DEFAULT_MARGIN = 3
 const LOOK_BACK_DAYS = 21
-const STALE_DAYS = 9
+const STALE_DAYS = 5   // Cimac sends one most working days
 const MAX_FILE = 5 * 1024 * 1024
 
 // ── the list: in stock (1/0), description, code, quantity ──
@@ -158,10 +158,10 @@ async function pushStock(d, { productId = null, undo = false } = {}) {
     if (productId && String(l.product_id) !== String(productId)) continue
     const qty = targetQty(l, stock, margin)
     if (qty === null) continue
-    ;(todo[l.product_id] ||= []).push({ id: l.variation_id, qty })
+    ;(todo[l.product_id] ||= []).push({ id: l.variation_id, qty, was: l.pushed_qty, name: `${l.product} ${l.option}` })
   }
   const now = new Date().toISOString()
-  const report = { updated: 0, out: 0, failed: [] }
+  const report = { updated: 0, out: 0, failed: [], gone: [], back: [] }
   await Promise.all(Object.entries(todo).map(async ([pid, sizes]) => {
     try {
       const res = await woo(`products/${pid}/variations/batch`, { method: 'POST', body: JSON.stringify({ update: sizes.map(s => undo
@@ -172,12 +172,23 @@ async function pushStock(d, { productId = null, undo = false } = {}) {
       bad.forEach(id => report.failed.push(id))
       report.updated += ok.length
       report.out += ok.filter(s => s.qty === 0).length
+      if (!undo) {
+        report.gone.push(...ok.filter(s => s.was > 0 && s.qty === 0).map(s => s.name))
+        report.back.push(...ok.filter(s => s.was === 0 && s.qty > 0).map(s => s.name))
+      }
       await Promise.all([...new Set(ok.map(s => s.qty))].map(q => d.db(`web_shop_links?variation_id=in.(${ok.filter(s => s.qty === q).map(s => s.id).join(',')})`,
         { method: 'PATCH', body: JSON.stringify({ pushed_qty: undo ? null : q, pushed_at: now }) })))
     } catch (e) { report.failed.push(`product ${pid}: ${e.message}`) }
   }))
   await d.setState({ last_push: { at: now, undo, ...report } })
   return report
+}
+
+async function tell(d, pushed) {
+  // a list comes most days, so only message when something needs knowing
+  const few = l => l.slice(0, 3).join(', ') + (l.length > 3 ? ` + ${l.length - 3} more` : '')
+  if (pushed.failed.length) await d.notify('Website stock: some sizes failed', `${pushed.updated} sizes updated. It will try the rest again in an hour.`)
+  else if (pushed.gone.length || pushed.back.length) await d.notify('Website stock changed', [pushed.gone.length && `Now out: ${few(pushed.gone)}`, pushed.back.length && `Back in: ${few(pushed.back)}`].filter(Boolean).join('. '))
 }
 
 // ── the hourly job, and "Check email now" ──
@@ -196,7 +207,7 @@ async function syncJob() {
     // the list loaded but the website update failed last time -> try again
     if (state.push_pending && state.mode === 'live') {
       const report = await pushStock(d)
-      if (!report.failed.length) await d.setState({ push_pending: false })
+      if (!report.failed.length) { await d.setState({ push_pending: false }); await tell(d, report) }   // already told about the failure
       return { new_list: false, pushed: report }
     }
     return { new_list: false, emails_without_list: found.without || 0 }
@@ -205,12 +216,11 @@ async function syncJob() {
   const live = state.mode === 'live'
   await d.setState({ checked_at, last_error: null, last_message_id: found.id, last_email_at: found.emailed_at, last_file: found.file, last_lines: found.rows.length, push_pending: live })
   if (!live) {
-    await d.notify('New Cimac stock list loaded', 'Website not changed (preview). See CRM › Shop › Stock.')
     return { new_list: true, lines: found.rows.length, file: found.file }
   }
   const pushed = await pushStock(d)
   if (!pushed.failed.length) await d.setState({ push_pending: false })
-  await d.notify(pushed.failed.length ? 'Website stock: some sizes failed' : 'Website stock updated', `${pushed.updated} sizes updated, ${pushed.out} out of stock.${pushed.failed.length ? ' It will try again in an hour.' : ''}`)
+  await tell(d, pushed)
   return { new_list: true, lines: found.rows.length, file: found.file, pushed }
 }
 
