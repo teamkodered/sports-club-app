@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabase.js'
 import { useAuth } from '../../hooks/useAuth.jsx'
+import { openWelcomePack } from './WelcomePack.jsx'
 
 // 🖨️ -> "Has X joined?" After a membership form is printed (for someone not yet active), the person who
 // printed it (admin, or a coach with CRM) is asked: ✓ Yes = approve (active -> enquiry Joined),
@@ -100,6 +101,11 @@ export default function JoinConfirmPrompt() {
     setBusy(false)
     if (error) return alert('Could not update: ' + error.message)
     drop(a.member_id); next()
+    if (kind === 'yes' && isAdmin) {   // 🎁 straight on to the welcome pack (admins)
+      let sid = setup?.student?.id
+      if (!sid) { const { data: st } = await supabase.from('students').select('id').eq('member_id', a.member_id).maybeSingle(); sid = st?.id }
+      if (sid) setTimeout(() => openWelcomePack(sid, true), 300)
+    }
   }
 
   return createPortal(

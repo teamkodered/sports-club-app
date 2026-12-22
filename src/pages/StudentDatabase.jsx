@@ -5,6 +5,7 @@ import MessagePrompt, { recipientFromStudent } from '../components/crm/MessagePr
 import { supabase } from '../lib/supabase.js'
 import { fetchAll } from '../lib/fetchAll.js'
 import { isPastAssignment, askAssignmentDates, insertAssignment, endAssignment } from '../lib/classAssignments.jsx'
+import { openWelcomePack } from '../components/shared/WelcomePack.jsx'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useBackableTab } from '../hooks/useBackableTab.js'
 import { useSyncedPreference } from '../hooks/useSyncedPreference.js'
@@ -92,6 +93,18 @@ const STATUS_CHOICES = [['active', 'Active'], ['pending', 'Pending'], ['stopped'
 
 export default function StudentDatabase() {
   const { isAdmin, profile, viewAsStudentIds } = useAuth()
+  // 🎁 new members whose welcome pack hasn't been given or sent yet (admins)
+  const [packsToGive, setPacksToGive] = useState(new Set())
+  useEffect(() => {
+    if (!isAdmin) return
+    const load = () => supabase.from('welcome_packs').select('student_id').eq('status', 'to_give').then(({ data }) => setPacksToGive(new Set((data || []).map(r => r.student_id))))
+    load(); window.addEventListener('kc-welcome-pack-changed', load)
+    return () => window.removeEventListener('kc-welcome-pack-changed', load)
+  }, [isAdmin])
+  const packBadge = id => packsToGive.has(id) && (
+    <span role="button" tabIndex={0} title="Welcome pack to give" onClick={e => { e.stopPropagation(); e.preventDefault(); openWelcomePack(id) }}
+      style={{ fontSize: 12, fontWeight: 700, color: '#EF9F27', border: '1px solid #EF9F27', background: '#EF9F2722', borderRadius: 12, padding: '2px 8px', flexShrink: 0, cursor: 'pointer' }}>🎁 Pack</span>
+  )
   // 📱 phones get cards (Table view still available)
   const [isPhoneW, setIsPhoneW] = useState(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches)
   useEffect(() => { const mq = window.matchMedia('(max-width: 640px)'), on = () => setIsPhoneW(mq.matches); mq.addEventListener?.('change', on); return () => mq.removeEventListener?.('change', on) }, [])
@@ -557,6 +570,7 @@ export default function StudentDatabase() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <span style={{ fontWeight: 700, fontSize: 15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.first_name} {m.last_name}</span>
                     <span style={{ fontSize: 10, color: stCol, border: `1px solid ${stCol}77`, borderRadius: 8, padding: '0 6px', flexShrink: 0 }}>{st === 'not_started' ? 'not started' : st}</span>
+                    {packBadge(s.id)}
                   </div>
                   <div style={{ fontSize: 12, color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {age != null ? `${age} · ` : ''}{s.pka_belt || s.krba_level || 'Ungraded'} · {s.class_schedule || '—'} {s.class_time || ''} · <span style={{ color: colour }}>{houseName || 'No house'}</span>
@@ -644,7 +658,7 @@ export default function StudentDatabase() {
                             className="register-name-text"
                             style={{ color: 'var(--text)', fontWeight: 500, textDecoration: 'none', cursor: 'pointer' }}>
                             {m?.first_name}
-                          </a>
+                          </a>{packsToGive.has(s.id) && <> {packBadge(s.id)}</>}
                         </td>
                       )
                       case 'last_name':   return (

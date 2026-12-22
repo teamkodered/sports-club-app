@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import FocusAlwaysOnSettings from '../components/settings/FocusAlwaysOnSettings.jsx'
 import QuestionsManager from '../components/settings/QuestionsManager.jsx'
+import { MonthlyPricesCard } from '../components/shared/WelcomePack.jsx'
 import { Link } from 'react-router-dom'
 import TeamAccess from '../components/shared/TeamAccess.jsx'
 import GoogleCalendarsSettings from '../components/shared/GoogleCalendarsSettings.jsx'
@@ -510,6 +511,7 @@ export default function Settings() {
         <div style={{ fontSize: 13 }}><b>🔒 Membership documents</b><div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>New uploads are private. Move older ones too, so they can't be opened from a link.</div></div>
         <button className="btn btn-sm btn-primary" disabled={!!docMove} onClick={moveDocs}>{docMove ? `Moving ${docMove.done}/${docMove.total}…` : 'Move older documents to private storage'}</button>
       </div>
+      <MonthlyPricesCard />
       </Fold>
       <Fold id="data" title="📅 Calendars & import" hint="Shared Google calendars, importing a spreadsheet">
       <GoogleCalendarsSettings />
