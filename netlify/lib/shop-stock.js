@@ -279,6 +279,10 @@ exports.handler = async (event) => {
       await d.db('shop_auth?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(row) })
       return reply(200, { email: !!row.email_password, website: !!row.wc_key })
     }
+    if (['catalog', 'create', 'photo', 'publish', 'remove'].includes(b.action)) {
+      const items = require('./shop-items.js')({ d, auth: await getAuth(d), woo, pushStock })
+      return reply(200, await items[b.action](b))
+    }
     if (b.action === 'check') return reply(200, await syncJob())
     if (b.action === 'push') return reply(200, await pushStock(d, { productId: b.product_id || null, undo: !!b.undo }))
     if (b.action === 'set') {
@@ -290,7 +294,7 @@ exports.handler = async (event) => {
     return reply(400, { error: 'Unknown action' })
   } catch (e) {
     console.error('shop-stock:', e.message)
-    return reply(500, { error: e.responseText || e.message })
+    return reply(e.status || 500, { error: e.responseText || e.message })
   }
 }
 Object.assign(exports, { getAuth, syncJob, parseList, targetQty, database, csvParts, pushStock, saveList })

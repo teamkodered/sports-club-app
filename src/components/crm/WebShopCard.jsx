@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 
+import WebShopAdd from './WebShopAdd.jsx'
+
 // 🌐 krsportz.co.uk: what Cimac's latest list means for each size on the website, and the button that updates it.
 // Preview = the website is left alone until "Update" is pressed; Live = every new list updates it by itself.
-async function call(action, extra = {}) {
+export async function call(action, extra = {}) {
   const { data: sd } = await supabase.auth.getSession()
   const r = await fetch('/.netlify/functions/shop-stock', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sd?.session?.access_token}` }, body: JSON.stringify({ action, ...extra }) })
   const j = await r.json().catch(() => ({}))
@@ -73,6 +75,7 @@ export default function WebShopCard({ listDate, onSupplierChanged }) {
       </div>
       {msg && <div style={{ fontSize: 13, color: '#1D9E75' }}>{msg}</div>}
       {(err || d.state.last_error) && <div style={{ fontSize: 13, color: '#E24B4A' }}>{err || d.state.last_error}</div>}
+      {ready && <WebShopAdd onChanged={load} />}
       {open && products.map(p => (
         <div key={p.id} style={{ borderTop: '1px solid var(--border)', padding: '10px 0' }}>
           <div className="stk-row" style={{ marginBottom: 6 }}><b style={{ fontSize: 14 }}>{p.name}</b>
