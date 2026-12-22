@@ -136,9 +136,34 @@ function AthleteFolders({ student }) {
 
 // The athlete's fight videos on their own (Bouts / Sparring / Training / Opponent videos) -- used on
 // the coach's student record (Athlete profiles > Media), in a card like Session footage.
+// YouTube titles come with &amp; / &#39; -- turn them back into text (never inserted as HTML)
+const decodeEntities = t => { const d = document.createElement('textarea'); d.innerHTML = String(t || ''); return d.value }
+
+// "A (ENG) 70kg v B (IRL) 70kg Final Strandja 2026 (women)" -> the side that isn't the athlete
+function opponentOf(title, surname) {
+  const t = String(title || '').replace(/^.*? – /, '')                       // drop "Event – " prefix added on import
+  const m = t.split(/\s+(?:v|vs|V|VS|Vs)\.?\s+/)
+  if (m.length < 2) return null
+  const clean = x => x.replace(/\s*-\s*\d{1,2}[ _]\d{1,2}[ _]\d{4}.*$/, '').replace(/\s+\d+\s*kg\b.*$/i, '').replace(/\s+(final|semi|quarter|prelim|round|sixteen|additional).*$/i, '').trim()
+  const a = clean(m[0]), b = clean(m[1])
+  const s = String(surname || '').toLowerCase()
+  const opp = s && a.toLowerCase().includes(s) ? b : s && b.toLowerCase().includes(s) ? a : null
+  if (!opp || opp.length < 3) return null
+  const cm = opp.match(/^(.*?)\s*\(([A-Za-z]{2,3})\)\s*$/)
+  return cm ? { name: cm[1].trim(), country: cm[2].toUpperCase() } : { name: opp, country: '' }
+}
+
 export function FightFolders({ studentId }) {
   const [fights, setFights] = useState(null)
   const [playing, setPlaying] = useState(null)
+  const [who, setWho] = useState(null)            // { first, last }
+  const [oppQ, setOppQ] = useState(''), [oppOpen, setOppOpen] = useState(null)
+  const [yt, setYt] = useState(null), [ytQ, setYtQ] = useState(''), [ytBusy, setYtBusy] = useState(false), [ytErr, setYtErr] = useState(null)
+  useEffect(() => {
+    if (!studentId) return
+    supabase.from('students').select('members(first_name, last_name)').eq('id', studentId).maybeSingle()
+      .then(({ data }) => setWho({ first: data?.members?.first_name || '', last: data?.members?.last_name || '' }))
+  }, [studentId])
   useEffect(() => {
     if (!studentId) return
     supabase.from('fight_footage_featured').select('fight_footage(*)').eq('student_id', studentId)
@@ -150,6 +175,43 @@ export function FightFolders({ studentId }) {
     if (d.error) { alert('Could not open this video: ' + d.error); return }
     setPlaying({ url: d.url, item: f })
   }
+  // 👤 opponents, read from the bout / sparring titles ("A (ENG) v B (IRL) …")
+  const opponents = useMemo(() => {
+    const map = {}
+    for (const f of fights || []) {
+      const o = opponentOf(f.title, who?.last)
+      if (!o) continue
+      const k = o.name.toLowerCase()
+      const e = (map[k] = map[k] || { ...o, videos: [] })
+      if (!e.country && o.country) e.country = o.country
+      e.videos.push(f)
+    }
+    return Object.values(map).sort((a, b) => b.videos.length - a.videos.length || a.name.localeCompare(b.name))
+  }, [fights, who])
+  // the athlete's division from their bout titles: most common "70kg" + women / men
+  const division = useMemo(() => {
+    const kg = {}, sex = { women: 0, men: 0 }
+    for (const f of fights || []) {
+      const t = String(f.title || '')
+      const m = t.match(/(\d{2,3})\s*kg/i); if (m) kg[m[1]] = (kg[m[1]] || 0) + 1
+      if (/\bwomen\b/i.test(t)) sex.women++; else if (/\bmen\b/i.test(t)) sex.men++
+    }
+    const w = Object.entries(kg).sort((a, b) => b[1] - a[1])[0]?.[0]
+    return w ? `${sex.women >= sex.men && sex.women ? "Women's" : sex.men ? "Men's" : ''} ${w}kg`.trim() : ''
+  }, [fights])
+  async function ytSearch(extra = []) {
+    setYtBusy(true); setYtErr(null)
+    try {
+      const { data: sd } = await supabase.auth.getSession()
+      const base = (ytQ.trim() || `${division} boxing`).trim()
+      const queries = [base, `${who?.first || ''} ${who?.last || ''} ${division}`.trim(), ...extra]
+      const r = await fetch('/.netlify/functions/youtube-search', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sd?.session?.access_token}` }, body: JSON.stringify({ queries }) })
+      const j = await r.json()
+      if (!r.ok) throw new Error(j.error || r.statusText)
+      setYt(j.videos || [])
+    } catch (e) { setYtErr(e.message) }
+    setYtBusy(false)
+  }
   const groups = [['bout', '🥊', 'Bouts'], ['sparring', '🤜', 'Sparring'], ['training', '🏋️', 'Training videos'], ['opponent', '👤', 'Opponent videos']]
     .map(([k, icon, label]) => [k, icon, label, (fights || []).filter(f => { const c = footageCategory(f); return k === 'bout' ? (c === 'bout' || c === 'other') : c === k })])
   return (
@@ -160,6 +222,46 @@ export function FightFolders({ studentId }) {
           <FightList items={list} onPlay={playFight} canEdit empty="No bout footage featuring them." />
         </Folder>
       ))}
+      {/* 🔍 opponent search: everyone they've boxed / sparred, from the video titles */}
+      {opponents.length > 0 && (
+        <Folder icon="🔍" title="Opponent search" count={opponents.length}>
+          <input type="search" value={oppQ} onChange={e => setOppQ(e.target.value)} placeholder="Search opponents or country (e.g. IRL)…"
+            style={{ width: '100%', padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-strong)', background: 'var(--bg)', color: 'var(--text)', fontSize: 14, marginBottom: 8 }} />
+          {opponents.filter(o => !oppQ.trim() || `${o.name} ${o.country}`.toLowerCase().includes(oppQ.trim().toLowerCase())).map(o => (
+            <div key={o.name} style={{ marginBottom: 6 }}>
+              <button type="button" className="btn btn-sm" onClick={() => setOppOpen(x => x === o.name ? null : o.name)} style={{ width: '100%', justifyContent: 'space-between' }}>
+                <span>{o.name}{o.country ? ` (${o.country})` : ''}</span><span style={{ color: 'var(--text-tertiary)' }}>{o.videos.length} video{o.videos.length === 1 ? '' : 's'} {oppOpen === o.name ? '▲' : '▼'}</span>
+              </button>
+              {oppOpen === o.name && <div style={{ marginTop: 6 }}><FightList items={o.videos} onPlay={playFight} canEdit /></div>}
+            </div>
+          ))}
+        </Folder>
+      )}
+      {/* ▶ YouTube: their division's bouts (and their opponents), newest first */}
+      <Folder icon="▶️" title="YouTube bouts" count={yt ? yt.length : null}>
+        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+          <input type="search" value={ytQ} onChange={e => setYtQ(e.target.value)} placeholder={division ? `${division} boxing` : 'e.g. Women\'s 70kg boxing'}
+            onKeyDown={e => { if (e.key === 'Enter') ytSearch() }}
+            style={{ flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-strong)', background: 'var(--bg)', color: 'var(--text)', fontSize: 14 }} />
+          <button className="btn btn-sm btn-primary" disabled={ytBusy} onClick={() => ytSearch()}>{ytBusy ? 'Searching…' : 'Search'}</button>
+        </div>
+        {opponents.length > 0 && (
+          <button className="btn btn-sm" disabled={ytBusy} style={{ marginBottom: 8 }} title="Also search YouTube for their recent opponents in the division"
+            onClick={() => ytSearch(opponents.slice(0, 5).map(o => `${o.name} boxing`))}>+ Include top opponents ({Math.min(5, opponents.length)})</button>
+        )}
+        {ytErr && <p style={{ fontSize: 12, color: '#E24B4A', margin: '4px 0' }}>{ytErr}</p>}
+        {yt && !yt.length && <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: 0 }}>No videos found.</p>}
+        {(yt || []).map(v => (
+          <a key={v.id} href={`https://www.youtube.com/watch?v=${v.id}`} target="_blank" rel="noopener noreferrer" className="card"
+            style={{ display: 'flex', gap: 10, alignItems: 'center', padding: 8, marginBottom: 6, textDecoration: 'none', color: 'var(--text)' }}>
+            {v.thumb && <img src={v.thumb} alt="" style={{ width: 96, height: 54, objectFit: 'cover', borderRadius: 6, flexShrink: 0 }} />}
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{decodeEntities(v.title)}</div>
+              <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>{v.channel} · {new Date(v.published).toLocaleDateString('en-GB')}</div>
+            </div>
+          </a>
+        ))}
+      </Folder>
       {playing && <FightFootagePlayer videoUrl={playing.url} title={playing.item.title} footageId={playing.item.id} storagePath={playing.item.storage_path} isCoach onClose={() => setPlaying(null)} />}
     </div>
   )

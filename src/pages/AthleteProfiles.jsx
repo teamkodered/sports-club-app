@@ -14308,15 +14308,19 @@ export default function AthleteProfiles() {
                 {/* 🥊 Bouts / Sparring / Training / Opponent videos (Drive, Dropbox and uploads featuring them) */}
                 {selected?.id && <FightFolders key={selected.id} studentId={selected.id} />}
                 <div className="card" style={{ marginBottom: 12 }}>
-                  <h2 style={{ fontSize: 14, fontWeight: 600, marginBottom: 4 }}>Media files</h2>
-                  <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 14 }}>
-                    Upload photos, videos, and documents for this athlete. Files are stored in Supabase Storage.
-                  </p>
-                  <div style={{ border: '2px dashed var(--border-strong)', borderRadius: 'var(--radius)', padding: '28px 20px', textAlign: 'center', color: 'var(--text-secondary)', marginBottom: 12 }}>
-                    <div style={{ fontSize: 28, marginBottom: 8 }}>📁</div>
-                    <p style={{ fontSize: 13, marginBottom: 8 }}>Drag files here or click to upload</p>
-                    <p style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Photos, videos, PDFs — max 50MB per file</p>
-                    <input type="file" multiple accept="image/*,video/*,.pdf" style={{ display: 'none' }} id="file-upload"
+                  {/* ⬆ upload card: one tap opens the file picker (photos, videos, PDFs -- max 50MB each) */}
+                  <label htmlFor="file-upload" style={{ display: 'flex', alignItems: 'center', gap: 14, cursor: 'pointer', marginBottom: apData?.media_files?.length ? 12 : 0 }}>
+                    <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true" style={{ flexShrink: 0 }}>
+                      <rect x="1" y="1" width="50" height="50" rx="12" fill="#378ADD22" stroke="#378ADD" strokeWidth="2" />
+                      <path d="M15 33a7 7 0 0 1 1.5-13.8A9.5 9.5 0 0 1 35 18.5a6.5 6.5 0 0 1 2 12.7" fill="none" stroke="#378ADD" strokeWidth="2.4" strokeLinecap="round" />
+                      <path d="M26 39V25m0 0-5 5m5-5 5 5" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: 'block', fontSize: 15, fontWeight: 700 }}>Upload files</span>
+                      <span style={{ display: 'block', fontSize: 12, color: 'var(--text-tertiary)' }}>Photos, videos, PDFs · max 50MB each{apData?.media_files?.length ? ` · ${apData.media_files.length} uploaded` : ''}</span>
+                    </span>
+                  </label>
+                  <input type="file" multiple accept="image/*,video/*,.pdf" style={{ display: 'none' }} id="file-upload"
                       onChange={async e => {
                         const files = Array.from(e.target.files)
                         for (const file of files) {
@@ -14331,8 +14335,6 @@ export default function AthleteProfiles() {
                           }
                         }
                       }} />
-                    <label htmlFor="file-upload" className="btn btn-primary" style={{ display: 'inline-flex', marginTop: 10, cursor: 'pointer' }}>Choose files</label>
-                  </div>
 
                   {apData?.media_files?.length > 0 ? (
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 8 }}>
@@ -14352,9 +14354,7 @@ export default function AthleteProfiles() {
                         </div>
                       ))}
                     </div>
-                  ) : (
-                    <p style={{ fontSize: 13, color: 'var(--text-tertiary)', textAlign: 'center', padding: '16px 0' }}>No media files yet</p>
-                  )}
+                  ) : null}
                 </div>
 
                 <div className="card">
