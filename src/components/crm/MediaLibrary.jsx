@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
 import BoutsMatcher, { linkBout, linkOrAddBout, PickAthlete, buildMatcher, OpponentPicker } from './BoutsMatcher.jsx'
 import { scanBatch } from '../../lib/faceScan.js'
+import SortInbox from './SortInbox.jsx'
 
 // 📚 Media library: the club's Dropbox photos and videos, browsed and checked here.
 // Nothing is copied or changed in Dropbox -- previews come from Dropbox when you look.
@@ -22,7 +23,7 @@ export async function dbx(action, body = {}) {
 const PAGE = 60
 const DISCIPLINES = [['KR', 'KR kickboxing', '#FF3B3B'], ['KRBA', 'KRBA boxing', '#2F9BFF'], ['PKA', 'PKA', '#FFD400'], ['F2F', 'F2F', '#39FF88']]
 const CATEGORIES = [['fight', '🥊 Fights / comps'], ['grading', '🥋 Gradings'], ['training', '💪 Training'], ['event', '🎉 Events'], ['promo', '📣 Promo'], ['other', 'Other']]
-const FILTERS = [['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
+const FILTERS = [['inbox', '📥 To sort'], ['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
 const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0, -1).join('/') || '/' }
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown')
@@ -88,7 +89,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   }
   async function loadItems(p = page) {
     setItems(null)
-    if (filter === 'dupes' || filter === 'events' || filter === 'bouts') { setItems([]); setTotal(0); return }
+    if (filter === 'dupes' || filter === 'events' || filter === 'bouts' || filter === 'inbox') { setItems([]); setTotal(0); return }
     let q = supabase.from('media_items').select('*', { count: 'exact' }).eq('missing', false).eq('is_duplicate', false)   // each photo / video once
     const f = folderView ? 'all' : filter        // an opened folder shows all its files
     if (f === 'unchecked') q = q.eq('status', 'unchecked')
@@ -285,6 +286,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
         </div>
       )}
       {filter === 'events' && !eventName ? <EventsView year={year} disc={disc} cat={cat} onOpen={name => { setEventName(name); setFilter('all') }} />
+        : filter === 'inbox' ? <SortInbox onOpen={openItem} />
         : filter === 'dupes' ? <DuplicatesReport /> : filter === 'bouts' ? <BoutsMatcher students={students} onOpen={openItem} /> : items === null ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading…</div>
         : items.length === 0 ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing here.</div>
         : groups.map(([name, list]) => (
@@ -319,7 +321,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           </div>
         ))}
 
-      {!['dupes', 'events'].includes(filter) && total > PAGE && (
+      {!['dupes', 'events', 'inbox', 'bouts'].includes(filter) && total > PAGE && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', margin: '12px 0' }}>
           <button className="btn btn-sm" disabled={page === 0} onClick={() => { setPage(page - 1); loadItems(page - 1); window.scrollTo(0, 0) }}>◀ Newer</button>
           <span style={{ fontSize: 13 }}>{page * PAGE + 1}–{Math.min(total, (page + 1) * PAGE)} of {total.toLocaleString()}</span>

@@ -208,6 +208,23 @@ exports.handler = async (event) => {
         const r = await dbx.rpc('files/get_temporary_link', { path: body.path })
         return json(200, { url: r.link })
       }
+      // 📥 To sort (Dec 2026): move one file to its sorted folder. Needs the Dropbox app's
+      // files.content.write permission and an editable share; otherwise Dropbox refuses and we say why.
+      // Never deletes or overwrites: a clash gets "(1)" added by Dropbox.
+      case 'move': {
+        const from = String(body.from || ''), to = String(body.to || '')
+        if (!from || !to || !to.startsWith('/')) return json(400, { error: 'from and to paths needed' })
+        const dbx = await client()
+        try {
+          const r = await dbx.rpc('files/move_v2', { from_path: from, to_path: to, autorename: true, allow_ownership_transfer: false })
+          return json(200, { path: r.metadata.path_display, id: r.metadata.id })
+        } catch (e) {
+          const m = String(e.message || '')
+          if (/missing_scope|files\.content\.write|insufficient|no_write_permission|access/i.test(m))
+            return json(403, { error: 'read_only', detail: 'Dropbox is read-only for the app: tick files.content.write in the Dropbox App Console, give KR Centre "Can edit" on Club Media, then Disconnect and Connect Dropbox again.' })
+          throw e
+        }
+      }
       default:
         return json(400, { error: 'Unknown action' })
     }
