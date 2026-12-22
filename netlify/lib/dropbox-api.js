@@ -95,10 +95,20 @@ async function runSync(budgetMs = 8000) {
     if (Date.now() - started > budgetMs) { more = true; break }
     let cursor = folder.cursor, hasMore = true, count = 0, finished = folder.done
     while (hasMore && Date.now() - started < budgetMs) {
-      const page = cursor
-        ? await dbx.rpc('files/list_folder/continue', { cursor })
-        : await dbx.rpc('files/list_folder', { path: folder.path, recursive: true, include_media_info: true, limit: 2000 })
-            .catch(() => dbx.rpc('files/list_folder', { path: folder.path, recursive: true, limit: 2000 }))   // in case Dropbox drops the old media-info option
+      const fresh = () => dbx.rpc('files/list_folder', { path: folder.path, recursive: true, include_media_info: true, limit: 2000 })
+        .catch(() => dbx.rpc('files/list_folder', { path: folder.path, recursive: true, limit: 2000 }))   // in case Dropbox drops the old media-info option
+      let page
+      if (cursor) {
+        try { page = await dbx.rpc('files/list_folder/continue', { cursor }) }
+        catch (e) {
+          // a saved bookmark stops working after Dropbox is reconnected (new sign-in) or when Dropbox resets it:
+          // walk the folder again from the top. Files are matched by their Dropbox id, so nothing is added twice.
+          if (!/: (400|409)|reset|invalid/i.test(e.message)) throw e
+          console.log('dropbox-api: bookmark for', folder.path, 'no longer valid -- re-walking the folder')
+          cursor = null; folder.file_count = 0
+          page = await fresh()
+        }
+      } else page = await fresh()
       const rows = [], gone = []
       for (const en of page.entries) {
         if (en['.tag'] === 'deleted') { gone.push(en.path_lower); continue }
