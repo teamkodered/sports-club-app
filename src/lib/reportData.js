@@ -1,3 +1,4 @@
+import { scoreAttendance } from './sessionTarget.js'
 // 📊 Reports (Dec 2026): one loader + one set of numbers for every report view --
 // the team overview, the athlete list, compare, and each athlete's own report (coach + athlete app).
 import { supabase } from './supabase.js'
@@ -56,7 +57,7 @@ export async function loadReportData(ids, { from, to }) {
     many('points_log', 'student_id, point_type, points_awarded, awarded_at', ids, q => q.gte('awarded_at', from).lte('awarded_at', toEnd)),
     many('hr_sessions', 'student_id, session_date, minutes, avg_hr, max_hr, avg_pct, max_pct', ids, q => q.gte('session_date', from).lte('session_date', to)),
     many('lab_results', 'student_id, test_date, provider, test, metric, value, unit, side', ids),
-    many('athlete_profiles', 'student_id, pdp_notes, pdp_done, report_share', ids),
+    many('athlete_profiles', 'student_id, pdp_notes, pdp_done, report_share, session_target, session_pairs', ids),
     many('wearable_daily', 'student_id, day, sleep_seconds, hrv, resting_heart_rate, recovery_score, steps', ids, q => q.gte('day', from).lte('day', to)),
     many('tpt_boxing', '*', ids),
     many('tpt_kickboxing', '*', ids),
@@ -94,14 +95,12 @@ export function athleteMetrics(id, D) {
 
   // attendance: sessions on their timetable vs sessions attended
   const att = (D.att[id] || []).filter(r => r.present !== false && !['absent', 'excused'].includes(r.attendance_type))
-  let due = 0
-  ;(D.assign[id] || []).filter(x => x.classes && x.classes.active !== false).forEach(x => {
-    const dws = daysOfClass(x.classes.day_of_week)
-    days.forEach(d => { if ((x.start_date && d < x.start_date) || (x.end_date && d > x.end_date)) return; if (dws.includes(new Date(d + 'T12:00:00').getDay())) due++ })
-  })
+  // timetable, or weekly target + either/or pairs (lib/sessionTarget.js)
+  const sc = scoreAttendance(days, D.assign[id] || [], att, D.prof?.[id])
+  const due = Math.round(sc.due * 10) / 10
   const sessions = new Set(att.map(r => `${r.session_date}|${r.class_id || ''}`)).size
   const attDays = new Set(att.map(r => r.session_date)).size
-  out.attendance = { sessions, days: attDays, due, pct: due ? Math.min(100, Math.round(sessions / due * 100)) : null, weeks: Math.max(1, days.length / 7) }
+  out.attendance = { sessions, days: attDays, due, mode: sc.mode, pct: sc.due ? Math.min(100, Math.round(sc.done / sc.due * 100)) : null, weeks: Math.max(1, days.length / 7) }
   out.attendance.perWeek = r1(sessions / out.attendance.weeks)
 
   // Fit II Fight logging

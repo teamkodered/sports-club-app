@@ -65,6 +65,7 @@ import { useBackableTab } from '../hooks/useBackableTab.js'
 import { useSyncedPreference } from '../hooks/useSyncedPreference.js'
 import { matchesSearch } from '../lib/searchMatch.js'
 import StudentProfile from '../components/students/StudentProfile.jsx'
+import { scoreAttendance } from '../lib/sessionTarget.js'
 import StretchPlayer from '../components/shared/StretchPlayer.jsx'
 import Registers from './Registers.jsx'
 import * as XLSXModule from 'xlsx'
@@ -3743,6 +3744,7 @@ export default function AthleteProfiles() {
   const [appHrSessions, setAppHrSessions] = useState([])
   useEffect(() => { const id = selected?.id; if (!id) { setAppHrSessions([]); return } supabase.from('hr_sessions').select('*').eq('student_id', id).order('created_at', { ascending: false }).limit(20).then(({ data }) => setAppHrSessions((data || []).map(hrSessionAsWorkout)), () => {}) }, [selected?.id])
   const [apData, setApData]         = useState(null)
+  const [pairPick, setPairPick]     = useState(null)   // 🔗 first session picked for an either/or pair
   const [opponentNotes, setOpponentNotes] = useState([])
   const [newOpponentName, setNewOpponentName] = useState('')
   const [newOpponentNoteText, setNewOpponentNoteText] = useState('')
@@ -5657,7 +5659,7 @@ export default function AthleteProfiles() {
   }, [])
 
   useEffect(() => {
-    supabase.from('athlete_profiles').select('student_id, pdp_notes, pdp_done, media_files, weight_division, weight_target_override')
+    supabase.from('athlete_profiles').select('student_id, pdp_notes, pdp_done, media_files, weight_division, weight_target_override, session_target, session_pairs')
       .then(({ data }) => setAllAthleteProfiles(data || []))
   }, [])
 
@@ -7771,12 +7773,10 @@ export default function AthleteProfiles() {
               const statAthletes = teamAthletes.filter(a => a.in_comp && (!appActiveIds || appActiveIds.has(a.id)))
               let attDone = 0, attDue = 0, attPeople = 0
               statAthletes.forEach(a => {
-                const mine = classAssign.filter(x => x.student_id === a.id && x.classes && x.classes.active !== false)
-                let due = 0
-                mine.forEach(x => { const dws = daysOfClass(x.classes.day_of_week); attDays.forEach(d => { if ((x.start_date && d < x.start_date) || (x.end_date && d > x.end_date)) return; if (dws.includes(new Date(d + 'T12:00:00').getDay())) due++ }) })
-                if (!due) return   // no timetable -> left out
-                const went = new Set(cardAtt.filter(r => r.student_id === a.id && r.present !== false).map(r => `${r.session_date}|${r.class_id || ''}`)).size
-                attDone += Math.min(went, due); attDue += due; attPeople++
+                // timetable, or the athlete's weekly target + either/or pairs (lib/sessionTarget.js)
+                const sc = scoreAttendance(attDays, classAssign.filter(x => x.student_id === a.id), cardAtt.filter(r => r.student_id === a.id && r.present !== false), (allAthleteProfiles || []).find(p => p.student_id === a.id))
+                if (!sc.due) return   // no timetable / target -> left out
+                attDone += sc.done; attDue += sc.due; attPeople++
               })
               const allSessionsTeam = attDue ? { pct: Math.round(attDone / attDue * 100), sub: `${fmtN(attDone)} of ${fmtN(attDue)} sessions`, people: attPeople } : { pct: 0, sub: 'No timetables set', people: 0 }
               // 2. Fit II Fight: every athlete's targets added together (counted per day / week, capped, real entries)
@@ -10718,7 +10718,7 @@ export default function AthleteProfiles() {
                   possibleSessionKeys.add(`${dateStr}::${classId || 'none'}`)
                 }
               }
-              const possibleSessions = possibleSessionKeys.size
+              let possibleSessions = possibleSessionKeys.size
               const possibleDatesSet = new Set([...possibleSessionKeys].map(k => k.split('::')[0]))
               const relevantClassIds = new Set(relevantAssigned.map(a => a.classes?.id).filter(Boolean))
               const scopedAttendanceData = attendanceData.filter(a =>
@@ -10740,7 +10740,13 @@ export default function AthleteProfiles() {
                   if (fallbackKey) attendedSessionKeys.add(fallbackKey)
                 }
               }
-              const scopedAttendedDayCount = attendedSessionKeys.size
+              let scopedAttendedDayCount = attendedSessionKeys.size
+              // 🎯 weekly session target set (+ either/or pairs): score it that way instead of slot by slot
+              if (apData?.session_target && scopeLabel === 'All sessions') {
+                const dd = []; for (let d = new Date(rangeFrom + 'T12:00:00'); d <= new Date(rangeTo + 'T12:00:00'); d.setDate(d.getDate() + 1)) { const ds = d.toISOString().split('T')[0]; if (ds <= todayStr0) dd.push(ds) }
+                const sc = scoreAttendance(dd, assignedClasses, attendanceData.filter(r => r.present !== false && !['absent', 'excused'].includes(r.attendance_type)), apData)
+                possibleSessions = Math.round(sc.due); scopedAttendedDayCount = Math.round(sc.done)
+              }
 
               // Distinct sub-types this athlete actually has logged for a module,
               // used to drive the hold-to-cycle options on each card
@@ -12621,6 +12627,45 @@ export default function AthleteProfiles() {
                   {/* Assigned classes/sessions */}
                   <div className="card" style={{ marginBottom: 20 }}>
                     <h3 style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Assigned sessions</h3>
+                    {/* 🎯 Weekly target + 🔗 either/or pairs: how this athlete's attendance % is worked out */}
+                    {(() => {
+                      const tgt = Number(apData?.session_target) || 0
+                      const pairs = Array.isArray(apData?.session_pairs) ? apData.session_pairs : []
+                      const saveSess = async patch => {
+                        setApData(a => ({ ...(a || {}), ...patch }))
+                        const { error } = await supabase.from('athlete_profiles').upsert({ student_id: selected.id, ...patch }, { onConflict: 'student_id' })
+                        if (error) alert('Could not save: ' + error.message)
+                        setAllAthleteProfiles(list => { const o = (list || []).filter(p => p.student_id !== selected.id); const cur = (list || []).find(p => p.student_id === selected.id) || { student_id: selected.id }; return [...o, { ...cur, ...patch }] })
+                      }
+                      const nameOf = cid => { const a = currentAssignedClasses.find(x => x.class_id === cid); return a ? `${String(a.classes?.day_of_week || '').slice(0, 3)} ${a.classes?.name} ${a.classes?.start_time?.slice(0, 5) || ''}` : 'Removed class' }
+                      return (
+                        <div style={{ marginBottom: 12, padding: '10px 12px', borderRadius: 'var(--radius)', border: '1px solid var(--border)', background: 'var(--bg-secondary)' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 13, fontWeight: 600 }}>🎯 Weekly target</span>
+                            <button type="button" className="btn btn-sm" onClick={() => saveSess({ session_target: tgt > 1 ? tgt - 1 : null })}>−</button>
+                            <b style={{ minWidth: 70, textAlign: 'center', fontSize: 14 }}>{tgt ? `${tgt} / week` : 'Timetable'}</b>
+                            <button type="button" className="btn btn-sm" onClick={() => saveSess({ session_target: (tgt || 0) + 1 })}>+</button>
+                            {tgt > 0 && <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => saveSess({ session_target: null })}>Use timetable</button>}
+                          </div>
+                          <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.4 }}>
+                            {tgt ? `Any session attended counts towards ${tgt} a week. Each 🔗 pair needs at least one of its two sessions that week.` : 'Attendance % = sessions attended out of every session listed below. Set a weekly target if their sessions move around.'}
+                          </div>
+                          {pairs.length > 0 && (
+                            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                              {pairs.map((p, i) => (
+                                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '5px 8px', borderRadius: 6, border: '1px solid #E6B80066', background: '#E6B8000F' }}>
+                                  <span style={{ flex: 1 }}>🔗 {nameOf(p[0])} <b>or</b> {nameOf(p[1])}</span>
+                                  <button type="button" aria-label="Remove pair" onClick={() => saveSess({ session_pairs: pairs.filter((_, j) => j !== i) })} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 15 }}>✕</button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                          <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 6 }}>
+                            {pairPick ? `🔗 Now tap the other session to pair with ${nameOf(pairPick)} (tap it again to cancel)` : 'Tap 🔗 on two sessions to pair them as either/or.'}
+                          </div>
+                        </div>
+                      )
+                    })()}
                     {currentAssignedClasses.length === 0 ? (
                       <p style={{ fontSize: 13, color: 'var(--text-tertiary)', marginBottom: 12 }}>No classes assigned yet.</p>
                     ) : (
@@ -12644,7 +12689,16 @@ export default function AthleteProfiles() {
                               </div>
                             </div>
                             {isAdmin && (
-                              <button className="btn btn-sm" onClick={() => removeClassAssignment(a.id)}>Remove</button>
+                              <div style={{ display: 'flex', flexShrink: 0 }}>
+                              <button type="button" className="btn btn-sm" aria-label="Pair as either/or" title="Pair as either/or"
+                              onClick={async e => { e.stopPropagation(); if (!pairPick) { setPairPick(a.class_id); return } if (pairPick === a.class_id) { setPairPick(null); return }
+                                const pairs = Array.isArray(apData?.session_pairs) ? apData.session_pairs : []; const np = [...pairs, [pairPick, a.class_id]]; setPairPick(null)
+                                setApData(x => ({ ...(x || {}), session_pairs: np }))
+                                const { error } = await supabase.from('athlete_profiles').upsert({ student_id: selected.id, session_pairs: np }, { onConflict: 'student_id' }); if (error) alert('Could not save: ' + error.message)
+                                setAllAthleteProfiles(list => { const o = (list || []).filter(p => p.student_id !== selected.id); const cur = (list || []).find(p => p.student_id === selected.id) || { student_id: selected.id }; return [...o, { ...cur, session_pairs: np }] }) }}
+                              style={{ marginRight: 6, ...(pairPick === a.class_id ? { borderColor: '#E6B800', color: '#E6B800' } : {}), ...((Array.isArray(apData?.session_pairs) ? apData.session_pairs : []).some(p => p.includes(a.class_id)) ? { color: '#E6B800' } : {}) }}>🔗</button>
+                            <button className="btn btn-sm" onClick={() => removeClassAssignment(a.id)}>Remove</button>
+                              </div>
                             )}
                           </div>
                         ))}
