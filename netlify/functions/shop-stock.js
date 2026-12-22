@@ -4,7 +4,8 @@
 //   • the krsportz.co.uk card in CRM -> Shop -> Stock calls this function (admins only)
 // PREVIEW is the default: the list is loaded, but the website is only changed once an admin switches it to live,
 // or presses "Update" on one product. The mailbox is only ever read (opened read-only, nothing marked or moved).
-// Netlify environment variables: SHOP_EMAIL_APP_PASSWORD, WC_CONSUMER_KEY, WC_CONSUMER_SECRET
+// The mailbox password and website key are in shop_auth (server only, no browser access), entered on the card.
+// Not Netlify variables on purpose: Netlify caps all of them together at 4KB and the app is close to it.
 // (optional: SHOP_STOCK_SENDER = who the list comes from, default "cimac"; WC_SITE)
 const { ImapFlow } = require('imapflow')
 
@@ -72,6 +73,10 @@ function database() {
   return { db, getState, setState, notify }
 }
 
+async function getAuth({ db }) {
+  return (await db('shop_auth?id=eq.1&select=email_password,wc_key,wc_secret'))?.[0] || {}
+}
+
 async function saveList({ db }, rows) {
   // a cut-off or wrong file must never empty the shop
   const have = (await db('supplier_stock?select=code&in_stock=eq.true&limit=1000')) || []
@@ -92,11 +97,11 @@ function csvParts(node, out = []) {
   for (const c of node.childNodes || []) csvParts(c, out)
   return out
 }
-async function newestList(lastId) {
-  const pass = (process.env.SHOP_EMAIL_APP_PASSWORD || '').replace(/\s/g, '')
-  if (!pass) throw new Error('The shop mailbox is not connected yet (SHOP_EMAIL_APP_PASSWORD).')
+const mailbox = pass => new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user: SHOP_EMAIL, pass }, logger: false })
+async function newestList(lastId, pass) {
+  if (!pass) throw new Error('The shop mailbox is not connected yet.')
   const sender = (process.env.SHOP_STOCK_SENDER || 'cimac').toLowerCase()
-  const client = new ImapFlow({ host: 'imap.gmail.com', port: 993, secure: true, auth: { user: SHOP_EMAIL, pass }, logger: false })
+  const client = mailbox(pass)
   await client.connect()
   try {
     const lock = await client.getMailboxLock('INBOX', { readOnly: true })
@@ -128,9 +133,8 @@ async function newestList(lastId) {
 }
 
 // ── the website (WooCommerce) ──
-async function woo(path, opts = {}) {
-  const k = process.env.WC_CONSUMER_KEY, s = process.env.WC_CONSUMER_SECRET
-  if (!k || !s) throw new Error('The website is not connected yet (WC_CONSUMER_KEY and WC_CONSUMER_SECRET).')
+async function woo({ wc_key: k, wc_secret: s }, path, opts = {}) {
+  if (!k || !s) throw new Error('The website is not connected yet.')
   const r = await fetch(`${SITE()}/wp-json/wc/v3/${path}`, { ...opts, headers: { Authorization: 'Basic ' + Buffer.from(`${k}:${s}`).toString('base64'), 'Content-Type': 'application/json' } })
   const t = await r.text()
   let j = null
@@ -152,6 +156,7 @@ async function loadAll({ db }) {
 async function pushStock(d, { productId = null, undo = false } = {}) {
   const state = await d.getState()
   const margin = state.margin ?? DEFAULT_MARGIN
+  const auth = await getAuth(d)
   const { links, stock } = await loadAll(d)
   const todo = {}
   for (const l of links) {
@@ -164,7 +169,7 @@ async function pushStock(d, { productId = null, undo = false } = {}) {
   const report = { updated: 0, out: 0, failed: [], gone: [], back: [] }
   await Promise.all(Object.entries(todo).map(async ([pid, sizes]) => {
     try {
-      const res = await woo(`products/${pid}/variations/batch`, { method: 'POST', body: JSON.stringify({ update: sizes.map(s => undo
+      const res = await woo(auth, `products/${pid}/variations/batch`, { method: 'POST', body: JSON.stringify({ update: sizes.map(s => undo
         ? { id: s.id, manage_stock: false, stock_status: 'instock' }
         : { id: s.id, manage_stock: true, stock_quantity: s.qty, backorders: 'no' }) }) })
       const bad = new Set((res.update || []).filter(x => x.error).map(x => String(x.id)))
@@ -195,7 +200,7 @@ async function tell(d, pushed) {
 async function syncJob() {
   const d = database()
   const state = await d.getState()
-  const found = await newestList(state.last_message_id)
+  const found = await newestList(state.last_message_id, (await getAuth(d)).email_password)
   const checked_at = new Date().toISOString()
   if (!found.rows) {
     await d.setState({ checked_at, last_error: null })
@@ -247,13 +252,32 @@ exports.handler = async (event) => {
       const state = await d.getState()
       const margin = state.margin ?? DEFAULT_MARGIN
       const { links, stock } = await loadAll(d)
+      const auth = await getAuth(d)
       return reply(200, {
         mode: state.mode || 'preview', margin, state,
-        connected: { email: !!process.env.SHOP_EMAIL_APP_PASSWORD, website: !!(process.env.WC_CONSUMER_KEY && process.env.WC_CONSUMER_SECRET) },
-        // names only, never values -- so a typo in Netlify is easy to spot
-        names_seen: Object.keys(process.env).filter(k => /WC_|SHOP|CONSUMER|APP_PASSWORD/i.test(k) && process.env[k]).sort(),
+        connected: { email: !!auth.email_password, website: !!(auth.wc_key && auth.wc_secret) },
         sizes: links.map(l => ({ ...l, cimac: l.supplier_code ? stock[l.supplier_code] || null : null, target: targetQty(l, stock, margin) })),
       })
+    }
+    if (b.action === 'connect') {
+      // each one is tried first and only kept if it works; nothing is ever sent back
+      const clean = v => String(v || '').replace(/\s/g, '')
+      const row = { id: 1, updated_at: new Date().toISOString() }
+      if (clean(b.email_password)) {
+        const c = mailbox(clean(b.email_password))
+        try { await c.connect() } catch { return reply(400, { error: 'Gmail refused that app password. Check it is the 16 letters made while signed in as krsportzshop.' }) }
+        try { await c.logout() } catch { /* ignore */ }
+        row.email_password = clean(b.email_password)
+      }
+      if (clean(b.wc_key) || clean(b.wc_secret)) {
+        const pair = { wc_key: clean(b.wc_key), wc_secret: clean(b.wc_secret) }
+        if (!/^ck_/.test(pair.wc_key) || !/^cs_/.test(pair.wc_secret)) return reply(400, { error: 'The consumer key starts ck_ and the consumer secret starts cs_. Both are needed.' })
+        await woo(pair, 'products?per_page=1&_fields=id')
+        Object.assign(row, pair)
+      }
+      if (!row.email_password && !row.wc_key) return reply(400, { error: 'Nothing entered.' })
+      await d.db('shop_auth?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(row) })
+      return reply(200, { email: !!row.email_password, website: !!row.wc_key })
     }
     if (b.action === 'check') return reply(200, await syncJob())
     if (b.action === 'push') return reply(200, await pushStock(d, { productId: b.product_id || null, undo: !!b.undo }))
@@ -269,4 +293,4 @@ exports.handler = async (event) => {
     return reply(500, { error: e.responseText || e.message })
   }
 }
-Object.assign(exports, { syncJob, parseList, targetQty, database, csvParts, pushStock, saveList })
+Object.assign(exports, { getAuth, syncJob, parseList, targetQty, database, csvParts, pushStock, saveList })

@@ -18,6 +18,7 @@ export default function WebShopCard({ listDate, onSupplierChanged }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState(false)
+  const [form, setForm] = useState(null)   // { email_password, wc_key, wc_secret } while connecting; never kept after saving
   const load = () => call('status').then(x => { setD(x); setErr('') }).catch(e => setErr(e.message))
   useEffect(() => { load() }, [listDate])
   const products = useMemo(() => {
@@ -55,8 +56,17 @@ export default function WebShopCard({ listDate, onSupplierChanged }) {
       <div className="stk-muted" style={{ fontSize: 12 }}>
         {d.state.last_email_at ? `Last emailed list: ${day(d.state.last_email_at)}` : 'No emailed list read yet'}{d.state.last_push ? ` · website updated ${day(d.state.last_push.at)}` : ' · website not updated yet'}
       </div>
-      {(!d.connected.email || !ready) && <div style={{ fontSize: 12, marginTop: 6, color: '#E24B4A' }}>Still to connect: {[!d.connected.email && 'shop mailbox', !ready && 'website'].filter(Boolean).join(' and ')}. Netlify settings found: {d.names_seen?.length ? d.names_seen.join(', ') : 'none'}.</div>}
+      {(!d.connected.email || !ready) && <div style={{ fontSize: 12, marginTop: 6, color: '#E24B4A' }}>Still to connect: {[!d.connected.email && 'shop mailbox', !ready && 'website'].filter(Boolean).join(' and ')}.</div>}
+      {form && (
+        <form autoComplete="off" style={{ marginTop: 10 }} onSubmit={e => { e.preventDefault(); run('connect', async () => { const r = await call('connect', form); setForm(null); return `Connected: ${[r.email && 'shop mailbox', r.website && 'website'].filter(Boolean).join(' and ')}.` }) }}>
+          {[['wc_key', 'Consumer key (starts ck_)'], ['wc_secret', 'Consumer secret (starts cs_)'], ['email_password', 'Gmail app password (16 letters)']].map(([k, l]) => (
+            <div className="field" key={k}><label>{l}</label><input type="password" autoComplete="new-password" value={form[k]} onChange={e => setForm(f => ({ ...f, [k]: e.target.value }))} /></div>
+          ))}
+          <div style={{ display: 'flex', gap: 8 }}><button className="btn btn-sm btn-primary" disabled={!!busy}>{busy === 'connect' ? 'Testing…' : 'Test and save'}</button><button type="button" className="btn btn-sm" onClick={() => setForm(null)}>Cancel</button></div>
+        </form>
+      )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
+        {!form && <button className="btn btn-sm" disabled={!!busy} onClick={() => setForm({ email_password: '', wc_key: '', wc_secret: '' })}>{d.connected.email && ready ? 'Change login' : 'Connect'}</button>}
         <button className="btn btn-sm" onClick={() => setOpen(o => !o)}>{open ? 'Hide sizes' : 'Show sizes'}</button>
         <button className="btn btn-sm" disabled={!!busy || !d.connected.email} onClick={() => run('check', async () => { const r = await call('check'); if (r.new_list) onSupplierChanged?.(); return r.new_list ? `New list loaded: ${r.lines} lines.${r.pushed ? ' ' + result(r.pushed) : ''}` : 'No new Cimac list in the mailbox.' })}>{busy === 'check' ? 'Checking…' : 'Check email now'}</button>
         <button className="btn btn-sm" disabled={!!busy || !ready} onClick={() => push(null)}>{busy === 'all' ? 'Updating…' : 'Update website now'}</button>
