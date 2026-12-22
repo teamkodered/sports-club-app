@@ -55,7 +55,7 @@ export default function WebShopCard({ listDate, onSupplierChanged }) {
       <div className="stk-muted" style={{ fontSize: 12 }}>
         {d.state.last_email_at ? `Last emailed list: ${day(d.state.last_email_at)}` : 'No emailed list read yet'}{d.state.last_push ? ` · website updated ${day(d.state.last_push.at)}` : ' · website not updated yet'}
       </div>
-      {(!d.connected.email || !ready) && <div style={{ fontSize: 12, marginTop: 6, color: '#E24B4A' }}>Still to connect: {[!d.connected.email && 'shop mailbox', !ready && 'website'].filter(Boolean).join(' and ')}.</div>}
+      {(!d.connected.email || !ready) && <div style={{ fontSize: 12, marginTop: 6, color: '#E24B4A' }}>Still to connect: {[!d.connected.email && 'shop mailbox', !ready && 'website'].filter(Boolean).join(' and ')}. Netlify settings found: {d.names_seen?.length ? d.names_seen.join(', ') : 'none'}.</div>}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
         <button className="btn btn-sm" onClick={() => setOpen(o => !o)}>{open ? 'Hide sizes' : 'Show sizes'}</button>
         <button className="btn btn-sm" disabled={!!busy || !d.connected.email} onClick={() => run('check', async () => { const r = await call('check'); if (r.new_list) onSupplierChanged?.(); return r.new_list ? `New list loaded: ${r.lines} lines.${r.pushed ? ' ' + result(r.pushed) : ''}` : 'No new Cimac list in the mailbox.' })}>{busy === 'check' ? 'Checking…' : 'Check email now'}</button>

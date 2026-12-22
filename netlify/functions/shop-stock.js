@@ -250,6 +250,8 @@ exports.handler = async (event) => {
       return reply(200, {
         mode: state.mode || 'preview', margin, state,
         connected: { email: !!process.env.SHOP_EMAIL_APP_PASSWORD, website: !!(process.env.WC_CONSUMER_KEY && process.env.WC_CONSUMER_SECRET) },
+        // names only, never values -- so a typo in Netlify is easy to spot
+        names_seen: Object.keys(process.env).filter(k => /WC_|SHOP|CONSUMER|APP_PASSWORD/i.test(k) && process.env[k]).sort(),
         sizes: links.map(l => ({ ...l, cimac: l.supplier_code ? stock[l.supplier_code] || null : null, target: targetQty(l, stock, margin) })),
       })
     }
