@@ -10714,6 +10714,7 @@ export default function AthleteProfiles() {
                   if (!jsDays.includes(d.getDay())) continue
                   const dateStr = d.toISOString().split('T')[0]
                   if (dateStr > todayStr0) continue
+                  if (!assignmentActiveOn(a, dateStr)) continue   // only days they were actually down for it (start / end dates)
                   if (isDateOnHoliday(dateStr, holidays, classId ? [classId] : [], selected.id)) continue
                   possibleSessionKeys.add(`${dateStr}::${classId || 'none'}`)
                 }
@@ -12809,7 +12810,7 @@ export default function AthleteProfiles() {
                             <tbody>
                               {(() => {
                                 let totalPotential = 0, totalAttended = 0, totalHours = 0
-                                const rows = assignedClasses.map(a => {
+                                const rows = assignedClasses.filter(a => !(a.end_date && a.end_date < rangeStart.toISOString().slice(0, 10))).map(a => {
                                   const cls = a.classes
                                   if (!cls) return null
                                   const jsDays = DAY_TO_JS_DAYS[cls.day_of_week]
@@ -13295,7 +13296,7 @@ export default function AthleteProfiles() {
                     const cursor = new Date(fromStr + 'T00:00:00')
                     const end = new Date(toStr + 'T00:00:00')
                     while (cursor <= end) {
-                      if (jsDays.includes(cursor.getDay()) && !isDateOnHoliday(cursor.toISOString().split('T')[0], holidays, [a.classes?.id], selected.id)) {
+                      if (jsDays.includes(cursor.getDay()) && assignmentActiveOn(a, cursor.toISOString().split('T')[0]) && !isDateOnHoliday(cursor.toISOString().split('T')[0], holidays, [a.classes?.id], selected.id)) {
                         scheduledDaysInRange.add(cursor.toISOString().split('T')[0])
                       }
                       cursor.setDate(cursor.getDate() + 1)
