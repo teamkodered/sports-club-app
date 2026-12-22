@@ -1685,7 +1685,11 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
             // onNext (e.g. Study playlist): when a video finishes, the next one starts by itself
             onEnded={() => { if (onNext) onNext() }}
             // not until the athlete has seen the "don't record" notice
-            onPlay={e => { if (recNoticeRef.current) e.currentTarget.pause() }}
+            onPlay={e => {
+              if (recNoticeRef.current) { e.currentTarget.pause(); return }
+              // playing again: drop the 4-second scrub window straight away, or the bar races across it
+              if (!scrubDragRef.current && fineStayRef.current.start != null) { clearTimeout(fineStayRef.current.timer); fineStayRef.current.start = null; setFineScrub(null) }
+            }}
             style={videoStyle}
             playsInline
             webkit-playsinline="true"
