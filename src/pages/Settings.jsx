@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import FocusAlwaysOnSettings from '../components/settings/FocusAlwaysOnSettings.jsx'
 import QuestionsManager from '../components/settings/QuestionsManager.jsx'
 import { MonthlyPricesCard } from '../components/shared/WelcomePack.jsx'
+import { RenewalTypesCard } from '../components/shared/Renewals.jsx'
 import { Link } from 'react-router-dom'
 import TeamAccess from '../components/shared/TeamAccess.jsx'
 import GoogleCalendarsSettings from '../components/shared/GoogleCalendarsSettings.jsx'
@@ -512,6 +513,7 @@ export default function Settings() {
         <button className="btn btn-sm btn-primary" disabled={!!docMove} onClick={moveDocs}>{docMove ? `Moving ${docMove.done}/${docMove.total}…` : 'Move older documents to private storage'}</button>
       </div>
       <MonthlyPricesCard />
+      <RenewalTypesCard />
       </Fold>
       <Fold id="data" title="📅 Calendars & import" hint="Shared Google calendars, importing a spreadsheet">
       <GoogleCalendarsSettings />

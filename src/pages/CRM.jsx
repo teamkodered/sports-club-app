@@ -21,6 +21,7 @@ import CampaignsPanel from '../components/crm/CampaignsPanel.jsx'
 import PostsPanel from '../components/crm/PostsPanel.jsx'
 import WinBackPanel from '../components/crm/WinBackPanel.jsx'
 import { WelcomePacksPanel } from '../components/shared/WelcomePack.jsx'
+import { RenewalsPanel, useRenewalCount } from '../components/shared/Renewals.jsx'
 import MarketingReport from '../components/crm/MarketingReport.jsx'
 import AdminPushToggle from '../components/shared/AdminPushToggle.jsx'
 import QuickBooksPanel from '../components/crm/QuickBooksPanel.jsx'
@@ -295,7 +296,7 @@ export default function CRM() {
   const [msgList, setMsgList] = useSyncedPreference('crm_messages_list', 'all')
   const [shopView, setShopView] = useSyncedPreference('crm_shop_view', 'sell')
   // combined tabs: the tab in the bar -> the views inside it; each remembers its last view
-  const CRM_GROUPS = { enquiries: ['enquiries', 'missed_training', 'winback', 'welcome_packs'], grading_requests: ['grading_requests', 'awards', 'level_up'], marketing: ['marketing', 'posts'], messages: ['messages', 'email', 'parent_requests'], courses: ['courses', 'shows'], trackers: ['trackers', 'student_reports'] }
+  const CRM_GROUPS = { enquiries: ['enquiries', 'missed_training', 'winback', 'welcome_packs'], grading_requests: ['grading_requests', 'awards', 'level_up', 'renewals'], marketing: ['marketing', 'posts'], messages: ['messages', 'email', 'parent_requests'], courses: ['courses', 'shows'], trackers: ['trackers', 'student_reports'] }
   const [groupViews, setGroupViews] = useSyncedPreference('crm_group_views', {})
   // switching views: keep the pill where it was on the screen (no jumping up or down)
   const viewPillRef = useRef(null)
@@ -346,6 +347,7 @@ export default function CRM() {
   // previously always opened there regardless of how the tabs had
   // been dragged around, since this default never looked at tabOrder
   // at all.
+  const renewalCount = useRenewalCount(isAdmin && !viewAs)   // 🔁 licences / membership / medical due -> tile + Renewals
   const [tab, setTab] = useBackableTab(new URLSearchParams(window.location.search).get('dropbox') ? 'posts' : tabOrder[0])   // back from connecting Dropbox -> Posts > Library
   useEffect(() => { if (isHeadCoach && !HEAD_COACH_TABS.includes(tab)) setTab('enquiries') }, [isHeadCoach, tab])
   const [draggingTab, setDraggingTab] = useState(null)
@@ -3461,7 +3463,7 @@ export default function CRM() {
         const krbaSoDue = krbaSoCheckMonth !== undefined && krbaSoCheckMonth !== 'paused' && krbaSoCheckMonth !== thisMonth   // 🥊 KRBA statements, checked separately ('paused' = no statements to check yet)
         const birthdaysToday = birthdays.filter(b => b.daysUntil === 0)
         const birthdaysThisWeek = birthdays.filter(b => b.daysUntil > 0 && b.daysUntil <= 7)
-        const hasAnyReminder = !isHeadCoach && (enqToContact.count > 0 || standingOrderDue || standingOrderNeverChecked || krbaSoDue || missedActiveCount > 0 || birthdaysToday.length > 0 || birthdaysThisWeek.length > 0)
+        const hasAnyReminder = !isHeadCoach && ((isAdmin && renewalCount > 0) || enqToContact.count > 0 || standingOrderDue || standingOrderNeverChecked || krbaSoDue || missedActiveCount > 0 || birthdaysToday.length > 0 || birthdaysThisWeek.length > 0)
         if (!hasAnyReminder) return null
         // small tiles side by side: emoji + number + a word -- tap one to go to it (hold / hover for the detail)
         const tiles = [
@@ -3478,6 +3480,7 @@ export default function CRM() {
             return { k: 'missed', icon: 'alert', n: filtered ? mtActiveRows.length : missedActiveCount, label: filtered ? `missed · ${grp || 'filtered'}` : 'missed training', colour: '#E24B4A', tab: 'missed_training',
               title: `${filtered ? mtActiveRows.length + ' in this filter, ' : ''}${missedActiveCount} students have missed training` }
           })(),
+          isAdmin && renewalCount > 0 && { k: 'renew', icon: 'refresh', n: renewalCount, label: 'renewals due', colour: '#EF9F27', tab: 'renewals', title: `${renewalCount} licence / membership / medical renewals due, expired or to check` },
           birthdaysToday.length > 0 && { k: 'bday', icon: 'cake', n: birthdaysToday.length, label: 'birthday today', colour: '#378ADD', tab: 'birthdays', title: birthdaysToday.map(b => b.student.members?.first_name).join(', ') },
           birthdaysThisWeek.length > 0 && { k: 'bweek', icon: 'calendar', n: birthdaysThisWeek.length, label: 'birthdays this week', colour: '#378ADD', tab: 'birthdays', title: birthdaysThisWeek.map(b => b.student.members?.first_name).join(', ') },
         ].filter(Boolean)
@@ -3507,6 +3510,7 @@ export default function CRM() {
           posts: { label: '📸 Posts', colour: '#A855F7', onSelect: () => setTab('posts') },
           winback: { label: '🔁 Win back', colour: '#F97316', onSelect: () => setTab('winback') },
           welcome_packs: { label: '🎁 Welcome packs', colour: '#EF9F27', onSelect: () => setTab('welcome_packs') },
+          renewals: { label: '🔁 Renewals', colour: '#EF9F27', onSelect: () => setTab('renewals') },
           mreport: { label: '📊 Marketing report', colour: '#06B6D4', onSelect: () => setTab('mreport') },
           sell: { label: 'Shop', colour: '#1D9E75', onSelect: () => setTab('sell') },
           sales: { label: 'Sales', colour: '#8B5CF6', onSelect: () => setTab('sales') },
@@ -3567,7 +3571,7 @@ export default function CRM() {
               if (key === 'mreport') return null   // now the top of 📊 Reports
               if (key === 'birthdays') return null   // now a list inside Messages
               if (key === 'sales' || key === 'stock') return null   // inside Shop now
-              if (['awards', 'level_up', 'posts', 'email', 'parent_requests', 'missed_training', 'winback', 'welcome_packs'].includes(key)) return null   // inside Gradings & Awards / Marketing / Messages
+              if (['awards', 'level_up', 'posts', 'email', 'parent_requests', 'missed_training', 'winback', 'welcome_packs', 'renewals'].includes(key)) return null   // inside Gradings & Awards / Marketing / Messages
               if (key === 'stopped_training' && isAdmin) return null   // admins: it's Win back → Stopped now (coaches without Win back keep it)
               if (key === 'shows') return null   // inside Notices & shows
               if (key === 'student_reports') return null   // inside Reports
@@ -3605,7 +3609,7 @@ export default function CRM() {
             ...(isAdmin ? [['winback', 'Win back', 'refresh', '#EF9F27'], ['welcome_packs', 'Welcome packs', 'star', '#EF9F27']] : [])],
           trackers: [['trackers', 'Club reports', 'chart', '#06B6D4'], ...(isAdmin ? [['student_reports', 'Student reports', 'note', '#E24B4A']] : [])],
           courses: [['courses', 'Notices', 'calendar', '#64748B'], ...(isAdmin ? [['shows', 'Shows', 'star', '#FF5A57']] : [])],
-          grading_requests: [['grading_requests', 'Gradings', 'medal', '#8B5CF6'], ['awards', 'Awards', 'medal', '#EF9F27'], ['level_up', 'Level Up', 'refresh', '#E24B4A']],
+          grading_requests: [['grading_requests', 'Gradings', 'medal', '#8B5CF6'], ['awards', 'Awards', 'medal', '#EF9F27'], ['level_up', 'Level Up', 'refresh', '#E24B4A'], ...(isAdmin ? [['renewals', `Renewals${renewalCount ? ` · ${renewalCount}` : ''}`, 'refresh', '#EF9F27']] : [])],
           marketing: [['marketing', 'Campaigns', 'chat', '#EC4899'], ['posts', 'Posts', 'share', '#A855F7']],
           messages: [['messages:all', 'All students', 'users', '#6366F1'], ['messages:birthdays', `Birthdays (next 4 weeks)${birthdays.length ? ` · ${birthdays.length}` : ''}`, 'cake', '#378ADD'],
             ['email', 'Email', 'mail', '#14B8A6'], ['parent_requests', `Parent requests${parentReqCount ? ` · ${parentReqCount}` : ''}`, 'inbox', '#E24B4A']],
@@ -3647,6 +3651,7 @@ export default function CRM() {
       {tab === 'posts' && isAdmin && <PostsPanel />}
       {tab === 'winback' && isAdmin && <WinBackPanel sendRealEmail={sendRealEmail} />}
       {tab === 'welcome_packs' && isAdmin && <WelcomePacksPanel />}
+      {tab === 'renewals' && isAdmin && <RenewalsPanel />}
       {tab === 'mreport' && (() => { setTimeout(() => setTab('trackers'), 0); return null })()}
       {tab === 'stopped_training' && isAdmin && (() => { setTimeout(() => setTab('winback'), 0); return null })()}
       {tab === 'birthdays' && (() => { setTimeout(() => { setMsgList('birthdays'); setTab('messages'); if (!birthdaysLoaded) loadBirthdays() }, 0); return null })()}

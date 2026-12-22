@@ -26,6 +26,7 @@ import LabResults from '../components/shared/LabResults.jsx'
 import StatHeader, { rememberStat } from '../components/shared/StatHeader.jsx'
 import SwipeHint from '../components/shared/SwipeHint.jsx'
 import ShowSignupCard from '../components/shared/ShowSignupCard.jsx'
+import { DocsList, useDocsAlert } from '../components/shared/Renewals.jsx'
 import BodyHome from '../components/shared/BodyHome.jsx'
 import ActivityTimer from '../components/shared/ActivityTimer.jsx'
 import { SLOTS, SLOT_OF, slotPrefs, currentSlot, toMin, dailyMentalPick } from '../lib/slots.js'
@@ -1793,6 +1794,8 @@ export default function AthleteApp() {
   const [sprintVideoTick, setSprintVideoTick] = useState(0) // re-mounts the sprint inputs after a video time is added
   const [fightOpen, setFightOpen] = useState(false) // KR Fight game for Gaming (combat)
   const [gamesMenu, setGamesMenu] = useState(false) // Games tile: choose a game
+  const [docsOpen, setDocsOpen] = useState(false)   // 📄 Docs: licences / membership / medical renewals
+  const docsAlert = useDocsAlert([student?.id])
   const [lmsOpen, setLmsOpen] = useState(false)     // Last Man Standing
   const [chessOpen, setChessOpen] = useState(false) // in-app chess game for the Chess question
   const [guidedFor, setGuidedFor] = useState(null) // { field, type } -- guided meditation / visualisation session
@@ -6876,6 +6879,18 @@ export default function AthleteApp() {
               ))}
             </div>
           )}
+          {docsOpen && (
+            <div role="dialog" aria-modal="true" aria-label="Docs" onClick={() => setDocsOpen(false)}
+              style={{ position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
+              <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 520, maxHeight: '85vh', overflowY: 'auto', background: '#0B0D10', border: '1px solid #2A3138', borderRadius: '16px 16px 0 0', padding: 16, boxSizing: 'border-box' }}>
+                <div style={{ display: 'flex', alignItems: 'center', marginBottom: 12 }}>
+                  <b style={{ flex: 1, fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontSize: 22, color: '#FFFFFF' }}>📄 MY LICENCES &amp; RENEWALS</b>
+                  <button type="button" className="btn btn-sm" onClick={() => setDocsOpen(false)}>Close</button>
+                </div>
+                <DocsList studentId={student?.id} />
+              </div>
+            </div>
+          )}
           {gamesMenu && (
             <div role="dialog" aria-modal="true" aria-label="Games" onClick={() => setGamesMenu(false)}
               style={{ position: 'fixed', inset: 0, zIndex: 480, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
@@ -8785,9 +8800,10 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                 </div>
               )}
 
-              {/* Games (KR FIGHT) -- hidden from athletes for now; only shows for the admin */}
-              {realIsAdmin && (
+              {/* Games (KR FIGHT) -- hidden from athletes for now; only shows for the admin. 📄 Docs beside it for everyone */}
+              {(
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 8, marginTop: 8 }}>
+{realIsAdmin && (
                   <button onClick={() => setGamesMenu(true)} className="neon-tile" style={{
                     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
                     padding: '14px 8px', background: '#22B14C12',
@@ -8796,6 +8812,17 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                   }}>
                     <span className="neon-emoji" style={{ fontSize: 24 }}>🎮</span><NeonTileIcon name="Games" />
                     <span style={{ fontSize: 12, fontWeight: 500, color: '#22B14C' }}>Games</span>
+                  </button>
+                  )}
+                  <button onClick={() => setDocsOpen(true)} className="neon-tile" style={{
+                    position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
+                    padding: '14px 8px', background: '#378ADD12',
+                    border: `1px solid ${docsAlert ? '#EF9F27' : '#378ADD30'}`, borderRadius: 'var(--border-radius-lg)',
+                    cursor: 'pointer', fontFamily: 'var(--font-sans)',
+                  }}>
+                    {docsAlert > 0 && <span style={{ position: 'absolute', top: 8, right: 10, width: 12, height: 12, borderRadius: 6, background: '#EF9F27' }} />}
+                    <span className="neon-emoji" style={{ fontSize: 24 }}>📄</span><NeonTileIcon name="Docs" />
+                    <span style={{ fontSize: 12, fontWeight: 500, color: '#378ADD' }}>Docs</span>
                   </button>
                 </div>
               )}
