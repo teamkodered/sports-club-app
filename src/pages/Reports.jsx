@@ -47,7 +47,7 @@ const CMP = [
 const top = (o, n = 3) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ×${v}`).join(', ')
 const DEEP = {
   pbs: ['New PBs', [['PBs', m => m.pbs?.length || null], ['Which', m => (m.pbs || []).map(p => `${p.label} ${fmtVal(p.val, p.unit)} (was ${fmtVal(p.prev, p.unit)})`).join(' · ') || null]]],
-  attendance: ['Attendance', [['Attend.', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Timetabled', m => m.attendance.due], ['A week', m => m.attendance.perWeek], ['Days in', m => m.attendance.days]]],
+  attendance: ['Attendance', [['Attend.', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Due', m => m.attendance.due], ['Counted', m => m.attendance.done], ['🏖 On holiday', m => m.attendance.holidayAttended || null], ['A week', m => m.attendance.perWeek], ['Days in', m => m.attendance.days]]],
   f2f: ['Fit II Fight', [['Days', m => m.f2f.days], ['% of days', m => m.f2f.pct, '%'], ['Physical', m => m.f2f.secDays.physical], ['Technical', m => m.f2f.secDays.technique], ['Tactical', m => m.f2f.secDays.tactical], ['Mentality', m => m.f2f.secDays.mentality], ['Foundation', m => m.f2f.secDays.wellbeing]]],
   pdp: ['PDP', [['Focus', m => m.pdp.pct, '%'], ['Focus days', m => m.pdp.focusDays], ['Ticked', m => m.pdp.ticks], ['Lines', m => m.pdp.lines], ['Focus now', m => m.pdp.focusNow.join(' · ') || null]]],
   points: ['Points', [['Points', m => m.points.total], ['Biggest', m => m.points.byReason.slice(0, 3).map(([r, n]) => `${r} ${n}`).join(', ') || null]]],
@@ -76,6 +76,7 @@ export default function Reports() {
   const [active, setActive] = useState(null)
   const [group, setGroup] = useState('incomp_app')
   const [range, setRange] = useState('month')
+  const [inclHol, setInclHol] = useState(false)   // 🏖 count holiday sessions as due too ('true number')
   const [D, setD] = useState(null), [loading, setLoading] = useState(true), [P, setP] = useState(null)   // P = the period before (▲▼)
   const [sort, setSort] = useState(['att', -1])
   const [sel, setSel] = useState([])
@@ -104,9 +105,9 @@ export default function Reports() {
     return () => { live = false }
   }, [ids.join(','), range]) // eslint-disable-line react-hooks/exhaustive-deps
   const name = s => `${s.members?.first_name || ''} ${s.members?.last_name || ''}`.trim()
-  const rows = useMemo(() => D ? team.map(s => ({ ...athleteMetrics(s.id, D), name: name(s) })) : [], [D, team])
+  const rows = useMemo(() => D ? team.map(s => ({ ...athleteMetrics(s.id, { ...D, includeHolidays: inclHol }), name: name(s) })) : [], [D, team, inclHol])
   const totals = useMemo(() => teamTotals(rows), [rows])
-  const prevById = useMemo(() => P ? Object.fromEntries(team.map(s => [s.id, athleteMetrics(s.id, P)])) : {}, [P, team])
+  const prevById = useMemo(() => P ? Object.fromEntries(team.map(s => [s.id, athleteMetrics(s.id, { ...P, includeHolidays: inclHol })])) : {}, [P, team, inclHol])
   const prevTotals = useMemo(() => P ? teamTotals(Object.values(prevById)) : null, [prevById, P])
   const [showDelta, setShowDelta] = useState(true)
   const td = (get, unit = '', hi = true) => prevTotals && showDelta ? <Delta now={get(totals)} prev={get(prevTotals)} unit={unit} hi={hi} /> : null
@@ -133,6 +134,11 @@ export default function Reports() {
           <button type="button" style={{ ...chipS(true), fontSize: 14, padding: '8px 14px' }} title="Tap for the next dates"
             onClick={() => { const i = RANGES.findIndex(r => r[0] === range); setRange(RANGES[(i + 1) % RANGES.length][0]) }}>
             📅 {RANGES.find(r => r[0] === range)?.[1]} ⇄
+          </button>
+          <button type="button" aria-pressed={inclHol} style={{ ...chipS(inclHol), fontSize: 14, padding: '8px 14px' }}
+            title="Holidays: left out of attendance (bonus if they came), or counted like any other day for the true number"
+            onClick={() => setInclHol(v => !v)}>
+            🏖 {inclHol ? 'Holidays counted (true number)' : 'Holidays left out'} ⇄
           </button>
         </div>
       </div>

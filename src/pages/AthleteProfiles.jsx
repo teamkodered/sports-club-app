@@ -3744,7 +3744,9 @@ export default function AthleteProfiles() {
   const [appHrSessions, setAppHrSessions] = useState([])
   useEffect(() => { const id = selected?.id; if (!id) { setAppHrSessions([]); return } supabase.from('hr_sessions').select('*').eq('student_id', id).order('created_at', { ascending: false }).limit(20).then(({ data }) => setAppHrSessions((data || []).map(hrSessionAsWorkout)), () => {}) }, [selected?.id])
   const [apData, setApData]         = useState(null)
-  const [pairPick, setPairPick]     = useState(null)   // 🔗 first session picked for an either/or pair
+  const [linkMode, setLinkMode]     = useState(false)  // 🔗 weekly timetable: tap sessions to link them as either/or
+  const [linkSel, setLinkSel]       = useState([])     // class ids picked while linking
+  const [attInclHol, setAttInclHol] = useState(false)  // 🏖 sessions card: count holiday sessions too ('true number')
   const [opponentNotes, setOpponentNotes] = useState([])
   const [newOpponentName, setNewOpponentName] = useState('')
   const [newOpponentNoteText, setNewOpponentNoteText] = useState('')
@@ -5659,7 +5661,7 @@ export default function AthleteProfiles() {
   }, [])
 
   useEffect(() => {
-    supabase.from('athlete_profiles').select('student_id, pdp_notes, pdp_done, media_files, weight_division, weight_target_override, session_target, session_pairs')
+    supabase.from('athlete_profiles').select('student_id, pdp_notes, pdp_done, media_files, weight_division, weight_target_override, session_pairs')
       .then(({ data }) => setAllAthleteProfiles(data || []))
   }, [])
 
@@ -6508,10 +6510,8 @@ export default function AthleteProfiles() {
       } else if (shouldBeAttended && existing && (existing.attendance_type === 'absent' || existing.attendance_type === 'excused')) {
         await supabase.from('attendance').update({ present: true, attendance_type: 'attended' }).eq('id', existing.id)
       } else if (!shouldBeAttended && existing && existing.attendance_type !== 'absent' && existing.attendance_type !== 'excused') {
-        // Clears rather than deletes, consistent with the single-session
-        // toggle -- keeps the row as "excused" so it doesn't immediately
-        // reappear as a missed/red session.
-        await supabase.from('attendance').update({ attendance_type: 'excused' }).eq('id', existing.id)
+        // Unticked = missed (red), not cleared (Dec 2026)
+        await supabase.from('attendance').update({ present: false, attendance_type: 'absent' }).eq('id', existing.id)
       }
     }
     await refetchAttendanceFor(selected.id)
@@ -6543,6 +6543,14 @@ export default function AthleteProfiles() {
     const { error } = await supabase.from('holidays').delete().eq('id', id)
     if (error) { alert('Error removing holiday: ' + error.message); return }
     setHolidays(prev => prev.filter(h => h.id !== id))
+  }
+
+  // 🔗 save the athlete's linked (either/or) session groups
+  async function saveSessionLinks(groups) {
+    setApData(a => ({ ...(a || {}), session_pairs: groups }))
+    const { error } = await supabase.from('athlete_profiles').upsert({ student_id: selected.id, session_pairs: groups }, { onConflict: 'student_id' })
+    if (error) alert('Could not save the link: ' + error.message)
+    setAllAthleteProfiles(list => { const o = (list || []).filter(p => p.student_id !== selected.id); const cur = (list || []).find(p => p.student_id === selected.id) || { student_id: selected.id }; return [...o, { ...cur, session_pairs: groups }] })
   }
 
   async function cycleAttendanceDay(dateStr) {
@@ -7773,9 +7781,9 @@ export default function AthleteProfiles() {
               const statAthletes = teamAthletes.filter(a => a.in_comp && (!appActiveIds || appActiveIds.has(a.id)))
               let attDone = 0, attDue = 0, attPeople = 0
               statAthletes.forEach(a => {
-                // timetable, or the athlete's weekly target + either/or pairs (lib/sessionTarget.js)
-                const sc = scoreAttendance(attDays, classAssign.filter(x => x.student_id === a.id), cardAtt.filter(r => r.student_id === a.id && r.present !== false), (allAthleteProfiles || []).find(p => p.student_id === a.id))
-                if (!sc.due) return   // no timetable / target -> left out
+                // timetable, 🔗 linked sessions count once, 🏖 holidays left out (lib/sessionTarget.js)
+                const sc = scoreAttendance(attDays.filter(d => d <= new Date().toISOString().slice(0, 10)), classAssign.filter(x => x.student_id === a.id), cardAtt.filter(r => r.student_id === a.id), (allAthleteProfiles || []).find(p => p.student_id === a.id), { holidays: holidays || [], studentId: a.id })
+                if (!sc.due) return   // no timetable -> left out
                 attDone += sc.done; attDue += sc.due; attPeople++
               })
               const allSessionsTeam = attDue ? { pct: Math.round(attDone / attDue * 100), sub: `${fmtN(attDone)} of ${fmtN(attDue)} sessions`, people: attPeople } : { pct: 0, sub: 'No timetables set', people: 0 }
@@ -10742,11 +10750,13 @@ export default function AthleteProfiles() {
                 }
               }
               let scopedAttendedDayCount = attendedSessionKeys.size
-              // 🎯 weekly session target set (+ either/or pairs): score it that way instead of slot by slot
-              if (apData?.session_target && scopeLabel === 'All sessions') {
+              // All sessions: the shared rules -- 🔗 linked sessions count once, 🏖 holidays left out (bonus if they came)
+              // unless 'true number' is on (lib/sessionTarget.js, same as the team stat and Reports)
+              let holStat = null
+              if (scopeLabel === 'All sessions') {
                 const dd = []; for (let d = new Date(rangeFrom + 'T12:00:00'); d <= new Date(rangeTo + 'T12:00:00'); d.setDate(d.getDate() + 1)) { const ds = d.toISOString().split('T')[0]; if (ds <= todayStr0) dd.push(ds) }
-                const sc = scoreAttendance(dd, assignedClasses, attendanceData.filter(r => r.present !== false && !['absent', 'excused'].includes(r.attendance_type)), apData)
-                possibleSessions = Math.round(sc.due); scopedAttendedDayCount = Math.round(sc.done)
+                const sc = scoreAttendance(dd, assignedClasses, attendanceData, apData, { holidays: holidays || [], studentId: selected.id, includeHolidays: attInclHol })
+                possibleSessions = sc.due; scopedAttendedDayCount = sc.done; holStat = sc
               }
 
               // Distinct sub-types this athlete actually has logged for a module,
@@ -10819,6 +10829,15 @@ export default function AthleteProfiles() {
                       <SessionsMiniCard onNavigate={() => setTab('sessions')} attended={scopedAttendedDayCount} possible={possibleSessions} colour={colour} label={scopeLabel} />
                       <button onClick={() => setF2fStatsScope(v => v + 1)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: 'var(--text-tertiary)', padding: 4, appearance: 'none', WebkitAppearance: 'none', fontFamily: 'var(--font-sans)' }}>▶</button>
                     </div>
+                    {holStat && (holStat.holidaySessions > 0 || holStat.holidayAttended > 0 || holStat.linked > 0) && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11, color: 'var(--text-secondary)', margin: '-4px 0 8px' }}>
+                        {holStat.linked > 0 && <span>🔗 linked sessions count once</span>}
+                        {(holStat.holidaySessions > 0 || holStat.holidayAttended > 0) && <span>🏖 {holStat.holidayAttended} attended in holidays ({holStat.holidaySessions} holiday session{holStat.holidaySessions === 1 ? '' : 's'})</span>}
+                        <button type="button" className="btn btn-sm" aria-pressed={attInclHol} onClick={() => setAttInclHol(v => !v)} style={{ fontSize: 11, padding: '2px 8px', ...(attInclHol ? { borderColor: colour, color: colour } : {}) }}>
+                          {attInclHol ? 'Holidays counted (true number)' : 'Holidays left out'} ⇄
+                        </button>
+                      </div>
+                    )}
                     {(() => {
                       // Checking "does this field have any keys" isn't
                       // enough for Wellbeing/Mentality -- their values
@@ -12413,8 +12432,11 @@ export default function AthleteProfiles() {
                               const attendedCountToday = (attendedClassIdsByDate[dateStr] || new Set()).size
                               const possibleCountToday = Math.max(classesToday.length, 1)
                               const isPartialAttendance = attended && attendedCountToday > 0 && attendedCountToday < possibleCountToday
-                              const bg = attended ? (isPartialAttendance ? '#8ED1B0' : '#1D9E75') : showAsRed ? '#E24B4A' : 'transparent'
-                              const fg = attended || showAsRed ? '#fff' : 'var(--text-secondary)'
+                              // 🏖 came in during a holiday: green outline instead of a fill (a bonus session)
+                              const dueRawIds = assignedClasses.filter(a => assignmentActiveOn(a, dateStr) && (DAY_TO_JS_DAYS[a.classes?.day_of_week] || []).includes(jsDay)).map(a => a.classes?.id).filter(Boolean)
+                              const holidayIn = attended && isDateOnHoliday(dateStr, holidays, dueRawIds, selected.id)
+                              const bg = holidayIn ? 'transparent' : attended ? (isPartialAttendance ? '#8ED1B0' : '#1D9E75') : showAsRed ? '#E24B4A' : 'transparent'
+                              const fg = holidayIn ? '#1D9E75' : attended || showAsRed ? '#fff' : 'var(--text-secondary)'
                               const pdpNotesData = apData?.pdp_notes || {}
                               const pdpItemsToday = Array.from(PDP_CHECKABLE_SECTIONS).flatMap(sectionKey =>
                                 Object.entries(pdpNotesData[`__timetable_${sectionKey}`] || {}).map(([item, entry]) => ({ sectionKey, item, ...entry }))
@@ -12429,7 +12451,7 @@ export default function AthleteProfiles() {
                                   style={{
                                     aspectRatio: '0.85', display: 'flex', alignItems: 'center', justifyContent: 'center',
                                     borderRadius: 6, fontSize: 12, background: bg, color: fg, cursor: 'pointer', fontFamily: 'var(--font-sans)',
-                                    border: !attended && !showAsRed ? '1px solid var(--border)' : 'none', position: 'relative', overflow: 'hidden',
+                                    border: holidayIn ? '3px solid #1D9E75' : !attended && !showAsRed ? '1px solid var(--border)' : 'none', position: 'relative', overflow: 'hidden', fontWeight: holidayIn ? 800 : undefined,
                                   }}>
                                   <span style={{ position: 'relative', zIndex: 1 }}>{d}</span>
                                   {classesToday.map((a, ci) => {
@@ -12511,6 +12533,7 @@ export default function AthleteProfiles() {
                           })()}
                           <div style={{ display: 'flex', gap: 14, marginTop: 12, fontSize: 11, color: 'var(--text-secondary)', flexWrap: 'wrap' }}>
                             <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#1D9E75', borderRadius: 2, marginRight: 4 }} />Attended</span>
+                            <span><span style={{ display: 'inline-block', width: 8, height: 8, border: '2px solid #1D9E75', borderRadius: 2, marginRight: 4, boxSizing: 'border-box' }} />In on holiday (bonus)</span>
                             <span><span style={{ display: 'inline-block', width: 8, height: 8, background: '#E24B4A', borderRadius: 2, marginRight: 4 }} />Absent</span>
                             <span><span style={{ display: 'inline-block', width: 8, height: 2, background: '#378ADD', borderRadius: 2, marginRight: 4 }} />Class time</span>
                             <span><span style={{ display: 'inline-block', width: 8, height: 2, background: '#8B5CF6', borderRadius: 2, marginRight: 4 }} />PDP action</span>
@@ -12544,6 +12567,20 @@ export default function AthleteProfiles() {
                             </span>
                             <button className="btn btn-sm" onClick={() => setWeekTimetableStart(d => { const n = new Date(d); n.setDate(n.getDate() + 7); return n })}>→</button>
                           </div>
+                          {/* 🔗 link sessions: either/or -- they count as one session due, checking in to either ticks it */}
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                            {!linkMode ? (
+                              <button type="button" className="btn btn-sm" onClick={() => { setLinkMode(true); setLinkSel([]) }} style={{ border: '1px solid #E6B800', color: '#E6B800', fontWeight: 700 }}>🔗 Link sessions</button>
+                            ) : (
+                              <>
+                                <span style={{ fontSize: 12, color: '#E6B800', flex: 1, minWidth: 160 }}>{linkSel.length < 2 ? `Tap the sessions to link (${linkSel.length} picked). Tap a 🔗 session to unlink it.` : `${linkSel.length} sessions picked -- they'll count as one`}</span>
+                                <button type="button" className="btn btn-sm" disabled={linkSel.length < 2}
+                                  onClick={() => { const groups = (Array.isArray(apData?.session_pairs) ? apData.session_pairs : []).map(g => g.filter(c => !linkSel.includes(c))).filter(g => g.length >= 2); saveSessionLinks([...groups, linkSel]); setLinkMode(false); setLinkSel([]) }}
+                                  style={{ background: '#E6B800', borderColor: '#E6B800', color: '#0A0A0A', fontWeight: 800, opacity: linkSel.length < 2 ? 0.5 : 1 }}>✓ Link</button>
+                                <button type="button" className="btn btn-sm" onClick={() => { setLinkMode(false); setLinkSel([]) }}>Done</button>
+                              </>
+                            )}
+                          </div>
                           <div className="hscroll-area" style={{ display: 'flex', overflowX: 'auto' }}>
                             {/* Hour axis */}
                             <div style={{ flexShrink: 0, width: 34, position: 'relative', height: 320 }}>
@@ -12572,15 +12609,24 @@ export default function AthleteProfiles() {
                                     {classesToday.map((a, ci) => {
                                       const pct = timeToTimelinePercent(a.classes?.start_time?.slice(0, 5))
                                       if (pct == null) return null
+                                      const groups = Array.isArray(apData?.session_pairs) ? apData.session_pairs : []
+                                      const grp = groups.find(g => g.includes(a.class_id))
+                                      const partners = grp ? classesToday.filter(o => o.class_id !== a.class_id && grp.includes(o.class_id)).map(o => o.classes?.start_time?.slice(0, 5)) : []
+                                      const picked = linkSel.includes(a.class_id)
+                                      const lc = picked ? '#E6B800' : grp ? '#E6B800' : '#378ADD'
                                       return (
-                                        <div key={ci} title={`${a.classes?.name} ${a.classes?.start_time?.slice(0,5)}`}
+                                        <div key={ci} title={`${a.classes?.name} ${a.classes?.start_time?.slice(0,5)}${grp ? ' -- linked (either/or)' : ''}`}
                                           onClick={() => {
+                                            if (linkMode) {
+                                              if (grp && !picked) { if (window.confirm(`Unlink ${a.classes?.name} ${a.classes?.start_time?.slice(0, 5)}?`)) saveSessionLinks(groups.map(g => g.filter(c => c !== a.class_id)).filter(g => g.length >= 2)); return }
+                                              setLinkSel(l => l.includes(a.class_id) ? l.filter(c => c !== a.class_id) : [...l, a.class_id]); return
+                                            }
                                             const existingAttendance = attendanceData.find(att => att.class_id === a.class_id && att.session_date === dateStr)
                                             setClassDetailPanel({ classInfo: a.classes, classId: a.class_id, dateStr, attendanceId: existingAttendance?.id || null })
                                             setClassNoteText('')
                                           }}
-                                          style={{ position: 'absolute', left: 2, right: 2, top: `${pct}%`, background: '#378ADD22', border: '1px solid #378ADD', borderRadius: 3, padding: '1px 3px', fontSize: 8, color: '#378ADD', lineHeight: 1.3, zIndex: 1, cursor: 'pointer' }}>
-                                          {a.classes?.start_time?.slice(0,5)} {a.classes?.name}
+                                          style={{ position: 'absolute', left: 2, right: 2, top: `${pct}%`, background: picked ? '#E6B80033' : lc + '22', border: `${picked ? 2 : 1}px solid ${lc}`, borderRadius: 3, padding: '1px 3px', fontSize: 8, color: lc, lineHeight: 1.3, zIndex: 1, cursor: 'pointer' }}>
+                                          {grp ? '🔗 ' : ''}{a.classes?.start_time?.slice(0,5)} {a.classes?.name}{partners.length ? ` (or ${partners.join('/')})` : ''}
                                         </div>
                                       )
                                     })}
@@ -12628,42 +12674,20 @@ export default function AthleteProfiles() {
                   {/* Assigned classes/sessions */}
                   <div className="card" style={{ marginBottom: 20 }}>
                     <h3 style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Assigned sessions</h3>
-                    {/* 🎯 Weekly target + 🔗 either/or pairs: how this athlete's attendance % is worked out */}
+                    {/* 🔗 linked (either/or) sessions -- made on the weekly timetable above; listed here to remove */}
                     {(() => {
-                      const tgt = Number(apData?.session_target) || 0
-                      const pairs = Array.isArray(apData?.session_pairs) ? apData.session_pairs : []
-                      const saveSess = async patch => {
-                        setApData(a => ({ ...(a || {}), ...patch }))
-                        const { error } = await supabase.from('athlete_profiles').upsert({ student_id: selected.id, ...patch }, { onConflict: 'student_id' })
-                        if (error) alert('Could not save: ' + error.message)
-                        setAllAthleteProfiles(list => { const o = (list || []).filter(p => p.student_id !== selected.id); const cur = (list || []).find(p => p.student_id === selected.id) || { student_id: selected.id }; return [...o, { ...cur, ...patch }] })
-                      }
-                      const nameOf = cid => { const a = currentAssignedClasses.find(x => x.class_id === cid); return a ? `${String(a.classes?.day_of_week || '').slice(0, 3)} ${a.classes?.name} ${a.classes?.start_time?.slice(0, 5) || ''}` : 'Removed class' }
+                      const groups = Array.isArray(apData?.session_pairs) ? apData.session_pairs : []
+                      if (!groups.length) return null
+                      const nameOf = cid => { const a = assignedClasses.find(x => x.class_id === cid); return a ? `${String(a.classes?.day_of_week || '').slice(0, 3)} ${a.classes?.name} ${a.classes?.start_time?.slice(0, 5) || ''}` : 'Removed class' }
                       return (
-                        <div style={{ marginBottom: 12, padding: '10px 12px', borderRadius: 'var(--radius)', border: '1px solid var(--border)', background: 'var(--bg-secondary)' }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: 13, fontWeight: 600 }}>🎯 Weekly target</span>
-                            <button type="button" className="btn btn-sm" onClick={() => saveSess({ session_target: tgt > 1 ? tgt - 1 : null })}>−</button>
-                            <b style={{ minWidth: 70, textAlign: 'center', fontSize: 14 }}>{tgt ? `${tgt} / week` : 'Timetable'}</b>
-                            <button type="button" className="btn btn-sm" onClick={() => saveSess({ session_target: (tgt || 0) + 1 })}>+</button>
-                            {tgt > 0 && <button type="button" className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => saveSess({ session_target: null })}>Use timetable</button>}
-                          </div>
-                          <div style={{ fontSize: 11, color: 'var(--text-secondary)', marginTop: 6, lineHeight: 1.4 }}>
-                            {tgt ? `Any session attended counts towards ${tgt} a week. Each 🔗 pair needs at least one of its two sessions that week.` : 'Attendance % = sessions attended out of every session listed below. Set a weekly target if their sessions move around.'}
-                          </div>
-                          {pairs.length > 0 && (
-                            <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                              {pairs.map((p, i) => (
-                                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '5px 8px', borderRadius: 6, border: '1px solid #E6B80066', background: '#E6B8000F' }}>
-                                  <span style={{ flex: 1 }}>🔗 {nameOf(p[0])} <b>or</b> {nameOf(p[1])}</span>
-                                  <button type="button" aria-label="Remove pair" onClick={() => saveSess({ session_pairs: pairs.filter((_, j) => j !== i) })} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 15 }}>✕</button>
-                                </div>
-                              ))}
+                        <div style={{ marginBottom: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>🔗 Linked sessions count as one -- checking in to either ticks it</div>
+                          {groups.map((g, i) => (
+                            <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, padding: '5px 8px', borderRadius: 6, border: '1px solid #E6B80066', background: '#E6B8000F' }}>
+                              <span style={{ flex: 1 }}>🔗 {g.map(nameOf).join(' or ')}</span>
+                              <button type="button" aria-label="Unlink" onClick={() => saveSessionLinks(groups.filter((_, j) => j !== i))} style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 15 }}>✕</button>
                             </div>
-                          )}
-                          <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 6 }}>
-                            {pairPick ? `🔗 Now tap the other session to pair with ${nameOf(pairPick)} (tap it again to cancel)` : 'Tap 🔗 on two sessions to pair them as either/or.'}
-                          </div>
+                          ))}
                         </div>
                       )
                     })()}
@@ -12691,13 +12715,6 @@ export default function AthleteProfiles() {
                             </div>
                             {isAdmin && (
                               <div style={{ display: 'flex', flexShrink: 0 }}>
-                              <button type="button" className="btn btn-sm" aria-label="Pair as either/or" title="Pair as either/or"
-                              onClick={async e => { e.stopPropagation(); if (!pairPick) { setPairPick(a.class_id); return } if (pairPick === a.class_id) { setPairPick(null); return }
-                                const pairs = Array.isArray(apData?.session_pairs) ? apData.session_pairs : []; const np = [...pairs, [pairPick, a.class_id]]; setPairPick(null)
-                                setApData(x => ({ ...(x || {}), session_pairs: np }))
-                                const { error } = await supabase.from('athlete_profiles').upsert({ student_id: selected.id, session_pairs: np }, { onConflict: 'student_id' }); if (error) alert('Could not save: ' + error.message)
-                                setAllAthleteProfiles(list => { const o = (list || []).filter(p => p.student_id !== selected.id); const cur = (list || []).find(p => p.student_id === selected.id) || { student_id: selected.id }; return [...o, { ...cur, session_pairs: np }] }) }}
-                              style={{ marginRight: 6, ...(pairPick === a.class_id ? { borderColor: '#E6B800', color: '#E6B800' } : {}), ...((Array.isArray(apData?.session_pairs) ? apData.session_pairs : []).some(p => p.includes(a.class_id)) ? { color: '#E6B800' } : {}) }}>🔗</button>
                             <button className="btn btn-sm" onClick={() => removeClassAssignment(a.id)}>Remove</button>
                               </div>
                             )}

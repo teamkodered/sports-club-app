@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase } from '../../lib/supabase.js'
 import { REPORT_SECTIONS, loadReportData, athleteMetrics, presetRange, DETAIL_AREAS, previousRange } from '../../lib/reportData.js'
@@ -28,7 +28,7 @@ export const Stat = ({ label, value, sub, colour = '#F2F2F2', delta }) => (
 const grid = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 8 }
 const fmtD = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' }) : ''
 
-export function ReportBody({ m, prev = null, mode = 'coach', share = {}, onShare, studentId, studentName }) {
+export function ReportBody({ m, prev = null, mode = 'coach', share = {}, onShare, studentId, studentName, inclHol = false, setInclHol = null }) {
   const dl = (get, unit = '', hi = true) => prev ? <Delta now={get(m)} prev={get(prev)} unit={unit} hi={hi} /> : null
   const [openTests, setOpenTests] = useState(false)
   const [openArea, setOpenArea] = useState(null)   // 📒 an area opened for every entry
@@ -60,10 +60,15 @@ export function ReportBody({ m, prev = null, mode = 'coach', share = {}, onShare
   return (
     <>
       <Section k="attendance">
+        {setInclHol && <button type="button" className="kc-noprint" aria-pressed={inclHol} onClick={() => setInclHol(v => !v)}
+          style={{ marginBottom: 8, padding: '6px 12px', borderRadius: 14, border: `1px solid ${inclHol ? '#2F6BFF' : '#3A4148'}`, background: inclHol ? '#2F6BFF1A' : 'transparent', color: inclHol ? '#2F6BFF' : 'inherit', fontSize: 13, cursor: 'pointer' }}>
+          🏖 {inclHol ? 'Holidays counted (true number)' : 'Holidays left out'} ⇄
+        </button>}
         <div style={grid}>
-          <Stat label="Attendance" value={A.pct != null ? `${A.pct}%` : '—'} sub={A.due ? `${A.sessions} of ${A.due} timetabled` : 'No timetable set'} colour="#2F6BFF" delta={dl(x => x.attendance.pct, '%')} />
+          <Stat label="Attendance" value={A.pct != null ? `${A.pct}%` : '—'} sub={A.due ? `${A.done} of ${A.due} sessions${A.linked ? ' · 🔗 linked count once' : ''}` : 'No timetable set'} colour="#2F6BFF" delta={dl(x => x.attendance.pct, '%')} />
           <Stat label="Sessions" value={A.sessions} sub={`${A.perWeek} a week`} delta={dl(x => x.attendance.sessions)} />
           <Stat label="Days in" value={A.days} />
+          <Stat label="🏖 On holiday" value={A.holidayAttended || 0} sub={`${A.holidaySessions || 0} holiday session${A.holidaySessions === 1 ? '' : 's'} · ${inclHol ? 'counted' : 'left out'}`} />
         </div>
       </Section>
       <Section k="f2f">
@@ -214,14 +219,17 @@ export function ReportBody({ m, prev = null, mode = 'coach', share = {}, onShare
 // full-screen report for one athlete (opened from a profile, the list, or the athlete app)
 export default function AthleteReport({ studentId, studentName, mode = 'coach', onClose }) {
   const [range, setRange] = useState('3m')
-  const [m, setM] = useState(null), [share, setShare] = useState({}), [loading, setLoading] = useState(true), [prev, setPrev] = useState(null)
+  const [Dn, setDn] = useState(null), [Dp, setDp] = useState(null), [share, setShare] = useState({}), [loading, setLoading] = useState(true)
+  const [inclHol, setInclHol] = useState(false)   // 🏖 count holiday sessions as due too ('true number')
   useEffect(() => {
-    let live = true; setLoading(true); setPrev(null)
+    let live = true; setLoading(true); setDp(null)
     const r = presetRange(range)
-    loadReportData([studentId], r).then(D => { if (!live) return; const x = athleteMetrics(studentId, D); setM(x); setShare(x?.share || {}); setLoading(false) })
-    loadReportData([studentId], previousRange(r)).then(D => { if (live) setPrev(athleteMetrics(studentId, D)) })
+    loadReportData([studentId], r).then(D => { if (!live) return; setDn(D); setShare(athleteMetrics(studentId, D)?.share || {}); setLoading(false) })
+    loadReportData([studentId], previousRange(r)).then(D => { if (live) setDp(D) })
     return () => { live = false }
   }, [studentId, range])
+  const m = useMemo(() => Dn ? athleteMetrics(studentId, { ...Dn, includeHolidays: inclHol }) : null, [Dn, inclHol, studentId])
+  const prev = useMemo(() => Dp ? athleteMetrics(studentId, { ...Dp, includeHolidays: inclHol }) : null, [Dp, inclHol, studentId])
   // 🖨 save as PDF: the browser's print, showing only this report
   function printIt() { document.body.classList.add('kc-printing'); setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('kc-printing'), 500) }, 50) }
   async function setShared(k, on) {
@@ -245,7 +253,7 @@ export default function AthleteReport({ studentId, studentName, mode = 'coach', 
         </div>
         {mode === 'coach' && <p style={{ fontSize: 12, color: '#9A9A9A', margin: '0 0 10px' }}>Each section starts 🔒 coach only. Tap 👁 on a section to let {studentName?.split(' ')[0] || 'the athlete'} see it in their app.</p>}
         <div style={{ fontSize: 12, color: '#9A9A9A', margin: '0 0 10px' }}>{(() => { const r = presetRange(range), p = previousRange(r), f = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); return `${f(r.from)} – ${f(r.to)} · ▲▼ compared with ${f(p.from)} – ${f(p.to)}` })()}</div>
-        {loading ? <p style={{ color: '#9A9A9A' }}>Loading…</p> : <ReportBody m={m} prev={prev} mode={mode} share={share} onShare={setShared} studentId={studentId} studentName={studentName} />}
+        {loading ? <p style={{ color: '#9A9A9A' }}>Loading…</p> : <ReportBody m={m} prev={prev} mode={mode} share={share} onShare={setShared} studentId={studentId} studentName={studentName} inclHol={inclHol} setInclHol={setInclHol} />}
       </div>
     </div>, document.body)
 }

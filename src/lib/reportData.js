@@ -50,25 +50,26 @@ async function many(table, select, ids, extra = q => q) {
 export async function loadReportData(ids, { from, to }) {
   if (!ids.length) return null
   const toEnd = to + 'T23:59:59'
-  const [att, assign, f2f, pts, hr, lab, prof, wear, tptB, tptK, uploads] = await Promise.all([
+  const [att, assign, f2f, pts, hr, lab, prof, wear, tptB, tptK, uploads, hols] = await Promise.all([
     many('attendance', 'student_id, session_date, class_id, present, attendance_type, weight_before, weight_after', ids, q => q.gte('session_date', from).lte('session_date', to)),
     many('student_class_assignments', 'student_id, class_id, start_date, end_date, classes(day_of_week, active)', ids),
     many('fit2fight_sessions', '*', ids, q => q.gte('session_date', from).lte('session_date', to)),
     many('points_log', 'student_id, point_type, points_awarded, awarded_at', ids, q => q.gte('awarded_at', from).lte('awarded_at', toEnd)),
     many('hr_sessions', 'student_id, session_date, minutes, avg_hr, max_hr, avg_pct, max_pct', ids, q => q.gte('session_date', from).lte('session_date', to)),
     many('lab_results', 'student_id, test_date, provider, test, metric, value, unit, side', ids),
-    many('athlete_profiles', 'student_id, pdp_notes, pdp_done, report_share, session_target, session_pairs', ids),
+    many('athlete_profiles', 'student_id, pdp_notes, pdp_done, report_share, session_pairs', ids),
     many('wearable_daily', 'student_id, day, sleep_seconds, hrv, resting_heart_rate, recovery_score, steps', ids, q => q.gte('day', from).lte('day', to)),
     many('tpt_boxing', '*', ids),
     many('tpt_kickboxing', '*', ids),
     many('lab_uploads', 'student_id, status', ids),
+    supabase.from('holidays').select('start_date, end_date, class_id, student_id').then(r => r.data || []),
   ])
   // all-time tests too, for PBs
   const allTests = await many('fit2fight_sessions', 'student_id, session_date, test', ids, q => q.not('test', 'is', null))
   // physical logs from before these dates -- for 🏅 new PBs (runs, watt bike, lifts, circuits)
   const prePhys = await many('fit2fight_sessions', 'student_id, session_date, running, watt_bike, bodyweight', ids, q => q.lt('session_date', from))
   const by = (rows) => { const m = {}; rows.forEach(r => { (m[r.student_id] ||= []).push(r) }); return m }
-  return { from, to, att: by(att), assign: by(assign), f2f: by(f2f), pts: by(pts), hr: by(hr), lab: by(lab), prof: Object.fromEntries(prof.map(p => [p.student_id, p])), wear: by(wear), tptB: by(tptB), tptK: by(tptK), allTests: by(allTests), uploads: by(uploads), prePhys: by(prePhys) }
+  return { from, to, holidays: hols, att: by(att), assign: by(assign), f2f: by(f2f), pts: by(pts), hr: by(hr), lab: by(lab), prof: Object.fromEntries(prof.map(p => [p.student_id, p])), wear: by(wear), tptB: by(tptB), tptK: by(tptK), allTests: by(allTests), uploads: by(uploads), prePhys: by(prePhys) }
 }
 
 const has = v => Array.isArray(v) ? v.length > 0 : (v && typeof v === 'object' ? Object.values(v).some(x => x !== '' && x != null && x !== false && !(Array.isArray(x) && !x.length)) : !!v)
@@ -96,11 +97,12 @@ export function athleteMetrics(id, D) {
   // attendance: sessions on their timetable vs sessions attended
   const att = (D.att[id] || []).filter(r => r.present !== false && !['absent', 'excused'].includes(r.attendance_type))
   // timetable, or weekly target + either/or pairs (lib/sessionTarget.js)
-  const sc = scoreAttendance(days, D.assign[id] || [], att, D.prof?.[id])
+  // 🔗 linked sessions count once, 🏖 holidays not due (bonus if they came) unless D.includeHolidays ('true number')
+  const sc = scoreAttendance(days, D.assign[id] || [], att, D.prof?.[id], { holidays: D.holidays || [], studentId: id, includeHolidays: !!D.includeHolidays })
   const due = Math.round(sc.due * 10) / 10
   const sessions = new Set(att.map(r => `${r.session_date}|${r.class_id || ''}`)).size
   const attDays = new Set(att.map(r => r.session_date)).size
-  out.attendance = { sessions, days: attDays, due, mode: sc.mode, pct: sc.due ? Math.min(100, Math.round(sc.done / sc.due * 100)) : null, weeks: Math.max(1, days.length / 7) }
+  out.attendance = { sessions, days: attDays, due, done: sc.done, holidayAttended: sc.holidayAttended, holidaySessions: sc.holidaySessions, linked: sc.linked, pct: sc.due ? Math.min(100, Math.round(sc.done / sc.due * 100)) : null, weeks: Math.max(1, days.length / 7) }
   out.attendance.perWeek = r1(sessions / out.attendance.weeks)
 
   // Fit II Fight logging
@@ -191,7 +193,7 @@ export function athleteMetrics(id, D) {
 export function teamTotals(list) {
   const L = list.filter(Boolean)
   const sum = f => L.reduce((a, m) => a + (f(m) || 0), 0)
-  const attDue = sum(m => m.attendance.due), attDone = sum(m => Math.min(m.attendance.sessions, m.attendance.due || 0))
+  const attDue = sum(m => m.attendance.due), attDone = sum(m => m.attendance.done ?? Math.min(m.attendance.sessions, m.attendance.due || 0))
   const pdpL = L.filter(m => m.pdp.lines)
   const avgOf = arr => { const a = arr.filter(v => v != null); return a.length ? r1(avg(a)) : null }
   return {
