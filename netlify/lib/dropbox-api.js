@@ -224,6 +224,10 @@ exports.handler = async (event) => {
       case 'move': {
         const from = String(body.from || ''), to = String(body.to || '')
         if (!from || !to || !to.startsWith('/')) return json(400, { error: 'from and to paths needed' })
+        // safety: the app only ever moves files that are already inside Club Media, to somewhere else inside Club Media
+        const rs = await db('settings?key=eq.club_media_root&select=value')
+        const root = (rs?.[0]?.value?.path || '/KR Centre/Club Media').toLowerCase() + '/'
+        if (!from.toLowerCase().startsWith(root) || !to.toLowerCase().startsWith(root)) return json(403, { error: 'Only files inside Club Media can be moved, and only to somewhere inside Club Media.' })
         const dbx = await client()
         try {
           const r = await dbx.rpc('files/move_v2', { from_path: from, to_path: to, autorename: true, allow_ownership_transfer: false })

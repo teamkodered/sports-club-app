@@ -113,7 +113,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     loadStatus()
     const p = new URLSearchParams(window.location.search).get('dropbox')
     if (p) {
-      alert({ connected: '✓ Dropbox connected (read-only). Now choose which folders to include.', cancelled: 'Dropbox connection cancelled.', expired: 'That took too long -- press Connect Dropbox again.', failed: 'Dropbox connection failed -- try again.' }[p] || p)
+      alert({ connected: '✓ Dropbox connected. Now choose which folders to include.', cancelled: 'Dropbox connection cancelled.', expired: 'That took too long -- press Connect Dropbox again.', failed: 'Dropbox connection failed -- try again.' }[p] || p)
       if (p === 'connected') setChoosing(true)
       window.history.replaceState(window.history.state, '', window.location.pathname)
     }
@@ -200,10 +200,10 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     <div className="card" style={{ padding: 16 }}>
       <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 6 }}>📚 Media library</div>
       <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 12 }}>
-        Connect the club Dropbox to browse old photos and videos here and use them in posts. The connection is <b>read-only</b>: nothing in Dropbox is ever changed, moved or deleted, and nothing is copied out of it.
+        Connect the club Dropbox to browse old photos and videos here and use them in posts. The app reads your included folders and never deletes anything. The only thing it ever changes is 📥 To sort, which moves files from <b>Club Media/_Inbox</b> into folders inside <b>Club Media</b> when you press Sort.
       </div>
       {conn.error && <div style={{ fontSize: 13, color: '#E24B4A', marginBottom: 10 }}>{/supabase_media|relation|does not exist/i.test(conn.error) ? 'Run supabase_media_library.sql first.' : conn.error}</div>}
-      <button className="btn btn-primary" onClick={async () => { try { window.location.href = (await dbx('connect')).url } catch (e) { alert(e.message) } }}>Connect Dropbox (read-only)</button>
+      <button className="btn btn-primary" onClick={async () => { try { window.location.href = (await dbx('connect')).url } catch (e) { alert(e.message) } }}>Connect Dropbox</button>
     </div>
   )
 
@@ -212,7 +212,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     <div>
       <div className="card" style={{ padding: 12, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 200, fontSize: 13, color: 'var(--text-secondary)' }}>
-          📦 Dropbox: <b style={{ color: 'var(--text)' }}>{conn.account}</b> (read-only) · {included.length} {included.length === 1 ? 'folder' : 'folders'} included
+          📦 Dropbox: <b style={{ color: 'var(--text)' }}>{conn.account}</b> · reads included folders, sorts only inside Club Media · {included.length} {included.length === 1 ? 'folder' : 'folders'} included
           {included.some(f => !f.done) && ' · indexing not finished'}
         </div>
         <button className="btn btn-sm" onClick={() => setChoosing(true)}>📁 Folders</button>
