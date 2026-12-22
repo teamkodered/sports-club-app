@@ -161,8 +161,14 @@ export function FightFolders({ studentId }) {
   const [yt, setYt] = useState(null), [ytQ, setYtQ] = useState(''), [ytBusy, setYtBusy] = useState(false), [ytErr, setYtErr] = useState(null)
   useEffect(() => {
     if (!studentId) return
-    supabase.from('students').select('members(first_name, last_name)').eq('id', studentId).maybeSingle()
-      .then(({ data }) => setWho({ first: data?.members?.first_name || '', last: data?.members?.last_name || '' }))
+    Promise.all([
+      supabase.from('students').select('gender, discipline, members(first_name, last_name)').eq('id', studentId).maybeSingle(),
+      supabase.from('athlete_profiles').select('weight_division, age_division_boxing, age_division_kickboxing').eq('student_id', studentId).maybeSingle(),
+    ]).then(([{ data }, { data: ap }]) => setWho({
+      first: data?.members?.first_name || '', last: data?.members?.last_name || '',
+      gender: data?.gender || null, boxer: data?.discipline === 'KRBA',
+      weight: ap?.weight_division || '', age: (data?.discipline === 'KRBA' ? ap?.age_division_boxing : ap?.age_division_kickboxing) || '',
+    }))
   }, [studentId])
   useEffect(() => {
     if (!studentId) return
@@ -199,12 +205,22 @@ export function FightFolders({ studentId }) {
     const w = Object.entries(kg).sort((a, b) => b[1] - a[1])[0]?.[0]
     return w ? `${sex.women >= sex.men && sex.women ? "Women's" : sex.men ? "Men's" : ''} ${w}kg`.trim() : ''
   }, [fights])
+  // the division from their PROFILE (weight division + age division + sex + sport), e.g. "Women's Elite 70kg boxing"
+  const profileDivision = useMemo(() => {
+    if (!who?.weight) return ''
+    const kg = String(who.weight).replace(/^[-\s]+/, '').replace(/\s*kg$/i, '') + 'kg'
+    const sexW = who.gender === 'F' ? "Women's" : who.gender === 'M' ? "Men's" : ''
+    const age = /^(elite|senior|open)$/i.test(who.age || '') ? '' : (who.age || '')
+    return [sexW, age, kg, who.boxer ? 'boxing' : 'kickboxing'].filter(Boolean).join(' ')
+  }, [who])
   async function ytSearch(extra = []) {
     setYtBusy(true); setYtErr(null)
     try {
       const { data: sd } = await supabase.auth.getSession()
-      const base = (ytQ.trim() || `${division} boxing`).trim()
-      const queries = [base, `${who?.first || ''} ${who?.last || ''} ${division}`.trim(), ...extra]
+      const sport = who?.boxer ? 'boxing' : 'kickboxing'
+      const base = (ytQ.trim() || profileDivision || `${division} ${sport}`).trim()
+      // the division from the profile AND the one read from their bout titles (if different), plus their own name
+      const queries = [base, profileDivision, division && `${division} ${sport}`, `${who?.first || ''} ${who?.last || ''} ${sport}`.trim(), ...extra].filter(Boolean)
       const r = await fetch('/.netlify/functions/youtube-search', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sd?.session?.access_token}` }, body: JSON.stringify({ queries }) })
       const j = await r.json()
       if (!r.ok) throw new Error(j.error || r.statusText)
@@ -240,10 +256,13 @@ export function FightFolders({ studentId }) {
       {/* ▶ YouTube: their division's bouts (and their opponents), newest first */}
       <Folder icon="▶️" title="YouTube bouts" count={yt ? yt.length : null}>
         <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-          <input type="search" value={ytQ} onChange={e => setYtQ(e.target.value)} placeholder={division ? `${division} boxing` : 'e.g. Women\'s 70kg boxing'}
+          <input type="search" value={ytQ} onChange={e => setYtQ(e.target.value)} placeholder={profileDivision || (division ? `${division} ${who?.boxer ? 'boxing' : 'kickboxing'}` : 'e.g. Women\'s 70kg boxing')}
             onKeyDown={e => { if (e.key === 'Enter') ytSearch() }}
             style={{ flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: 8, border: '1px solid var(--border-strong)', background: 'var(--bg)', color: 'var(--text)', fontSize: 14 }} />
           <button className="btn btn-sm btn-primary" disabled={ytBusy} onClick={() => ytSearch()}>{ytBusy ? 'Searching…' : 'Search'}</button>
+        </div>
+        <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginBottom: 6 }}>
+          Division: {profileDivision ? <b>{profileDivision}</b> : <i>not set on their profile</i>} (profile){division && <> · <b>{division}</b> (from their bouts)</>}
         </div>
         {opponents.length > 0 && (
           <button className="btn btn-sm" disabled={ytBusy} style={{ marginBottom: 8 }} title="Also search YouTube for their recent opponents in the division"
