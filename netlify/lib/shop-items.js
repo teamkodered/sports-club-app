@@ -28,7 +28,7 @@ function checkSizes(rows, price) {
 
 module.exports = ({ d, auth, woo, pushStock }) => {
   const w = (path, method, body) => woo(auth, path, method ? { method, body: body ? JSON.stringify(body) : undefined } : {})
-  const linksOf = id => d.db(`web_shop_links?product_id=eq.${id}&select=variation_id`)
+  const linksOf = id => d.db(`web_shop_links?product_id=eq.${id}&select=variation_id&order=sort`)
   const ours = async id => {
     if (!/^\d+$/.test(String(id))) throw bad('Which item?')
     const p = await w(`products/${id}`)
@@ -48,7 +48,9 @@ module.exports = ({ d, auth, woo, pushStock }) => {
     // ✏️ an item already on the shop: its wording, prices and photos as they are on the website right now
     async item(b) {
       const p = await onShop(b.product_id)
-      return { id: p.id, name: p.name, wording: toText(p.short_description), images: (p.images || []).map(i => ({ id: i.id, src: i.src })), sizes: await sizesOf(p), link: p.permalink }
+      const order = (await linksOf(p.id)).map(l => String(l.variation_id)), at = v => { const i = order.indexOf(String(v.id)); return i < 0 ? 999 : i }
+      const sizes = (await sizesOf(p)).sort((x, y) => at(x) - at(y))   // same order as the stock list
+      return { id: p.id, name: p.name, wording: toText(p.short_description), images: (p.images || []).map(i => ({ id: i.id, src: i.src })), sizes, link: p.permalink }
     },
 
     // only what's sent is changed; everything is checked before anything is saved
