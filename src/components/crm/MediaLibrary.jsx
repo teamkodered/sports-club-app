@@ -281,7 +281,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       {folderView && (
         <div className="card" style={{ padding: 10, marginBottom: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, fontSize: 14 }}>📂 <b>{lastPart(folderView)}</b> <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{folderView} · {total.toLocaleString()} files (all, any status)</span></div>
-          <button className="btn btn-sm" onClick={() => setFolderView(folderOf(folderView))} disabled={folderOf(folderView).split('/').filter(Boolean).length < 2}>⬆ Up a folder</button>
+          <button className="btn btn-sm" onClick={() => { const up = folderOf(folderView); setFolderView(up.split('/').filter(Boolean).length < 2 ? null : up) }}>⬆ Up a folder</button>
           <button className="btn btn-sm" onClick={() => setFolderView(null)}>✕ Close folder</button>
         </div>
       )}
