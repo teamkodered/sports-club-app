@@ -10829,15 +10829,6 @@ export default function AthleteProfiles() {
                       <SessionsMiniCard onNavigate={() => setTab('sessions')} attended={scopedAttendedDayCount} possible={possibleSessions} colour={colour} label={scopeLabel} />
                       <button onClick={() => setF2fStatsScope(v => v + 1)} style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: 'var(--text-tertiary)', padding: 4, appearance: 'none', WebkitAppearance: 'none', fontFamily: 'var(--font-sans)' }}>▶</button>
                     </div>
-                    {holStat && (holStat.holidaySessions > 0 || holStat.holidayAttended > 0 || holStat.linked > 0) && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11, color: 'var(--text-secondary)', margin: '-4px 0 8px' }}>
-                        {holStat.linked > 0 && <span>🔗 linked sessions count once</span>}
-                        {(holStat.holidaySessions > 0 || holStat.holidayAttended > 0) && <span>🏖 {holStat.holidayAttended} attended in holidays ({holStat.holidaySessions} holiday session{holStat.holidaySessions === 1 ? '' : 's'})</span>}
-                        <button type="button" className="btn btn-sm" aria-pressed={attInclHol} onClick={() => setAttInclHol(v => !v)} style={{ fontSize: 11, padding: '2px 8px', ...(attInclHol ? { borderColor: colour, color: colour } : {}) }}>
-                          {attInclHol ? 'Holidays counted (true number)' : 'Holidays left out'} ⇄
-                        </button>
-                      </div>
-                    )}
                     {(() => {
                       // Checking "does this field have any keys" isn't
                       // enough for Wellbeing/Mentality -- their values
@@ -12254,6 +12245,30 @@ export default function AthleteProfiles() {
 
               return (
                 <div>
+                  {/* 🔗 / 🏖 how the attendance % is counted (same rules as the Home card, team stat and Reports) */}
+                  {(() => {
+                    const st = cardDateSettings.all_sessions, useR = st.scope === 'athletes' || st.scope === 'both'
+                    const t0 = new Date().toISOString().split('T')[0], rf = useR ? st.from : t0, rt = useR ? st.to : t0
+                    const dd = []; for (let d = new Date(rf + 'T12:00:00'); d <= new Date(rt + 'T12:00:00'); d.setDate(d.getDate() + 1)) { const ds = d.toISOString().split('T')[0]; if (ds <= t0) dd.push(ds) }
+                    const sc = scoreAttendance(dd, assignedClasses, attendanceData, apData, { holidays: holidays || [], studentId: selected.id, includeHolidays: attInclHol })
+                    const pct = sc.due ? Math.round(sc.done / sc.due * 100) : null
+                    return (
+                      <div className="card" style={{ marginBottom: 20 }}>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+                          <h3 style={{ fontSize: 13, fontWeight: 600, margin: 0 }}>Attendance</h3>
+                          <b style={{ fontSize: 20, color: colour }}>{pct == null ? '—' : `${pct}%`}</b>
+                          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{sc.done} of {sc.due} sessions{rf && rt ? ` · ${new Date(rf + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${new Date(rt + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</span>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>
+                          {sc.linked > 0 && <span>🔗 linked sessions count once</span>}
+                          <span>🏖 {sc.holidayAttended} attended in holidays ({sc.holidaySessions} holiday session{sc.holidaySessions === 1 ? '' : 's'})</span>
+                          <button type="button" className="btn btn-sm" aria-pressed={attInclHol} onClick={() => setAttInclHol(v => !v)} style={{ marginLeft: 'auto', ...(attInclHol ? { borderColor: colour, color: colour } : {}) }}>
+                            {attInclHol ? 'Holidays counted (true number)' : 'Holidays left out'} ⇄
+                          </button>
+                        </div>
+                      </div>
+                    )
+                  })()}
                   {/* Attendance calendar */}
                   <div className="card" style={{ marginBottom: 20 }}>
                     {(() => {
