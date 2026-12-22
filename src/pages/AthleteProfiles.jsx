@@ -53,7 +53,7 @@ import GuidedSession from '../components/shared/GuidedSession.jsx'
 import LeagueBoardSettings from '../components/shared/LeagueBoardSettings.jsx'
 import VideoMeasureTool from '../components/shared/VideoMeasureTool.jsx'
 import PunchCountTool from '../components/shared/PunchCountTool.jsx'
-import { assignmentActiveOn, isPastAssignment, isFutureAssignment, askAssignmentDates, insertAssignment, endAssignment, setAssignmentDates, todayISO, fmtDMY } from '../lib/classAssignments.jsx'
+import { assignmentActiveOn, isPastAssignment, isFutureAssignment, askAssignmentDates, insertAssignment, endAssignment, setAssignmentDates, todayISO, fmtDMY, sortByDayTime } from '../lib/classAssignments.jsx'
 import { PDP_GOLD, pdpLinksFor, PdpNotes, PdpAddModal, pdpSectionKey, pdpLinkKey, pdpPillarForSection, pdpLinkForLine, pdpVisibleToAthlete, PDP_AREA_FOR_PILLAR } from '../components/shared/pdpLinks.jsx'
 import { newRunId, runKey, isSuicideTest, suicideMetres, SUICIDE_PRESETS, EffortSwitcher, SuicideInput, bigNums, OnOffBoxes } from '../components/shared/RunEfforts.jsx'
 import SectionRopes from '../components/shared/SectionRopes.jsx'
@@ -12625,12 +12625,7 @@ export default function AthleteProfiles() {
                       <p style={{ fontSize: 13, color: 'var(--text-tertiary)', marginBottom: 12 }}>No classes assigned yet.</p>
                     ) : (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
-                        {currentAssignedClasses.slice().sort((a, b) => {
-                          const DAY_ORDER = ['Monday','Mon/Fri','Tuesday','Tue/Thu','Wednesday','Saturday','Sunday','Derby Moore','Moorways']
-                          const da = DAY_ORDER.indexOf(a.classes?.day_of_week), db = DAY_ORDER.indexOf(b.classes?.day_of_week)
-                          if (da !== db) return da - db
-                          return (a.classes?.start_time || '').localeCompare(b.classes?.start_time || '')
-                        }).map(a => (
+                        {sortByDayTime(currentAssignedClasses).map(a => (
                           <div key={a.id}
                             onPointerDown={() => {
                               sessionHoldTimer.current = setTimeout(() => {

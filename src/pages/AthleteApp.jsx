@@ -9242,7 +9242,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                 <p style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>No classes assigned yet.</p>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {currentAssignedClasses.map(a => (
+                  {sortByDayTime(currentAssignedClasses).map(a => (
                     <div key={a.id} style={{ padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 'var(--radius)', fontSize: 13 }}>
                       {a.classes?.name} — {a.classes?.day_of_week} {a.classes?.start_time?.slice(0,5)}
                     </div>
