@@ -12633,8 +12633,10 @@ export default function AthleteProfiles() {
                               }, 500)
                             }}
                             onPointerUp={() => clearTimeout(sessionHoldTimer.current)}
+                            onPointerCancel={() => clearTimeout(sessionHoldTimer.current)}
+                            onPointerLeave={() => clearTimeout(sessionHoldTimer.current)}
                             title="Hold to copy this session"
-                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 'var(--radius)', touchAction: 'none' }}>
+                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', border: '1px solid var(--border)', borderRadius: 'var(--radius)', touchAction: 'pan-y', WebkitTouchCallout: 'none', userSelect: 'none' }}>
                             <div>
                               <div style={{ fontSize: 13, fontWeight: 600 }}>{a.classes?.name}</div>
                               <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
