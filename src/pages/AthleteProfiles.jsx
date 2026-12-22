@@ -3400,6 +3400,7 @@ export default function AthleteProfiles() {
   const [showTargetsList, setShowTargetsList] = useState(false)
   const [showTeamNotesList, setShowTeamNotesList] = useState(false)
   const [editingNoteText, setEditingNoteText] = useState('')
+  const [sendPickIdx, setSendPickIdx] = useState({})   // note id -> which PDP box the single "Send to" pill shows
   const [notePick, setNotePick] = useState(null)   // { label, lines, on: [indexes] } -- picking note lines to send to a PDP box
   const [savingNote, setSavingNote] = useState(false)
   const [allClasses, setAllClasses] = useState([])
@@ -14535,18 +14536,22 @@ export default function AthleteProfiles() {
                             title={note.visible_to_athlete ? 'Visible to athlete — click to make private' : 'Private (coach-only) — click to share with athlete'}>
                             {note.visible_to_athlete ? '👁 Shared' : '🔒 Private'}
                           </button>
-                          <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Send to:</span>
-                          {Object.keys(NOTE_PDP_TARGETS).map(label => {
+                          {(() => {
+                            // one "Send to" pill: press to step through the PDP boxes, then → Send
+                            const labels = Object.keys(NOTE_PDP_TARGETS)
+                            const label = labels[(sendPickIdx[note.id] || 0) % labels.length]
                             const sent = (note.sent_to || []).includes(label)
                             return (
-                              <button key={label} className="btn btn-sm" disabled={sent}
-                                onClick={e => { e.stopPropagation(); sendNoteToPdpCategory(note, label) }}
-                                style={{ fontSize: 11, opacity: sent ? 0.5 : 1 }}
-                                title={sent ? `Already sent to ${label}` : `Send to ${label}`}>
-                                {sent ? `✓ ${label}` : label}
-                              </button>
+                              <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                                <button className="btn btn-sm" title="Press to change which PDP box"
+                                  onClick={e => { e.stopPropagation(); setSendPickIdx(m => ({ ...m, [note.id]: ((m[note.id] || 0) + 1) % labels.length })) }}
+                                  style={{ fontSize: 11 }}>Send to: <b style={{ marginLeft: 4 }}>{label}</b> ⟳</button>
+                                <button className="btn btn-sm btn-primary" disabled={sent} style={{ fontSize: 11, opacity: sent ? 0.5 : 1 }}
+                                  title={sent ? `Already sent to ${label}` : `Send to ${label}`}
+                                  onClick={e => { e.stopPropagation(); sendNoteToPdpCategory(note, label) }}>{sent ? '✓ Sent' : '→ Send'}</button>
+                              </span>
                             )
-                          })}
+                          })()}
                         </div>
                       </div>
                     ))}
@@ -14570,20 +14575,39 @@ export default function AthleteProfiles() {
                     <h2 style={{ fontSize: 15, fontWeight: 600 }}>{new Date(note.logged_at).toLocaleDateString('en-GB')}</h2>
                   </div>
                   <textarea autoFocus value={editingNoteText} onChange={e => setEditingNoteText(e.target.value)}
-                    style={{ flex: 1, width: '100%', padding: 14, border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 15, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)', resize: 'none', marginBottom: 14 }} />
+                    style={{ height: '38vh', minHeight: 160, width: '100%', padding: 14, border: '1px solid var(--border-strong)', borderRadius: 'var(--radius)', fontSize: 15, background: 'var(--bg-secondary)', color: 'var(--text)', fontFamily: 'var(--font-sans)', resize: 'vertical', marginBottom: 14 }} />
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 14 }}>
-                    <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>Send to:</span>
-                    {Object.keys(NOTE_PDP_TARGETS).map(label => {
-                      const sent = (note.sent_to || []).includes(label)
+                    {(() => {
+                      // one pill: press to step through the PDP boxes (then off); tick lines below and send
+                      const labels = Object.keys(NOTE_PDP_TARGETS)
+                      const cur = notePick ? labels.indexOf(notePick.label) : -1
+                      const next = () => {
+                        const i = cur + 1
+                        if (i >= labels.length) { setNotePick(null); return }
+                        const lines = editingNoteText.split('\n').map(t => t.trim()).filter(Boolean)
+                        setNotePick({ label: labels[i], lines, on: notePick?.on || [] })
+                      }
                       return (
-                        <button key={label} className={`btn btn-sm${notePick?.label === label ? ' btn-primary' : ''}`}
-                          onClick={() => { const lines = editingNoteText.split('\n').map(t => t.trim()).filter(Boolean); setNotePick(p => p?.label === label ? null : { label, lines, on: [] }) }}
-                          style={{ fontSize: 11 }}
-                          title={`Pick lines to send to ${label}`}>
-                          {sent ? `✓ ${label}` : label}
+                        <button className={`btn btn-sm${notePick ? ' btn-primary' : ''}`} onClick={next} style={{ fontSize: 13 }} title="Press to choose which PDP box">
+                          {notePick ? <>Send to: <b style={{ marginLeft: 4 }}>{(note.sent_to || []).includes(notePick.label) ? '✓ ' : ''}{notePick.label}</b> ⟳</> : 'Send to PDP… ⟳'}
                         </button>
                       )
-                    })}
+                    })()}
+                    {/* 📎 attach / move this note to a session (saved straight away) */}
+                    <select value={note.session_date ? `${note.session_date}|${note.class_id || ''}` : ''} aria-label="Attach to a session"
+                      onChange={async e => {
+                        const ss = noteSessions.find(x => x.key === e.target.value)
+                        const patch = ss ? { session_date: ss.date, class_id: ss.classId, session_label: ss.label } : { session_date: null, class_id: null, session_label: null }
+                        const { error } = await supabase.from('athlete_notes_log').update(patch).eq('id', note.id)
+                        if (error) { alert('Could not attach: ' + error.message); return }
+                        setNotesLog(prev => prev.map(n => n.id === note.id ? { ...n, ...patch } : n))
+                      }}
+                      style={{ flex: 1, minWidth: 180, padding: '6px 8px', border: `1px solid ${note.session_date ? '#E6B800' : 'var(--border-strong)'}`, borderRadius: 'var(--radius)', fontSize: 13, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
+                      <option value="">📎 Attach to a session (optional)</option>
+                      {note.session_date && !noteSessions.some(x => x.key === `${note.session_date}|${note.class_id || ''}`) &&
+                        <option value={`${note.session_date}|${note.class_id || ''}`}>📎 {new Date(note.session_date + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}{note.session_label ? ` · ${note.session_label}` : ''}</option>}
+                      {noteSessions.map(x => <option key={x.key} value={x.key}>📎 {x.text}</option>)}
+                    </select>
                   </div>
                   {/* pick which lines go -- each line becomes its own item in that PDP box */}
                   {notePick && (
