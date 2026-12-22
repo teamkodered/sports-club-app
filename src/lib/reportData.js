@@ -6,6 +6,7 @@ import { TEST_CATEGORIES, lowerIsBetter, testInfo } from './testResults.js'
 
 export const REPORT_SECTIONS = [
   ['attendance', 'Attendance', '#2F6BFF'],
+  ['bouts', 'Bouts', '#E24B4A'],
   ['f2f', 'Fit II Fight logging', '#E24B4A'],
   ['points', 'Points', '#F5C542'],
   ['pdp', 'PDP', '#E6B800'],
@@ -50,7 +51,7 @@ async function many(table, select, ids, extra = q => q) {
 export async function loadReportData(ids, { from, to }) {
   if (!ids.length) return null
   const toEnd = to + 'T23:59:59'
-  const [att, assign, f2f, pts, hr, lab, prof, wear, tptB, tptK, uploads, hols] = await Promise.all([
+  const [att, assign, f2f, pts, hr, lab, prof, wear, tptB, tptK, uploads, hols, studs, fx] = await Promise.all([
     many('attendance', 'student_id, session_date, class_id, present, attendance_type, weight_before, weight_after', ids, q => q.gte('session_date', from).lte('session_date', to)),
     many('student_class_assignments', 'student_id, class_id, start_date, end_date, classes(day_of_week, active)', ids),
     many('fit2fight_sessions', '*', ids, q => q.gte('session_date', from).lte('session_date', to)),
@@ -63,13 +64,16 @@ export async function loadReportData(ids, { from, to }) {
     many('tpt_kickboxing', '*', ids),
     many('lab_uploads', 'student_id, status', ids),
     supabase.from('holidays').select('start_date, end_date, class_id, student_id').then(r => r.data || []),
+    Promise.all(chunk(ids).map(part => supabase.from('students').select('id, wins, losses, draws, in_comp, weight_kg, weight_division').in('id', part).then(r => r.data || []))).then(a => a.flat()),
+    many('fixture_athletes', 'student_id, fixtures(id, date, title, status, venue)', ids),
   ])
   // all-time tests too, for PBs
   const allTests = await many('fit2fight_sessions', 'student_id, session_date, test', ids, q => q.not('test', 'is', null))
   // physical logs from before these dates -- for 🏅 new PBs (runs, watt bike, lifts, circuits)
   const prePhys = await many('fit2fight_sessions', 'student_id, session_date, running, watt_bike, bodyweight', ids, q => q.lt('session_date', from))
   const by = (rows) => { const m = {}; rows.forEach(r => { (m[r.student_id] ||= []).push(r) }); return m }
-  return { from, to, holidays: hols, att: by(att), assign: by(assign), f2f: by(f2f), pts: by(pts), hr: by(hr), lab: by(lab), prof: Object.fromEntries(prof.map(p => [p.student_id, p])), wear: by(wear), tptB: by(tptB), tptK: by(tptK), allTests: by(allTests), uploads: by(uploads), prePhys: by(prePhys) }
+  const studById = Object.fromEntries((studs || []).map(x => [x.id, x]))
+  return { from, to, holidays: hols, stud: studById, fx: by(fx || []), att: by(att), assign: by(assign), f2f: by(f2f), pts: by(pts), hr: by(hr), lab: by(lab), prof: Object.fromEntries(prof.map(p => [p.student_id, p])), wear: by(wear), tptB: by(tptB), tptK: by(tptK), allTests: by(allTests), uploads: by(uploads), prePhys: by(prePhys) }
 }
 
 const has = v => Array.isArray(v) ? v.length > 0 : (v && typeof v === 'object' ? Object.values(v).some(x => x !== '' && x != null && x !== false && !(Array.isArray(x) && !x.length)) : !!v)
@@ -144,6 +148,7 @@ export function athleteMetrics(id, D) {
   out.key = {
     grip: pick(/Grip Test/i), bleep: pick(/^Bleep test$/i), vjump: pick(/Vertical Jump/i),
     hrr: (() => { const t = Object.values(tests).filter(T => /^HRR %/.test(T.name) && T.best != null); return t.length ? Math.max(...t.map(T => T.best)) : null })(),
+    vo2: pick(/VO2/i), at: (() => { const T = Object.values(tests).find(T => /Anaerobic Threshold/i.test(T.name)); return T ? (T.latest?.v ?? T.pb ?? null) : null })(),
   }
 
   // heart rate sessions
@@ -173,6 +178,15 @@ export function athleteMetrics(id, D) {
   const mtpOf = rows => { const l = [...(rows || [])].sort((a, b) => String(b.assessed_at).localeCompare(String(a.assessed_at)))[0]; if (!l) return null
     const vals = Object.entries(l).filter(([k, v]) => typeof v === 'number' && !/id$/.test(k)).map(([, v]) => v); return { date: String(l.assessed_at).slice(0, 10), avg: r1(avg(vals)), n: vals.length } }
   out.mtp = { boxing: mtpOf(D.tptB[id]), kickboxing: mtpOf(D.tptK[id]) }
+
+  // 🥊 bouts: fight record (profile) + bouts on the calendar in these dates / coming up
+  const st = (D.stud || {})[id] || {}
+  const fxs = (D.fx?.[id] || []).map(r => r.fixtures).filter(f => f && f.date && f.status !== 'cancelled')
+  const today = todayIso()
+  const inR = fxs.filter(f => f.date >= D.from && f.date <= D.to), up = fxs.filter(f => f.date > today).sort((a, b) => a.date.localeCompare(b.date))
+  out.bouts = { inRange: inR.length, upcoming: up.length, next: up[0] ? `${up[0].title || 'Bout'} (${up[0].date})` : null,
+    w: st.wins ?? null, l: st.losses ?? null, d: st.draws ?? null, record: st.wins != null || st.losses != null ? `${st.wins || 0}-${st.losses || 0}-${st.draws || 0}` : null }
+  out.inComp = !!st.in_comp
 
   out.detail = athleteDetail(f2f)
   // 🏅 new PBs in these dates: better than anything before them
@@ -204,6 +218,14 @@ export function teamTotals(list) {
     pdpPct: pdpL.length ? Math.round(pdpL.reduce((a, m) => a + m.pdp.focusDays, 0) / Math.max(1, pdpL.reduce((a, m) => a + m.pdp.days, 0)) * 100) : null,
     tests: sum(m => m.testsDone), hrSessions: sum(m => m.heart.sessions), labTests: sum(m => m.lab.count),
     sleepH: avgOf(L.map(m => m.wear.sleepH)), hrv: avgOf(L.map(m => m.wear.hrv)), hrr: avgOf(L.map(m => m.key.hrr)),
+    rhr: avgOf(L.map(m => m.wear.rhr)), recovery: avgOf(L.map(m => m.wear.recovery)), steps: (() => { const a = L.map(m => m.wear.steps).filter(v => v != null); return a.length ? Math.round(avg(a)) : null })(),
+    wearables: L.filter(m => m.wear.days > 0).length,
+    vo2: avgOf(L.map(m => m.key.vo2)), at: avgOf(L.map(m => m.key.at)),
+    perWeek: avgOf(L.map(m => m.attendance.perWeek)),
+    weighIns: sum(m => m.weight.weighIns), avgLoss: avgOf(L.map(m => m.weight.avgLoss)),
+    mtpB: avgOf(L.map(m => m.mtp.boxing?.avg)), mtpK: avgOf(L.map(m => m.mtp.kickboxing?.avg)),
+    bouts: sum(m => m.bouts?.inRange), upcoming: sum(m => m.bouts?.upcoming),
+    wins: sum(m => m.bouts?.w), losses: sum(m => m.bouts?.l), draws: sum(m => m.bouts?.d), inComp: L.filter(m => m.inComp).length,
   }
 }
 

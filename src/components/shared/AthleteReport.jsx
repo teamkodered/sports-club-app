@@ -146,6 +146,15 @@ export function ReportBody({ m, prev = null, mode = 'coach', share = {}, onShare
           <Stat label="Steps" value={m.wear.steps ? m.wear.steps.toLocaleString('en-GB') : '—'} sub="a day" />
         </div>
       </Section>
+      <Section k="bouts">
+        <div style={grid}>
+          <Stat label="Record" value={m.bouts?.record || '—'} sub="W-L-D" colour="#E24B4A" />
+          <Stat label="Bouts" value={m.bouts?.inRange ?? 0} sub="in these dates" delta={dl(x => x.bouts?.inRange)} />
+          <Stat label="Coming up" value={m.bouts?.upcoming ?? 0} sub={m.bouts?.next || ''} />
+          <Stat label="VO2 max" value={m.key.vo2 ?? '—'} />
+          <Stat label="Anaerobic threshold" value={m.key.at != null ? `${m.key.at} bpm` : '—'} />
+        </div>
+      </Section>
       <Section k="weight">
         <div style={grid}>
           <Stat label="Latest" value={m.weight.latest != null ? `${m.weight.latest} kg` : '—'} colour="#C0C4CC" />

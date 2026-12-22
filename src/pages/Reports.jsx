@@ -35,7 +35,7 @@ const CMP = [
   ['Points', m => m.points.total], ['PDP focus days', m => m.pdp.pct, '%'], ['Test results', m => m.testsDone],
   ['Grip PB', m => m.key.grip, 'kg'], ['Bleep PB', m => m.key.bleep], ['Vertical jump PB', m => m.key.vjump, 'cm'], ['Best HRR', m => m.key.hrr, '%'],
   ['HR sessions', m => m.heart.sessions], ['Avg HR', m => m.heart.avgHr, 'bpm', false], ['Lab tests', m => m.lab.count],
-  ['Sleep', m => m.wear.sleepH, 'h'], ['HRV', m => m.wear.hrv, 'ms'], ['Resting HR', m => m.wear.rhr, 'bpm', false],
+  ['Sleep', m => m.wear.sleepH, 'h'], ['HRV', m => m.wear.hrv, 'ms'], ['Resting HR', m => m.wear.rhr, 'bpm', false], ['Recovery', m => m.wear.recovery, '%'], ['Steps', m => m.wear.steps], ['VO2 max', m => m.key.vo2], ['Anaerobic threshold', m => m.key.at, 'bpm', null], ['Bouts', m => m.bouts?.inRange], ['Wins', m => m.bouts?.w], ['Losses', m => m.bouts?.l, '', false],
   ['Weight', m => m.weight.latest, 'kg', null], ['Weight change', m => m.weight.change, 'kg', null], ['Boxing MTP', m => m.mtp.boxing?.avg, '/10'], ['Kickboxing MTP', m => m.mtp.kickboxing?.avg, '/10'],
   ['Runs logged', m => m.detail.areas.running.length], ['Watt bike sessions', m => m.detail.areas.watt.length], ['Watt bike max', m => m.detail.S.wattMax, 'W'], ['Watt bike distance', m => m.detail.S.wattDist || null, 'km'],
   ['Lifts logged', m => m.detail.areas.lifts.length], ['Lift volume', m => m.detail.S.liftVolume || null, 'kg'], ['Body weight reps', m => m.detail.S.bwReps || null],
@@ -51,9 +51,12 @@ const DEEP = {
   f2f: ['Fit II Fight', [['Days', m => m.f2f.days], ['% of days', m => m.f2f.pct, '%'], ['Physical', m => m.f2f.secDays.physical], ['Technical', m => m.f2f.secDays.technique], ['Tactical', m => m.f2f.secDays.tactical], ['Mentality', m => m.f2f.secDays.mentality], ['Foundation', m => m.f2f.secDays.wellbeing]]],
   pdp: ['PDP', [['Focus', m => m.pdp.pct, '%'], ['Focus days', m => m.pdp.focusDays], ['Ticked', m => m.pdp.ticks], ['Lines', m => m.pdp.lines], ['Focus now', m => m.pdp.focusNow.join(' · ') || null]]],
   points: ['Points', [['Points', m => m.points.total], ['Biggest', m => m.points.byReason.slice(0, 3).map(([r, n]) => `${r} ${n}`).join(', ') || null]]],
-  tests: ['Tests', [['Results', m => m.testsDone], ['Grip PB', m => m.key.grip, 'kg'], ['Bleep PB', m => m.key.bleep], ['VJ PB', m => m.key.vjump, 'cm'], ['Best HRR', m => m.key.hrr, '%']]],
+  tests: ['Tests', [['Results', m => m.testsDone], ['Grip PB', m => m.key.grip, 'kg'], ['Bleep PB', m => m.key.bleep], ['VJ PB', m => m.key.vjump, 'cm'], ['Best HRR', m => m.key.hrr, '%'], ['VO2 max', m => m.key.vo2], ['Threshold', m => m.key.at, 'bpm']]],
   heart: ['Heart rate', [['Best HRR', m => m.key.hrr, '%'], ['HR sessions', m => m.heart.sessions], ['Minutes', m => m.heart.minutes || null], ['Avg HR', m => m.heart.avgHr], ['Max HR', m => m.heart.maxHr]]],
   lab: ['Lab testing', [['Tests', m => m.lab.count], ['Latest', m => m.lab.tests[0] ? `${m.lab.tests[0].test} (${m.lab.tests[0].date})` : null], ['New uploads', m => m.lab.uploadsNew || null]]],
+  bouts: ['Bouts', [['Record', m => m.bouts?.record], ['Bouts in dates', m => m.bouts?.inRange || null], ['Coming up', m => m.bouts?.upcoming || null], ['Next', m => m.bouts?.next], ['In comp', m => m.inComp ? 'Yes' : null]]],
+  weight: ['Weight', [['Latest', m => m.weight.latest, 'kg'], ['Change', m => m.weight.change, 'kg'], ['Weigh-ins', m => m.weight.weighIns || null], ['Avg lost / session', m => m.weight.avgLoss, 'kg']]],
+  mtp: ['MTP', [['Boxing', m => m.mtp.boxing?.avg, '/10'], ['Kickboxing', m => m.mtp.kickboxing?.avg, '/10']]],
   wear: ['Wearables', [['Sleep', m => m.wear.sleepH, 'h'], ['HRV', m => m.wear.hrv, 'ms'], ['Resting HR', m => m.wear.rhr], ['Recovery', m => m.wear.recovery, '%'], ['Steps', m => m.wear.steps]]],
   running: ['Running', [['Runs', m => m.detail.areas.running.length], ['Best times', m => Object.entries(m.detail.S.runBest).map(([k, v]) => `${k} ${v}`).join(', ') || null], ['Latest', m => m.detail.areas.running[0] ? `${m.detail.areas.running[0].label} ${m.detail.areas.running[0].detail}` : null]]],
   watt: ['Watt bike', [['Sessions', m => m.detail.areas.watt.length], ['Max', m => m.detail.S.wattMax, 'W'], ['Distance', m => m.detail.S.wattDist || null, 'km'], ['Latest', m => m.detail.areas.watt[0]?.detail || null]]],
@@ -163,6 +166,17 @@ export default function Reports() {
             <Tap k="lab"><Stat label="Lab tests" value={totals.labTests} colour="#3DC8FF" /></Tap>
             <Tap k="wear"><Stat label="Avg sleep" value={totals.sleepH != null ? `${totals.sleepH} h` : '—'} colour="#C93BFF" delta={td(x => x.sleepH, 'h')} /></Tap>
             <Tap k="wear"><Stat label="Avg HRV" value={totals.hrv ?? '—'} sub="ms" colour="#C93BFF" delta={td(x => x.hrv, '')} /></Tap>
+            <Tap k="wear"><Stat label="Avg resting HR" value={totals.rhr ?? '—'} sub="bpm" colour="#C93BFF" delta={td(x => x.rhr, '', false)} /></Tap>
+            <Tap k="wear"><Stat label="Avg recovery" value={totals.recovery != null ? `${totals.recovery}%` : '—'} colour="#C93BFF" delta={td(x => x.recovery, '%')} /></Tap>
+            <Tap k="wear"><Stat label="Avg steps" value={totals.steps != null ? totals.steps.toLocaleString('en-GB') : '—'} sub="a day" colour="#C93BFF" delta={td(x => x.steps, '')} /></Tap>
+            <Tap k="wear"><Stat label="Wearables" value={totals.wearables} sub={`of ${totals.athletes} sending data`} colour="#C93BFF" /></Tap>
+            <Tap k="tests"><Stat label="Avg VO2 max" value={totals.vo2 ?? '—'} colour="#EF9F27" delta={td(x => x.vo2, '')} /></Tap>
+            <Tap k="tests"><Stat label="Avg threshold" value={totals.at ?? '—'} sub="bpm (anaerobic)" colour="#EF9F27" /></Tap>
+            <Tap k="attendance"><Stat label="Sessions a week" value={totals.perWeek ?? '—'} sub="per athlete" colour="#2F6BFF" delta={td(x => x.perWeek, '')} /></Tap>
+            <Tap k="weight"><Stat label="Weigh-ins" value={totals.weighIns} sub={totals.avgLoss != null ? `avg ${totals.avgLoss}kg lost a session` : ''} colour="#1D9E75" delta={td(x => x.weighIns, '')} /></Tap>
+            <Tap k="bouts"><Stat label="🥊 Bouts" value={totals.bouts} sub={`${totals.upcoming} coming up`} colour="#E24B4A" delta={td(x => x.bouts, '')} /></Tap>
+            <Tap k="bouts"><Stat label="Team record" value={`${totals.wins}-${totals.losses}-${totals.draws}`} sub={`W-L-D · ${totals.inComp} in comp`} colour="#E24B4A" /></Tap>
+            <Tap k="mtp"><Stat label="MTP avg" value={[totals.mtpB != null ? `🥊${totals.mtpB}` : null, totals.mtpK != null ? `🥋${totals.mtpK}` : null].filter(Boolean).join(' ') || '—'} sub="out of 10" colour="#3DC8FF" /></Tap>
           </div>
         )}
       </div>
