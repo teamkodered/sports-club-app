@@ -279,7 +279,7 @@ exports.handler = async (event) => {
       await d.db('shop_auth?on_conflict=id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify(row) })
       return reply(200, { email: !!row.email_password, website: !!row.wc_key })
     }
-    if (['catalog', 'create', 'photo', 'publish', 'remove'].includes(b.action)) {
+    if (['catalog', 'create', 'photo', 'publish', 'remove', 'item', 'edit'].includes(b.action)) {
       const items = require('./shop-items.js')({ d, auth: await getAuth(d), woo, pushStock })
       return reply(200, await items[b.action](b))
     }

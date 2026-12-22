@@ -4,7 +4,7 @@
 const COLOUR = 2, SIZE = 1          // the shop's own Colour and Size attributes
 const TAG = '_kc_added'             // 'new' = made here (can be removed here) · 'setup' = was already on the shop
 const bad = msg => Object.assign(new Error(msg), { status: 400 })
-const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const { toHtml, toText } = require('./shop-wording.js')
 const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 const money = v => { const n = Number(v); if (!(n > 0 && n < 2000)) throw bad('Enter a price in pounds, e.g. 28.99.'); return n.toFixed(2) }
 const tagOf = p => (p.meta_data || []).find(m => m.key === TAG)?.value || null
@@ -36,7 +36,61 @@ module.exports = ({ d, auth, woo, pushStock }) => {
     return p
   }
 
+  const onShop = async id => {
+    if (!/^\d+$/.test(String(id))) throw bad('Which item?')
+    if (!(await linksOf(id)).length) throw bad('That item is not linked to the app.')
+    return w(`products/${id}`)
+  }
+  const sizesOf = async p => (await w(`products/${p.id}/variations?per_page=100`)).map(v => ({
+    id: v.id, option: v.attributes.map(a => a.option).join(' · '), price: v.regular_price || '', sale: v.sale_price || '' }))
+
   return {
+    // ✏️ an item already on the shop: its wording, prices and photos as they are on the website right now
+    async item(b) {
+      const p = await onShop(b.product_id)
+      return { id: p.id, name: p.name, wording: toText(p.short_description), images: (p.images || []).map(i => ({ id: i.id, src: i.src })), sizes: await sizesOf(p), link: p.permalink }
+    },
+
+    // only what's sent is changed; everything is checked before anything is saved
+    async edit(b) {
+      const p = await onShop(b.product_id)
+      const body = {}, changes = []
+      if (b.name !== undefined) {
+        body.name = text(b.name, 120)
+        if (!body.name) throw bad('The item needs a name.')
+      }
+      if (b.wording !== undefined) {
+        if (toText(p.short_description) === null) throw bad('This wording has links in it. Change it in WordPress.')
+        body.short_description = toHtml(String(b.wording).slice(0, 4000))
+      }
+      if (b.images !== undefined) {
+        const have = new Set((p.images || []).map(i => String(i.id)))
+        const keep = [...new Set((Array.isArray(b.images) ? b.images : []).map(String))]
+        if (!keep.length) throw bad('Keep at least one photo.')
+        if (keep.some(i => !have.has(i))) throw bad('The photos changed on the website. Close this and open it again.')
+        body.images = keep.map(i => ({ id: Number(i) }))
+      }
+      if (b.prices?.length) {
+        const now = Object.fromEntries((await sizesOf(p)).map(v => [String(v.id), v]))
+        for (const r of b.prices) {
+          const v = now[String(r.id)]
+          if (!v) throw bad('The sizes changed on the website. Close this and open it again.')
+          const regular_price = money(r.price), sale_price = r.sale ? money(r.sale) : ''
+          if (sale_price && Number(sale_price) >= Number(regular_price)) throw bad(`${v.option}: the sale price must be lower than the normal price.`)
+          changes.push({ id: v.id, regular_price, sale_price })
+        }
+      }
+      if (!changes.length && !Object.keys(body).length) throw bad('Nothing was changed.')
+      if (changes.length) {
+        const res = await w(`products/${p.id}/variations/batch`, 'POST', { update: changes })
+        const failed = (res.update || []).filter(x => x.error)
+        if (failed.length) throw new Error(`${failed.length} prices were not saved: ${failed[0].error.message}`)
+      }
+      if (Object.keys(body).length) await w(`products/${p.id}`, 'PUT', body)
+      if (body.name) await d.db(`web_shop_links?product_id=eq.${p.id}`, { method: 'PATCH', body: JSON.stringify({ product: body.name }) })
+      return { name: body.name || p.name, link: p.permalink, prices: changes.length }
+    },
+
     async catalog() {
       const [cats, drafts, simple] = await Promise.all([
         w('products/categories?per_page=100&_fields=id,name'),
@@ -75,8 +129,8 @@ module.exports = ({ d, auth, woo, pushStock }) => {
       } else {
         body.name = text(b.name, 120)
         if (!body.name) throw bad('Give the item a name.')
-        const desc = String(b.description || '').trim().slice(0, 4000)
-        if (desc) body.description = desc.split(/\n\s*\n/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('')
+        const html = toHtml(String(b.description || '').slice(0, 4000))
+        if (html) body.short_description = html   // where the rest of the shop's wording is
         let cat = Number(b.category_id) || null
         if (!cat) {
           const name = text(b.new_category, 40)
@@ -114,10 +168,11 @@ module.exports = ({ d, auth, woo, pushStock }) => {
 
     // separate from create: the website fetches the picture itself, which can take a while
     async photo(b) {
-      const p = await ours(b.product_id)
+      const p = await onShop(b.product_id)
       const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL
       if (!String(b.url || '').startsWith(`${url}/storage/v1/object/public/athlete-media/shop/`)) throw bad('That photo is not from the app.')
-      await w(`products/${p.id}`, 'PUT', { images: [{ src: b.url, alt: p.name }] })
+      const now = (p.images || []).map(i => ({ id: i.id })), add = { src: b.url, alt: p.name }
+      await w(`products/${p.id}`, 'PUT', { images: b.main ? [add, ...now] : [...now, add] })
       return { ok: true }
     },
 

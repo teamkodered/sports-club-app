@@ -21,6 +21,13 @@ async function shrink(file) {
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height)
   return new Promise(r => c.toBlob(r, 'image/jpeg', 0.88))
 }
+export async function sendPhoto(id, file, main = false) {
+  const blob = await shrink(file)
+  const path = `shop/${id}-${Date.now()}.jpg`
+  const { error } = await supabase.storage.from('athlete-media').upload(path, blob, { contentType: 'image/jpeg' })
+  if (error) throw error
+  await call('photo', { product_id: id, main, url: supabase.storage.from('athlete-media').getPublicUrl(path).data.publicUrl })
+}
 const BLANK = { product_id: null, name: '', category_id: '', new_category: '', price: '', description: '', sizes: [], photo: null }
 
 export default function WebShopAdd({ onChanged }) {
@@ -51,13 +58,6 @@ export default function WebShopAdd({ onChanged }) {
   const tick = r => set({ sizes: f.sizes.some(s => s.code === r.code) ? f.sizes.filter(s => s.code !== r.code) : [...f.sizes, { code: r.code, description: r.description, ...readSize(r.description), price: '' }] })
   const edit = (code, patch) => set({ sizes: f.sizes.map(s => s.code === code ? { ...s, ...patch } : s) })
 
-  async function sendPhoto(id, file) {
-    const blob = await shrink(file)
-    const path = `shop/${id}-${Date.now()}.jpg`
-    const { error } = await supabase.storage.from('athlete-media').upload(path, blob, { contentType: 'image/jpeg' })
-    if (error) throw error
-    await call('photo', { product_id: id, url: supabase.storage.from('athlete-media').getPublicUrl(path).data.publicUrl })
-  }
   async function save(e) {
     e.preventDefault()
     if (!f.sizes.length) return setErr('Find the item on Cimac’s list and tick at least one size.')
@@ -140,7 +140,7 @@ export default function WebShopAdd({ onChanged }) {
               </select>
               {f.category_id === 'new' && <input required maxLength={40} style={{ marginTop: 6 }} value={f.new_category} onChange={e => set({ new_category: e.target.value })} placeholder="Category name" />}
             </div>
-            <div className="field"><label>6. Description</label><textarea rows={4} maxLength={4000} value={f.description} onChange={e => set({ description: e.target.value })} /></div>
+            <div className="field"><label>6. Description</label><textarea rows={4} maxLength={4000} placeholder={'- Start each bullet point with a dash\n- One per line'} value={f.description} onChange={e => set({ description: e.target.value })} /></div>
             <div className="field"><label>7. Photo</label><input type="file" accept="image/*" onChange={e => set({ photo: e.target.files?.[0] || null })} /></div>
           </>}
           {err && <div style={{ fontSize: 13, color: '#E24B4A', marginBottom: 8 }}>{err}</div>}

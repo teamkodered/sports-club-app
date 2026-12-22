@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 
 import WebShopAdd from './WebShopAdd.jsx'
+import WebShopEdit from './WebShopEdit.jsx'
 
 // 🌐 krsportz.co.uk: what Cimac's latest list means for each size on the website, and the button that updates it.
 // Preview = the website is left alone until "Update" is pressed; Live = every new list updates it by itself.
@@ -20,6 +21,7 @@ export default function WebShopCard({ listDate, onSupplierChanged }) {
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState('')
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(null)   // product id being edited
   const [form, setForm] = useState(null)   // { email_password, wc_key, wc_secret } while connecting; never kept after saving
   const load = () => call('status').then(x => { setD(x); setErr('') }).catch(e => setErr(e.message))
   useEffect(() => { load() }, [listDate])
@@ -69,7 +71,7 @@ export default function WebShopCard({ listDate, onSupplierChanged }) {
       )}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0' }}>
         {!form && <button className="btn btn-sm" disabled={!!busy} onClick={() => setForm({ email_password: '', wc_key: '', wc_secret: '' })}>{d.connected.email && ready ? 'Change login' : 'Connect'}</button>}
-        <button className="btn btn-sm" onClick={() => setOpen(o => !o)}>{open ? 'Hide sizes' : 'Show sizes'}</button>
+        <button className="btn btn-sm" onClick={() => setOpen(o => !o)}>{open ? 'Hide items' : 'Items & editing'}</button>
         <button className="btn btn-sm" disabled={!!busy || !d.connected.email} onClick={() => run('check', async () => { const r = await call('check'); if (r.new_list) onSupplierChanged?.(); return r.new_list ? `New list loaded: ${r.lines} lines.${r.pushed ? ' ' + result(r.pushed) : ''}` : 'No new Cimac list in the mailbox.' })}>{busy === 'check' ? 'Checking…' : 'Check email now'}</button>
         <button className="btn btn-sm" disabled={!!busy || !ready} onClick={() => push(null)}>{busy === 'all' ? 'Updating…' : 'Update website now'}</button>
       </div>
@@ -80,9 +82,11 @@ export default function WebShopCard({ listDate, onSupplierChanged }) {
         <div key={p.id} style={{ borderTop: '1px solid var(--border)', padding: '10px 0' }}>
           <div className="stk-row" style={{ marginBottom: 6 }}><b style={{ fontSize: 14 }}>{p.name}</b>
             <span style={{ display: 'flex', gap: 6 }}>
+              {editing !== p.id && <button className="btn btn-sm" disabled={!!busy || !ready} onClick={() => setEditing(p.id)}>Edit</button>}
               {p.sizes.some(s => s.pushed_qty != null) && <button className="btn btn-sm" disabled={!!busy || !ready} onClick={() => undo(p)}>Undo</button>}
-              <button className="btn btn-sm" disabled={!!busy || !ready} onClick={() => push(p)}>{busy === `p${p.id}` ? 'Updating…' : 'Update'}</button>
+              <button className="btn btn-sm" disabled={!!busy || !ready} onClick={() => push(p)}>{busy === `p${p.id}` ? 'Updating…' : 'Update stock'}</button>
             </span></div>
+          {editing === p.id && <WebShopEdit productId={p.id} onClose={() => setEditing(null)} onSaved={load} />}
           <div className="stk-vars">{p.sizes.map(s => (
             <div key={s.variation_id} className={`stk-var${s.target === 0 ? ' low' : ''}`} style={{ cursor: 'default' }}>
               <span>{s.option}</span><b style={{ fontSize: 13 }}>{s.target === null ? 'Not linked' : s.target === 0 ? 'Out' : 'In stock'}</b>
