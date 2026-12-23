@@ -40,6 +40,9 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   const [eventName, setEventName] = useState('')      // opened from 📂 By event
   const [sortFor, setSortFor] = useState(null)        // ids to sort by hand
   const [kind, setKind] = useState('all')
+  // 🔗 /crm?media=<id>,<id>… opens just those files (links from review lists); one id opens the file itself
+  const [picked, setPicked] = useState(() => (new URLSearchParams(window.location.search).get('media') || '').split(',').filter(x => /^[0-9a-f-]{36}$/i.test(x)))
+  const openedLink = useRef(false)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
   const [items, setItems] = useState(null)
@@ -89,9 +92,9 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   }
   async function loadItems(p = page) {
     setItems(null)
-    if (filter === 'dupes' || filter === 'events' || filter === 'bouts' || filter === 'inbox') { setItems([]); setTotal(0); return }
+    if (!picked.length && ['dupes', 'events', 'bouts', 'inbox'].includes(filter)) { setItems([]); setTotal(0); return }
     let q = supabase.from('media_items').select('*', { count: 'exact' }).eq('missing', false).eq('is_duplicate', false)   // each photo / video once
-    const f = folderView ? 'all' : filter        // an opened folder shows all its files
+    const f = folderView || picked.length ? 'all' : filter        // an opened folder shows all its files
     if (f === 'unchecked') q = q.eq('status', 'unchecked')
     if (f === 'nofaces') q = q.eq('status', 'unchecked').eq('kind', 'photo').eq('face_count', 0)
     if (f === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true)
@@ -105,9 +108,11 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     if (eventName) q = eventName === 'No event' ? q.is('event_name', null) : q.eq('event_name', eventName)
     if (search.trim()) q = q.ilike('path', `%${search.trim().replace(/[%_]/g, '')}%`)
     if (folderView) q = q.like('path', `${folderView.replace(/([\\%_])/g, '\\$1')}/%`)
+    if (picked.length) q = q.in('id', picked)
     const { data, count, error } = await q.order('taken_at', { ascending: false, nullsFirst: false }).range(p * PAGE, p * PAGE + PAGE - 1)
     if (error) { setItems([]); return }
     setItems(data || []); setTotal(count || 0); setSelected(new Set())
+    if (picked.length === 1 && data?.length === 1 && !openedLink.current) { openedLink.current = true; openItem(data[0]) }
   }
   useEffect(() => {
     loadStatus()
@@ -118,7 +123,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       window.history.replaceState(window.history.state, '', window.location.pathname)
     }
   }, [])
-  useEffect(() => { setPage(0); loadItems(0) }, [filter, kind, year, disc, cat, eventName, folderView])
+  useEffect(() => { setPage(0); loadItems(0) }, [filter, kind, year, disc, cat, eventName, folderView, picked])
 
   // previews for what's on screen, 25 at a time
   useEffect(() => {
@@ -224,7 +229,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       {included.length === 0 && <div className="card" style={{ padding: 16, marginBottom: 10, color: 'var(--text-secondary)' }}>Press 📁 Folders and include the folders with club photos and videos (not personal ones). Then press 🔄 Index now.</div>}
 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
-        {FILTERS.map(([k, l]) => <button key={k} className={`btn btn-sm${filter === k && !(k !== 'events' && eventName) ? ' btn-primary' : ''}`} onClick={() => { setEventName(''); setFilter(k) }}>{l}</button>)}
+        {FILTERS.map(([k, l]) => <button key={k} className={`btn btn-sm${filter === k && !(k !== 'events' && eventName) ? ' btn-primary' : ''}`} onClick={() => { setPicked([]); setEventName(''); setFilter(k) }}>{l}</button>)}
         <select value={kind} onChange={e => setKind(e.target.value)} style={{ fontSize: 14 }}>
           <option value="all">Photos + videos</option><option value="photo">Photos</option><option value="video">Videos</option>
         </select>
@@ -246,6 +251,12 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           placeholder="Search folder / file name…" style={{ fontSize: 14, padding: '6px 8px', minWidth: 170, flex: 1 }} />
         <button className="btn btn-sm" onClick={() => { setPage(0); loadItems(0) }}>Search</button>
       </div>
+      {picked.length > 0 && (
+        <div className="card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
+          <b style={{ flex: 1 }}>🔗 {picked.length === 1 ? 'The file from your link' : `The ${picked.length} files from your link`} — tap one to play or open it</b>
+          <button className="btn btn-sm" onClick={() => setPicked([])}>◀ Whole Library</button>
+        </div>
+      )}
       {eventName && (
         <div className="card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
           <b style={{ flex: 1 }}>📂 {eventName}</b>
@@ -293,7 +304,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           <div key={name + list[0].id} style={{ marginBottom: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '6px 0' }}>
               <div style={{ fontWeight: 700, fontSize: 14, flex: 1, cursor: folderView ? 'default' : 'pointer' }} title={folderView ? '' : 'Open this folder'}
-                onClick={() => { if (!folderView) { setFolderView(folderOf(list[0].path)); window.scrollTo(0, 0) } }}>📁 {name}{!folderView && <span style={{ color: 'var(--text-tertiary)' }}> ›</span>} <span style={{ fontWeight: 400, color: 'var(--text-tertiary)', fontSize: 12 }}>{fmtDate(list[0].taken_at)}</span></div>
+                onClick={() => { if (!folderView) { setPicked([]); setFolderView(folderOf(list[0].path)); window.scrollTo(0, 0) } }}>📁 {name}{!folderView && <span style={{ color: 'var(--text-tertiary)' }}> ›</span>} <span style={{ fontWeight: 400, color: 'var(--text-tertiary)', fontSize: 12 }}>{fmtDate(list[0].taken_at)}</span></div>
               <button className="btn btn-sm" onClick={() => setSelected(s => { const n = new Set(s); const all = list.every(i => n.has(i.id)); list.forEach(i => all ? n.delete(i.id) : n.add(i.id)); return n })}>Tick all {list.length}</button>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 6 }}>

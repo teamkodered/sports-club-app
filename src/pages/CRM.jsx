@@ -348,7 +348,7 @@ export default function CRM() {
   // been dragged around, since this default never looked at tabOrder
   // at all.
   const renewalCount = useRenewalCount(isAdmin && !viewAs)   // 🔁 licences / membership / medical due -> tile + Renewals
-  const [tab, setTab] = useBackableTab(new URLSearchParams(window.location.search).get('dropbox') ? 'posts' : tabOrder[0])   // back from connecting Dropbox -> Posts > Library
+  const [tab, setTab] = useBackableTab(/[?&](dropbox|media)=/.test(window.location.search) ? 'posts' : tabOrder[0])   // back from connecting Dropbox -> Posts > Library
   useEffect(() => { if (isHeadCoach && !HEAD_COACH_TABS.includes(tab)) setTab('enquiries') }, [isHeadCoach, tab])
   const [draggingTab, setDraggingTab] = useState(null)
   const tabHoldTimerRef = useRef(null)

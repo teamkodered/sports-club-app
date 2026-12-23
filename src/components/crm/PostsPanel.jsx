@@ -20,7 +20,7 @@ function copyText(t) {
 }
 
 export default function PostsPanel() {
-  const [view, setView] = useState(() => new URLSearchParams(window.location.search).get('dropbox') ? 'library' : 'ideas')
+  const [view, setView] = useState(() => /[?&](dropbox|media)=/.test(window.location.search) ? 'library' : 'ideas')
   const [missingSql, setMissingSql] = useState(false)
   const [days, setDays] = useState(30)
   const [ideas, setIdeas] = useState(null)
