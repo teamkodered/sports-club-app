@@ -82,6 +82,30 @@ function takenAt(f) {
   return f.client_modified || null
 }
 
+// 🤖 Claude review key (Dec 2026): read-only small previews for Claude's sorting reviews.
+// The key is checked against a scrambled copy in Settings "claude_review_key" ({ hash, enabled }).
+// It can ONLY return small previews of files inside included folders -- no full files, no listing
+// outside the Library, no moves, no changes. Switch it off: set enabled to false in Settings.
+async function reviewThumbs(event, body) {
+  const key = event.headers['x-review-key'] || event.headers['X-Review-Key']
+  if (!key) return [401, { error: 'No review key' }]
+  const rows = await db('settings?key=eq.claude_review_key&select=value')
+  const cfg = rows?.[0]?.value
+  const hash = require('crypto').createHash('sha256').update(String(key)).digest('hex')
+  if (!cfg?.enabled || !cfg.hash || cfg.hash !== hash) return [403, { error: 'Review key not accepted' }]
+  const inc = ((await db('media_folders?included=eq.true&select=path')) || []).map(f => f.path.toLowerCase() + '/')
+  const out = ((await db('media_folders?included=eq.false&select=path')) || []).map(f => f.path.toLowerCase() + '/')
+  const ok = p => { const l = String(p).toLowerCase(); return inc.some(x => l.startsWith(x)) && !out.some(x => l.startsWith(x)) }
+  const paths = (body.paths || []).filter(ok).slice(0, 25)
+  if (!paths.length) return [200, { thumbs: {} }]
+  const dbx = await client()
+  const size = ['w256h256', 'w480h320', 'w640h480'].includes(body.size) ? body.size : 'w480h320'
+  const r = await dbx.contentJson('files/get_thumbnail_batch', { entries: paths.map(p => ({ path: p, format: 'jpeg', size, mode: 'fitone_bestfit' })) })
+  const thumbs = {}
+  r.entries.forEach((en, i) => { if (en['.tag'] === 'success') thumbs[paths[i]] = en.thumbnail })
+  return [200, { thumbs }]
+}
+
 // Index included folders until the time budget runs out. Safe to call over and over:
 // the first pass walks everything, later calls only pick up what changed in Dropbox.
 async function runSync(budgetMs = 8000) {
@@ -175,6 +199,7 @@ exports.handler = async (event) => {
   try {
     const body = JSON.parse(event.body || '{}')
     if (body.action === 'footage_link') return json(200, await footageLink(event, body.footage_id))
+    if (body.action === 'review_thumbs') return json(...(await reviewThumbs(event, body)))
     if (!(await isAdmin(event))) return json(403, { error: 'Admins only' })
     switch (body.action) {
       case 'status': {
