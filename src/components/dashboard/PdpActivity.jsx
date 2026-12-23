@@ -1,3 +1,4 @@
+import AppEmoji from '../shared/AppEmoji.jsx'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 
@@ -36,7 +37,7 @@ export default function PdpActivity({ students = [], coachName }) {
   return (
     <div className="card" style={{ padding: 12, marginBottom: 12 }}>
       <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} style={{ all: 'unset', boxSizing: 'border-box', width: '100%', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <b style={{ fontSize: 14 }}>🎯 PDP activity · last 7 days{rows ? ` (${rows.length})` : ''}</b>
+        <b className="kc-tt"><AppEmoji e="🎯" /> PDP activity · last 7 days{rows ? ` (${rows.length})` : ''}</b>
         <span style={{ fontSize: 11, color: 'var(--text-tertiary)' }}>{open ? 'Hide ▲' : 'View ▼'}</span>
       </button>
       {open && <div style={{ marginTop: 8, animation: 'kcSlideDown 0.25s ease' }}>

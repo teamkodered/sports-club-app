@@ -2570,3 +2570,13 @@ body.kc-bh.kc-bh-open .kc-bh-openwrap { border-radius: 12px; }
    overflow without making a scroll box. (Older phones fall back to the line above.) */
 body.kc-bh.kc-bh-open .neon-pillar-quad, body.kc-bh.kc-bh-open .neon-foundation-wrap { overflow-x: clip; }
 html.is-app body { overflow-x: clip; }
+
+/* 🎯 PDP dashboard page (Dec 2026): neon theme -- yellow PDP accent, Saira headings, neon buttons */
+.kc-pdp-page .card { background: #111418; border: 1px solid #E6B80044; border-left: 4px solid #E6B800; border-radius: 12px; box-shadow: 0 0 14px #E6B8001A; }
+.kc-pdp-page .card .card { border-left-width: 1px; box-shadow: none; }
+.kc-tt { display: inline-flex; align-items: center; gap: 8px; font-family: 'Saira Condensed', sans-serif; font-style: italic; font-weight: 800; font-size: 20px; letter-spacing: 0.5px; text-transform: uppercase; color: #F2F2F2; line-height: 1.1; }
+.kc-tt img, .kc-tt svg { width: 22px; height: 22px; }
+.kc-neon-btn { --acc: #E6B800; background: transparent !important; border: 2px solid var(--acc) !important; color: var(--acc) !important; font-family: 'Saira Condensed', sans-serif !important; font-style: italic; font-weight: 800 !important; text-transform: uppercase; letter-spacing: 0.5px; box-shadow: 0 0 10px color-mix(in srgb, var(--acc) 25%, transparent); display: inline-flex; align-items: center; gap: 8px; }
+.kc-neon-btn:active { transform: scale(0.98); }
+.kc-neon-btn.kc-neon-back { --acc: #9AA4B2; font-size: 15px; }
+.coach-stat-open .kc-neon-btn { font-size: 17px !important; }

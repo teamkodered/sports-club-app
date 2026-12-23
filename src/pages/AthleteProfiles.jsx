@@ -7902,7 +7902,7 @@ export default function AthleteProfiles() {
                           <span style={{ fontSize: 16, color: 'var(--text-tertiary)' }}>˄</span>
                         </button>
                         <div style={{ margin: '14px 0 12px', padding: '10px 12px', borderRadius: 8, background: 'var(--bg-secondary)', fontSize: 13 }}>
-                          {targets.length === 0 ? <span style={{ color: 'var(--text-tertiary)' }}>🎯 No target set</span> : targets.map(t => (
+                          {targets.length === 0 ? <span style={{ color: 'var(--text-tertiary)', display: 'inline-flex', alignItems: 'center', gap: 6 }}><AppEmoji e="🎯" /> No target set</span> : targets.map(t => (
                             <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '2px 0', color: accent[c.key] }}>
                               <span style={{ flex: 1 }}>🎯 <span role="button" tabIndex={0} title="Tap to edit" onClick={e => { e.stopPropagation(); setEditTarget({ ...t }) }} style={{ cursor: 'pointer', borderBottom: '1px dotted currentColor' }}>{t.preset_label ? `${t.preset_label}: ` : ''}{t.target_value} ✎</span></span>
                               <button onClick={() => deleteTeamTarget(t.id)} title="Remove this target" style={{ background: 'none', border: 'none', color: 'var(--text-tertiary)', cursor: 'pointer', fontSize: 14 }}>✕</button>
@@ -7910,11 +7910,11 @@ export default function AthleteProfiles() {
                           ))}
                         </div>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-                          <button className="btn" style={big} onClick={() => {
+                          <button className="btn kc-neon-btn" style={{ ...big, '--acc': accent[c.key] }} onClick={() => {
                             if (showAddTarget && newTargetSection === c.key && newTargetQuestion === '') { setShowAddTarget(false); return }
                             setNewTargetSection(c.key); setNewTargetQuestion(''); setShowAddTarget(true)
-                          }}>🎯 {targets.length ? 'Add another target' : 'Set target'}</button>
-                          <button className="btn" style={big} onClick={() => setShowSetDatePopup(c.key)}>📅 Set dates</button>
+                          }}><AppEmoji e="🎯" /> {targets.length ? 'Add another target' : 'Set target'}</button>
+                          <button className="btn kc-neon-btn" style={{ ...big, '--acc': accent[c.key] }} onClick={() => setShowSetDatePopup(c.key)}><AppEmoji e="📅" /> Set dates</button>
                           {c.key !== 'pdp' && <button className="btn" style={{ ...big, gridColumn: '1 / -1', borderColor: accent[c.key], color: accent[c.key] }} onClick={() => {
                             if (c.key === 'all_sessions') navigate('/registers')
                             else if (c.key === 'pdp') setDashboardTab('pdp')
@@ -9042,13 +9042,13 @@ export default function AthleteProfiles() {
             )}
 
             {dashboardTab === 'pdp' && (
-              <div>
-                <button onClick={() => { setExpandedSummaryCards({}); setDashboardTab('overview') }} className="btn btn-sm" style={{ marginBottom: 12 }}>← Back to dashboard</button>
+              <div className="kc-pdp-page">
+                <button onClick={() => { setExpandedSummaryCards({}); setDashboardTab('overview') }} className="btn btn-sm kc-neon-btn kc-neon-back" style={{ marginBottom: 12 }}>← Back to dashboard</button>
                 <PdpActivity students={students.filter(inDashTeam)} coachName={profile?.first_name} />
                 {/* PDP overview: every athlete x section (collapsible, closed on open) */}
                 <div className="card" style={{ marginBottom: 14, padding: pdpOverviewOpen ? undefined : '10px 14px' }}>
                   <button type="button" onClick={() => setPdpOverviewOpen(v => !v)} style={{ all: 'unset', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                    <span><b style={{ fontSize: 14 }}>📋 PDP overview — all athletes</b><span style={{ display: 'block', fontSize: 12, color: 'var(--text-tertiary)' }}>Who has notes in each area · add, copy and paste notes · show All / KR / KRBA</span></span>
+                    <span><b className="kc-tt"><AppEmoji e="📋" /> PDP overview · all athletes</b><span style={{ display: 'block', fontSize: 12, color: 'var(--text-tertiary)' }}>Who has notes in each area · add, copy and paste notes · show All / KR / KRBA</span></span>
                     <span style={{ fontSize: 18, color: 'var(--text-secondary)' }}>{pdpOverviewOpen ? '▾' : '▸'}</span>
                   </button>
                   {pdpOverviewOpen && (
@@ -9060,7 +9060,7 @@ export default function AthleteProfiles() {
                 {/* Team PDP template (collapsible, closed on open) */}
                 <div className="card" style={{ marginBottom: pdpTemplateOpen ? 10 : 14, padding: '10px 14px' }}>
                   <button type="button" onClick={() => setPdpTemplateOpen(v => !v)} style={{ all: 'unset', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
-                    <span><b style={{ fontSize: 14 }}>🎯 Team PDP template</b><span style={{ display: 'block', fontSize: 12, color: 'var(--text-tertiary)' }}>Build once, push sections to athletes or the whole team</span></span>
+                    <span><b className="kc-tt"><AppEmoji e="🎯" /> Team PDP template</b><span style={{ display: 'block', fontSize: 12, color: 'var(--text-tertiary)' }}>Build once, push sections to athletes or the whole team</span></span>
                     <span style={{ fontSize: 18, color: 'var(--text-secondary)' }}>{pdpTemplateOpen ? '▾' : '▸'}</span>
                   </button>
                 </div>
