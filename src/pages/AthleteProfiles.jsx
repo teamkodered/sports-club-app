@@ -1416,6 +1416,13 @@ function pdpQuestionCatalog(pillar) {
     ...RUN_CATEGORY_CARDS.map(c => ({ q: `run:${c.key}`, label: c.label, group: 'Running', items: (RUN_PRESET_TESTS[c.key] || []) })),
     ...WATT_BIKE_GROUPS.map(g => ({ q: `watt:${g.key}`, label: g.label, group: 'Watt bike', items: (WATT_BIKE_PRESETS[g.key] || []) })),
     ...BODYWEIGHT_GROUPS.map(g => ({ q: `bw:${g.key}`, label: g.label, group: 'Bodyweight', items: g.exercises || [] })),
+    // whole areas (Dec 2026) -- so 'Stretch', 'SnC' etc. find a question to link to
+    { q: 'stretch', label: 'Stretch flows', group: 'Stretch', items: ['Stretch flow one', 'Stretch flow two', 'Stretch flow three', 'Stretch', 'Stretching', 'Flexibility', 'Mobility'] },
+    { q: 'snc', label: 'SnC', group: 'SnC', items: ['Strength and conditioning', 'S&C'] },
+    { q: 'other_session', label: 'Other session', group: 'Other', items: [] },
+    { q: 'running', label: 'Running', group: 'Running', items: [] },
+    { q: 'watt_bike', label: 'Watt Bike', group: 'Watt bike', items: [] },
+    { q: 'bodyweight', label: 'Bodyweight', group: 'Bodyweight', items: [] },
   ]
   return []
 }
@@ -3218,7 +3225,8 @@ export default function AthleteProfiles() {
   const [dashCompFilter, setDashCompFilter] = useState('all') // TEAM banner: all | in (comp) | out (of comp)
   const [dashAppOnly, setDashAppOnly] = useState(false)      // TEAM banner: only athletes using the app (last 30 days) -- Reports
   const [dashLevel, setDashLevel] = useState('all') // TEAM banner level: 'all' or one level -- filters the whole dashboard
-  const inDashTeam = s => (s.is_kr || s.is_pts || s.discipline === 'KRBA' || s.app_access) && !s.not_athlete && !s.archived_at && s.members?.status !== 'stopped' && (dashClubFilter === 'all' || s.discipline === dashClubFilter) && (dashLevel === 'all' || dashLevelOf(s) === dashLevel) && (dashCompFilter === 'all' || (dashCompFilter === 'in' ? !!s.in_comp : !s.in_comp))
+  const [dashOnly, setDashOnly] = useState(null)   // { ids:Set, label } -- a register's athletes only (register section buttons)
+  const inDashTeam = s => (!dashOnly || dashOnly.ids.has(s.id)) && (s.is_kr || s.is_pts || s.discipline === 'KRBA' || s.app_access) && !s.not_athlete && !s.archived_at && s.members?.status !== 'stopped' && (dashClubFilter === 'all' || s.discipline === dashClubFilter) && (dashLevel === 'all' || dashLevelOf(s) === dashLevel) && (dashCompFilter === 'all' || (dashCompFilter === 'in' ? !!s.in_comp : !s.in_comp))
   const pillSwipe = useRef(null)
   const swipeProps = (step, onTap) => ({
     onTouchStart: e => { pillSwipe.current = { x: e.touches[0].clientX, moved: false } },
@@ -7493,9 +7501,15 @@ export default function AthleteProfiles() {
               <div role="button" tabIndex={0} title="Back to the dashboard home"
                 onClick={() => { setShowKrRegister(false); setShowKrbaRegister(false); setShowAllAthRegister(false); setExpandedSummaryCards({}); setDashboardTab('overview'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
                 style={{ padding: '10px 14px', fontWeight: 600, fontSize: 13, borderBottom: '1px solid var(--border)', cursor: 'pointer' }}>Team</div>
+              {dashOnly && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px', borderBottom: '1px solid var(--border)', fontSize: 13, background: '#2F6BFF14' }}>
+                  <span style={{ flex: 1 }}>📋 Showing the <b>{dashOnly.ids.size}</b> on the {dashOnly.label}</span>
+                  <button type="button" className="btn btn-sm" onClick={() => setDashOnly(null)}>✕ Show everyone</button>
+                </div>
+              )}
               {(() => {
                 const clubFiltered = students.filter(s =>
-                  (s.is_kr || s.is_pts || s.discipline === 'KRBA' || s.app_access) && !s.archived_at && !['stopped', 'not_started'].includes(s.members?.status) && (dashClubFilter === 'all' || s.discipline === dashClubFilter)
+                  (s.is_kr || s.is_pts || s.discipline === 'KRBA' || s.app_access) && !s.not_athlete && !s.archived_at && !['stopped', 'not_started'].includes(s.members?.status) && (dashClubFilter === 'all' || s.discipline === dashClubFilter)
                 )
                 const count = clubFiltered.length || 1
                 const totalWins = clubFiltered.reduce((a, s) => a + (Number(s.wins) || 0), 0)
@@ -7737,7 +7751,7 @@ export default function AthleteProfiles() {
 
 
             {(showKrRegister || showKrbaRegister || showAllAthRegister) ? (
-              <Registers key={(showKrRegister ? 'kr' : showKrbaRegister ? 'krba' : 'allath') + dashCompFilter + dashLevel} readOnly={!isAdmin && pageAccess?.('athletes') === 'view'} extraFilter={s => (dashLevel === 'all' || dashLevelOf(s) === dashLevel) && (dashCompFilter === 'all' || (dashCompFilter === 'in' ? !!s.in_comp : !s.in_comp))} initialRegType={showKrRegister ? 'kr' : showKrbaRegister ? 'krba' : 'allath'}
+              <Registers key={(showKrRegister ? 'kr' : showKrbaRegister ? 'krba' : 'allath') + dashCompFilter + dashLevel} onOpenSection={(tab, ids) => { setDashOnly({ ids: new Set(ids), label: showKrRegister ? 'KR register' : showKrbaRegister ? 'KRBA register' : 'Athlete register' }); setShowKrRegister(false); setShowKrbaRegister(false); setShowAllAthRegister(false); setDashboardTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }) }} readOnly={!isAdmin && pageAccess?.('athletes') === 'view'} extraFilter={s => (dashLevel === 'all' || dashLevelOf(s) === dashLevel) && (dashCompFilter === 'all' || (dashCompFilter === 'in' ? !!s.in_comp : !s.in_comp))} initialRegType={showKrRegister ? 'kr' : showKrbaRegister ? 'krba' : 'allath'}
                 onStudentNameClick={registerStudent => {
                   // Registers.jsx fetches its own students with a
                   // different query shape than this page's own

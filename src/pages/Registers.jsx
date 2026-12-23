@@ -221,7 +221,7 @@ const monthsSince = d => { const a = new Date(String(d).slice(0, 10) + 'T12:00:0
 const mmyy = d => { const [yy, mm] = String(d).slice(0, 10).split('-'); return `${mm}/${yy.slice(2)}` }
 const lastInColour = d => ((Date.now() - new Date(String(d).slice(0, 10) + 'T12:00:00')) / 86400000 < 28 ? '#EF9F27' : '#E24B4A') // < 4 weeks orange, else red
 
-export default function Registers({ initialRegType, onStudentNameClick, onWeightClick, extraFilter, readOnly = false, onStudentChange } = {}) {
+export default function Registers({ initialRegType, onStudentNameClick, onWeightClick, extraFilter, readOnly = false, onStudentChange, onOpenSection } = {}) {
   // onStudentChange(id, patch): tell the page around the register (Athlete Dashboard) so its totals update straight away
   // readOnly: Athlete Dashboard register for someone with view-only athlete access (see, but no marking / points / edits)
   const guardRO = () => { if (readOnly) { alert('View only -- your access to athletes is set to view in Settings → Team.'); return true } return false }
@@ -3417,9 +3417,15 @@ export default function Registers({ initialRegType, onStudentNameClick, onWeight
       {/* Fighters list -- copy to paste to other coaches for matching (every register, same as the athlete register) */}
       {(
         <div className="reg-fighters">
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="button" className="btn btn-sm reg-fighters-btn" aria-expanded={fightersMenuOpen} onClick={() => setFightersMenuOpen(v => !v)}>
             🥊 Fighters list
           </button>
+          {/* jump to a dashboard section showing just the athletes on this register */}
+          {onOpenSection && [['pdp', '🎯 PDP'], ['reports', '📊 Reports'], ['results', '🏅 Results'], ['wearables', '⌚ Wearables']].map(([k, l]) => (
+            <button key={k} type="button" className="btn btn-sm" onClick={() => onOpenSection(k, sortedStudents.map(x => x.id))}>{l}</button>
+          ))}
+          </div>
           {fightersMenuOpen && (
             <div className="reg-fighters-menu" role="menu">
               <button type="button" role="menuitem" onClick={() => setFighterPick({ order: 'name', fields: defaultFighterFields() })}>Name order</button>
