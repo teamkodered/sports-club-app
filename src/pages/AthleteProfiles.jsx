@@ -11210,6 +11210,7 @@ export default function AthleteProfiles() {
                       </button>
                     </div>
                     <button type="button" className="neon-snc-bar ts-open-card" onClick={() => setTestSessionOpen(true)} style={{
+                      order: 4,   /* Tests last: bottom right */
                       display: 'flex', alignItems: 'stretch', width: '100%', padding: 0, cursor: 'pointer', color: 'inherit',
                       background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden', fontFamily: 'var(--font-sans)',
                     }}>

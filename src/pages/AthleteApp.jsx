@@ -7736,6 +7736,7 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
                       </button>
                     </div>
                     <button type="button" className="neon-snc-bar ts-open-card" onClick={() => { setTestSessionCat(null); setTestSessionOpen(true) }} style={{
+                      order: 4,   /* Tests last: bottom right, after Compound lifts + Other sessions */
                       display: 'flex', alignItems: 'stretch', width: '100%', padding: 0, cursor: 'pointer', color: 'inherit',
                       background: 'var(--bg-secondary)', border: '1px solid var(--border)', borderRadius: 'var(--radius)', overflow: 'hidden', fontFamily: 'var(--font-sans)',
                     }}>
