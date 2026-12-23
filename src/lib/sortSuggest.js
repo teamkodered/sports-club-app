@@ -12,8 +12,8 @@ import { supabase } from './supabase.js'
 import { loadCalendarItems } from './footageEvents.js'
 
 export const BRAND_FOLDER = { PKA: 'PKA', KR: 'Team Kode Red', KRBA: 'KRBA', Club: 'Club' }
-export const TYPES = ['Training', 'Sparring', 'Bouts', 'Competition', 'Grading', 'Class Champs', 'Awards', 'Event', 'Promo']
-const CATEGORY = { Training: 'training', Sparring: 'sparring', Bouts: 'fight', Competition: 'fight', Grading: 'grading', 'Class Champs': 'event', Awards: 'event', Event: 'event', Promo: 'promo' }
+export const TYPES = ['Training', 'Sparring', 'Bouts', 'Competition', 'Grading', 'Class Champs', 'Awards', 'Christmas', 'Event', 'Promo']
+const CATEGORY = { Training: 'training', Sparring: 'sparring', Bouts: 'fight', Competition: 'fight', Grading: 'grading', 'Class Champs': 'event', Awards: 'event', Christmas: 'event', Event: 'event', Promo: 'promo' }
 
 const day = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` }
 const mins = d => { const x = new Date(d); return x.getHours() * 60 + x.getMinutes() }
@@ -103,6 +103,7 @@ export function suggestSort(it, ctx) {
   // 4. Class Champ belts that day (photos)
   if (d && ctx.champs?.[d] && !isVideo && (!type || (type === 'Training' && brand === 'PKA'))) { type = 'Class Champs'; brand = brand || 'PKA'; sure = true; why.push('🏅 Class Champ belts awarded that day') }
   // 5. words in the file / folder name
+  if (/christmas|xmas|santa/.test(name.toLowerCase()) && !/^(Grading|Bouts|Competition)$/.test(type || '')) { type = 'Christmas'; why.push('🎄 “Christmas” in the name') }
   const words = [
     [/spar/, 'Sparring'], [/bout|fight|final|semi|quarter|ring\b/, 'Bouts'], [/grading/, 'Grading'],
     [/class ?champ/, 'Class Champs'], [/award|trophy|presentation/, 'Awards'], [/advert|promo|flyer/, 'Promo'],
@@ -126,6 +127,7 @@ export function suggestSort(it, ctx) {
 
 export function folderFor({ brand, type, event, d, year, ym }) {
   const b = BRAND_FOLDER[brand] || 'Needs a look'
+  if (type === 'Christmas') return `${BRAND_FOLDER.Club}/Christmas/${year}`   // one shared folder for every brand; the brand stays on the label
   if (!type) return `${b}/${year}/Unsorted`
   if (type === 'Grading') return `${b}/${year}/${d || year} Grading`
   if (type === 'Awards') return `${b}/${year}/${event || 'Awards ' + year}`

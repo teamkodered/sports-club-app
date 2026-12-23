@@ -22,11 +22,17 @@ export default function SortInbox({ onOpen }) {
     setRows(null)
     const { data } = await supabase.from('media_items').select('*').eq('missing', false).eq('is_duplicate', false)
       .ilike('path', `${root}/_Inbox/%`).order('taken_at', { ascending: true, nullsFirst: false }).limit(300)
-    const items = data || []
-    const ctx = await loadSortContext(items)
     // 🤖 answers from a Claude review (Settings "inbox_review": { <media id>: { brand, type, event, why, notClub } })
     const { data: rv } = await supabase.from('settings').select('value').eq('key', 'inbox_review').maybeSingle()
     const review = rv?.value || {}
+    // files already sorted that should go somewhere else ({ resort: true }): shown until they are in their new folder
+    const again = Object.keys(review).filter(id => review[id]?.resort)
+    const { data: extra } = again.length ? await supabase.from('media_items').select('*').in('id', again).eq('missing', false).ilike('path', `${root}/%`).not('path', 'ilike', `${root}/_Inbox/%`) : { data: [] }
+    const items = [...(extra || []).filter(it => {
+      const c = review[it.id], d = whenTaken(it), ds = d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : null
+      return it.path.slice(0, it.path.lastIndexOf('/')).toLowerCase() !== `${root}/${folderFor({ brand: c.brand, type: c.type, event: c.event, d: ds, year: ds ? ds.slice(0, 4) : 'Undated', ym: ds ? ds.slice(0, 7) : 'Undated' })}`.toLowerCase()
+    }), ...(data || [])]
+    const ctx = await loadSortContext(items)
     setRows(items.map(it => {
       let s = suggestSort(it, ctx)
       const c = review[it.id]
