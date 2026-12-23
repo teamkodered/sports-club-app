@@ -53,10 +53,14 @@ export function scoreAttendance(days, assigns, att, profile, opts = {}) {
     if (!u && !r.class_id) u = [...units.values()].find(u => !u.hit && u.slots.some(s => s.d === r.session_date))
     const onHol = u ? u.hol : isDateOnHoliday(r.session_date, holidays, r.class_id ? [r.class_id] : [], studentId)
     if (onHol) holidayAttended++
-    if (u) { u.hit = true; if (!u.hol || includeHolidays) credited++; else bonus++ }
-    else bonus++
+    if (u) { u.hit = r; if (!u.hol || includeHolidays) credited++; else { bonus++; r._bonus = 'holiday' } }
+    else { bonus++; r._bonus = 'extra' }
   })
   let due = 0, holidaySessions = 0
   units.forEach(u => { if (u.hol) holidaySessions++; if (!u.hol || includeHolidays) due++ })
-  return { due, done: Math.min(due, credited + bonus), went: rows.length, holidayAttended, holidaySessions, bonus, linked: groups.length }
+  // the list behind the numbers (for 'tap a number' pop-ups)
+  const unitList = [...units.values()].map(u => ({ d: u.slots[0].d, cids: [...new Set(u.slots.map(s => s.cid))], days: [...new Set(u.slots.map(s => s.d))], hit: u.hit ? u.hit.session_date : null, hitCid: u.hit ? u.hit.class_id : null, hol: u.hol, counted: !u.hol || includeHolidays }))
+    .sort((a, b) => a.d.localeCompare(b.d))
+  const extras = rows.filter(r => r._bonus === 'extra').map(r => ({ d: r.session_date, cid: r.class_id }))
+  return { due, done: Math.min(due, credited + bonus), went: rows.length, holidayAttended, holidaySessions, bonus, linked: groups.length, units: unitList, extras }
 }

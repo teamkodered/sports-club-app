@@ -52,7 +52,7 @@ async function many(table, select, ids, extra = q => q) {
 export async function loadReportData(ids, { from, to }) {
   if (!ids.length) return null
   const toEnd = to + 'T23:59:59'
-  const [att, assign, f2f, pts, hr, lab, prof, wear, tptB, tptK, uploads, hols, studs, fx] = await Promise.all([
+  const [att, assign, f2f, pts, hr, lab, prof, wear, tptB, tptK, uploads, hols, studs, fx, cls] = await Promise.all([
     many('attendance', 'student_id, session_date, class_id, present, attendance_type, weight_before, weight_after', ids, q => q.gte('session_date', from).lte('session_date', to)),
     many('student_class_assignments', 'student_id, class_id, start_date, end_date, classes(day_of_week, active)', ids),
     many('fit2fight_sessions', '*', ids, q => q.gte('session_date', from).lte('session_date', to)),
@@ -67,6 +67,7 @@ export async function loadReportData(ids, { from, to }) {
     supabase.from('holidays').select('start_date, end_date, class_id, student_id').then(r => r.data || []),
     Promise.all(chunk(ids).map(part => supabase.from('students').select('id, wins, losses, draws, in_comp, weight_kg, weight_division').in('id', part).then(r => r.data || []))).then(a => a.flat()),
     many('fixture_athletes', 'student_id, fixtures(id, date, title, status, venue)', ids),
+    supabase.from('classes').select('id, name, day_of_week, start_time').then(r => r.data || []),
   ])
   // all-time tests too, for PBs
   const allTests = await many('fit2fight_sessions', 'student_id, session_date, test', ids, q => q.not('test', 'is', null))
@@ -74,7 +75,7 @@ export async function loadReportData(ids, { from, to }) {
   const prePhys = await many('fit2fight_sessions', 'student_id, session_date, running, watt_bike, bodyweight', ids, q => q.lt('session_date', from))
   const by = (rows) => { const m = {}; rows.forEach(r => { (m[r.student_id] ||= []).push(r) }); return m }
   const studById = Object.fromEntries((studs || []).map(x => [x.id, x]))
-  return { from, to, holidays: hols, stud: studById, fx: by(fx || []), att: by(att), assign: by(assign), f2f: by(f2f), pts: by(pts), hr: by(hr), lab: by(lab), prof: Object.fromEntries(prof.map(p => [p.student_id, p])), wear: by(wear), tptB: by(tptB), tptK: by(tptK), allTests: by(allTests), uploads: by(uploads), prePhys: by(prePhys) }
+  return { from, to, holidays: hols, stud: studById, cls: Object.fromEntries((cls || []).map(c => [c.id, c])), fx: by(fx || []), att: by(att), assign: by(assign), f2f: by(f2f), pts: by(pts), hr: by(hr), lab: by(lab), prof: Object.fromEntries(prof.map(p => [p.student_id, p])), wear: by(wear), tptB: by(tptB), tptK: by(tptK), allTests: by(allTests), uploads: by(uploads), prePhys: by(prePhys) }
 }
 
 const has = v => Array.isArray(v) ? v.length > 0 : (v && typeof v === 'object' ? Object.values(v).some(x => x !== '' && x != null && x !== false && !(Array.isArray(x) && !x.length)) : !!v)
@@ -109,6 +110,11 @@ export function athleteMetrics(id, D) {
   const attDays = new Set(att.map(r => r.session_date)).size
   out.attendance = { sessions, days: attDays, due, done: sc.done, holidayAttended: sc.holidayAttended, holidaySessions: sc.holidaySessions, linked: sc.linked, pct: sc.due ? Math.min(100, Math.round(sc.done / sc.due * 100)) : null, weeks: Math.max(1, days.length / 7) }
   out.attendance.perWeek = r1(sessions / out.attendance.weeks)
+  // lists behind the numbers -- tap a number in Reports
+  const cName = cid => { const c = D.cls?.[cid]; return c ? `${c.name}${c.start_time ? ' ' + c.start_time.slice(0, 5) : ''}` : 'Session' }
+  out.attendance.list = [...att].sort((a, b) => b.session_date.localeCompare(a.session_date)).map(r => ({ d: r.session_date, text: r.class_id ? cName(r.class_id) : 'Checked in', tag: r.attendance_type === 'full_kit' ? 'full kit' : r.attendance_type === 'weight' ? 'weigh-in' : '' }))
+  out.attendance.possible = (sc.units || []).map(u => ({ d: u.d, text: u.cids.map(cName).join(' or '), tag: u.hit ? '✓ attended' : u.hol ? '🏖 holiday' : u.d > todayIso() ? '' : '✗ missed', ok: !!u.hit, hol: u.hol, counted: u.counted })).reverse()
+  out.attendance.extras = (sc.extras || []).map(x => ({ d: x.d, text: x.cid ? cName(x.cid) : 'Checked in', tag: '+ extra' }))
   // timetabled a week: an average over the dates -- holiday days left out of the weeks too (unless 'holidays counted')
   const normalDays = D.includeHolidays ? days.length : days.filter(d => !isDateOnHoliday(d, D.holidays || [], [], id)).length
   out.attendance.normalWeeks = r1(normalDays / 7)
@@ -132,7 +138,8 @@ export function athleteMetrics(id, D) {
   // points
   const pts = D.pts[id] || []
   const byReason = {}; pts.forEach(p => { const k = String(p.point_type || 'Other').split(': ')[0]; byReason[k] = (byReason[k] || 0) + (p.points_awarded || 0) })
-  out.points = { total: pts.reduce((a, p) => a + (p.points_awarded || 0), 0), byReason: Object.entries(byReason).sort((a, b) => b[1] - a[1]) }
+  out.points = { total: pts.reduce((a, p) => a + (p.points_awarded || 0), 0), byReason: Object.entries(byReason).sort((a, b) => b[1] - a[1]),
+    list: [...pts].sort((a, b) => String(b.awarded_at).localeCompare(String(a.awarded_at))).map(p => ({ d: String(p.awarded_at).slice(0, 10), text: String(p.point_type || 'Points').replace(/_/g, ' '), tag: `${p.points_awarded > 0 ? '+' : ''}${p.points_awarded}` })) }
 
   // PDP: focus days logged
   const prof = D.prof[id] || {}
@@ -158,6 +165,7 @@ export function athleteMetrics(id, D) {
   Object.values(tests).forEach(T => { T.latest = T.inRange.length ? T.inRange[T.inRange.length - 1] : null; T.best = T.inRange.length ? T.inRange.reduce((b, x) => (lowerIsBetter(T.name) ? x.v < b : x.v > b) ? x.v : b, T.inRange[0].v) : null })
   out.tests = tests
   out.testsDone = Object.values(tests).reduce((a, T) => a + T.inRange.length, 0)
+  out.testList = Object.values(tests).flatMap(T => T.inRange.map(x => ({ d: x.d, text: T.name, tag: String(x.v) }))).sort((a, b) => b.d.localeCompare(a.d))
   const pick = re => { const t = Object.values(tests).filter(T => re.test(T.name) && T.pb != null); return t.length ? Math.max(...t.map(T => T.pb)) : null }
   out.key = {
     grip: pick(/Grip Test/i), bleep: pick(/^Bleep test$/i), vjump: pick(/Vertical Jump/i),
@@ -186,7 +194,8 @@ export function athleteMetrics(id, D) {
   const wts = (D.att[id] || []).filter(r => numv(r.weight_before) != null).sort((a, b) => a.session_date.localeCompare(b.session_date))
   const wf = wts[0] ? numv(wts[0].weight_before) : null, wl = wts.length ? numv(wts[wts.length - 1].weight_before) : null
   const outs = (D.att[id] || []).filter(r => numv(r.weight_before) != null && numv(r.weight_after) != null).map(r => numv(r.weight_before) - numv(r.weight_after))
-  out.weight = { weighIns: wts.length, first: wf, latest: wl, change: wf != null && wl != null ? r1(wl - wf) : null, avgLoss: r1(avg(outs)) }
+  out.weight = { weighIns: wts.length, first: wf, latest: wl, change: wf != null && wl != null ? r1(wl - wf) : null, avgLoss: r1(avg(outs)),
+    list: [...wts].reverse().map(r => ({ d: r.session_date, text: `${numv(r.weight_before)}kg${numv(r.weight_after) != null ? ` → ${numv(r.weight_after)}kg after` : ''}`, tag: numv(r.weight_after) != null ? `-${r1(numv(r.weight_before) - numv(r.weight_after))}kg` : '' })) }
 
   // MTP: latest boxing / kickboxing assessment, average score
   const mtpOf = rows => { const l = [...(rows || [])].sort((a, b) => String(b.assessed_at).localeCompare(String(a.assessed_at)))[0]; if (!l) return null
@@ -199,6 +208,7 @@ export function athleteMetrics(id, D) {
   const today = todayIso()
   const inR = fxs.filter(f => f.date >= D.from && f.date <= D.to), up = fxs.filter(f => f.date > today).sort((a, b) => a.date.localeCompare(b.date))
   out.bouts = { inRange: inR.length, upcoming: up.length, next: up[0] ? `${up[0].title || 'Bout'} (${up[0].date})` : null,
+    list: [...fxs].sort((a, b) => b.date.localeCompare(a.date)).map(f => ({ d: f.date, text: `${f.title || 'Bout'}${f.venue ? ' · ' + f.venue : ''}`, tag: f.date > today ? 'coming up' : '' })),
     w: st.wins ?? null, l: st.losses ?? null, d: st.draws ?? null, record: st.wins != null || st.losses != null ? `${st.wins || 0}-${st.losses || 0}-${st.draws || 0}` : null }
   out.inComp = !!st.in_comp
 

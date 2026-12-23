@@ -31,7 +31,7 @@ const COLS = [
 ]
 // compare rows (label, value, higher is better?)
 const CMP = [
-  ['Attendance', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Sessions a week', m => m.attendance.perWeek], ['Timetabled a week', m => m.attendance.onTimetable], ['Possible sessions', m => m.attendance.due],
+  ['Attendance', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Sessions a week', m => m.attendance.perWeek], ['On timetable', m => m.attendance.onTimetable], ['Possible sessions', m => m.attendance.due],
   ['F2F days logged', m => m.f2f.days], ['Physical days', m => m.f2f.secDays.physical], ['Technical days', m => m.f2f.secDays.technique], ['Tactical days', m => m.f2f.secDays.tactical], ['Mentality days', m => m.f2f.secDays.mentality], ['Foundation days', m => m.f2f.secDays.wellbeing],
   ['Points', m => m.points.total], ['PDP focus days', m => m.pdp.pct, '%'], ['Test results', m => m.testsDone],
   ['Grip PB', m => m.key.grip, 'kg'], ['Bleep PB', m => m.key.bleep], ['Vertical jump PB', m => m.key.vjump, 'cm'], ['Best HRR', m => m.key.hrr, '%'],
@@ -48,7 +48,7 @@ const CMP = [
 const top = (o, n = 3) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ×${v}`).join(', ')
 const DEEP = {
   pbs: ['New PBs', [['PBs', m => m.pbs?.length || null], ['Which', m => (m.pbs || []).map(p => `${p.label} ${fmtVal(p.val, p.unit)} (was ${fmtVal(p.prev, p.unit)})`).join(' · ') || null]]],
-  attendance: ['Attendance', [['Attend.', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Possible', m => m.attendance.due], ['Counted', m => m.attendance.done], ['🏖 On holiday', m => m.attendance.holidayAttended || null], ['A week', m => m.attendance.perWeek], ['Timetabled a week', m => m.attendance.onTimetable], ['Possible sessions', m => m.attendance.due], ['Days in', m => m.attendance.days]]],
+  attendance: ['Attendance', [['Attend.', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Possible', m => m.attendance.due], ['Counted', m => m.attendance.done], ['🏖 On holiday', m => m.attendance.holidayAttended || null], ['A week', m => m.attendance.perWeek], ['On timetable', m => m.attendance.onTimetable], ['Possible sessions', m => m.attendance.due], ['Days in', m => m.attendance.days]]],
   f2f: ['Fit II Fight', [['Days', m => m.f2f.days], ['% of days', m => m.f2f.pct, '%'], ['Physical', m => m.f2f.secDays.physical], ['Technical', m => m.f2f.secDays.technique], ['Tactical', m => m.f2f.secDays.tactical], ['Mentality', m => m.f2f.secDays.mentality], ['Foundation', m => m.f2f.secDays.wellbeing]]],
   pdp: ['PDP', [['Focus', m => m.pdp.pct, '%'], ['Focus days', m => m.pdp.focusDays], ['Ticked', m => m.pdp.ticks], ['Lines', m => m.pdp.lines], ['Focus now', m => m.pdp.focusNow.join(' · ') || null]]],
   points: ['Points', [['Points', m => m.points.total], ['Biggest', m => m.points.byReason.slice(0, 3).map(([r, n]) => `${r} ${n}`).join(', ') || null]]],
@@ -76,9 +76,31 @@ const chipS = on => ({ padding: '6px 12px', borderRadius: 16, border: `1px solid
 
 // embedded: shown inside the Athlete Dashboard -- teamIds (the dashboard's Team filters) decide who's in it
 // and appOnly keeps only athletes using the app (last 30 days); the page's own group pill is hidden then.
-const TT_COLS = ['Timetabled a week', 'Possible']   // tap -> 🗓 their timetable pop-up
+const TT_COLS = ['On timetable']
+// 🔍 tap a number -> the list behind it (deep tables use the column label, the athletes table its key)
+const DRILL = {
+  Sessions: m => ['Sessions attended', m.attendance.list],
+  sess: m => ['Sessions attended', m.attendance.list],
+  Possible: m => ['Possible sessions', m.attendance.possible, m.attendance.extras],
+  'Possible sessions': m => ['Possible sessions', m.attendance.possible, m.attendance.extras],
+  Counted: m => ['Possible sessions', m.attendance.possible, m.attendance.extras],
+  att: m => ['Possible sessions', m.attendance.possible, m.attendance.extras],
+  'Attend.': m => ['Possible sessions', m.attendance.possible, m.attendance.extras],
+  '🏖 On holiday': m => ['Holiday sessions', m.attendance.possible.filter(x => x.hol)],
+  Points: m => ['Points', m.points.list],
+  pts: m => ['Points', m.points.list],
+  'Weigh-ins': m => ['Weigh-ins', m.weight.list],
+  'Bouts in dates': m => ['Bouts', m.bouts?.list || []],
+  'Coming up': m => ['Bouts', m.bouts?.list || []],
+  Bouts: m => ['Bouts', m.bouts?.list || []],
+  Results: m => ['Test results', m.testList],
+  tests: m => ['Test results', m.testList],
+  PBs: m => ['New PBs', (m.pbs || []).map(p => ({ d: p.date || '', text: `${p.area}: ${p.label}`, tag: `${p.val}${p.unit || ''}${p.prev != null ? ` (was ${p.prev})` : ''}` }))],
+  pbs: m => ['New PBs', (m.pbs || []).map(p => ({ d: p.date || '', text: `${p.area}: ${p.label}`, tag: `${p.val}${p.unit || ''}${p.prev != null ? ` (was ${p.prev})` : ''}` }))],
+}
+const fmtDay = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : ''   // tap -> 🗓 their timetable pop-up
 export default function Reports({ embedded = false, teamIds = null, appOnly = false }) {
-  const [ttEdit, setTtEdit] = useState(null), [reload, setReload] = useState(0)
+  const [ttEdit, setTtEdit] = useState(null), [reload, setReload] = useState(0), [drill, setDrill] = useState(null)
   const Tap = ({ k, children }) => <button type="button" onClick={() => { setDeep(d => d === k ? null : k); setDeepView('table'); setGraphType(null); setTimeout(() => document.getElementById('kc-deep')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }} style={{ all: 'unset', cursor: 'pointer', display: 'block', outline: deep === k ? '2px solid #F5C542' : 'none', borderRadius: 10 }}>{children}</button>
   const [students, setStudents] = useState([])
   const [active, setActive] = useState(null)
@@ -133,6 +155,33 @@ export default function Reports({ embedded = false, teamIds = null, appOnly = fa
   return (
     <div style={{ maxWidth: 1100, margin: '0 auto', padding: embedded ? 0 : '8px 4px 60px', color: '#F2F2F2' }}>
       {ttEdit && <TimetableEditor studentId={ttEdit.id} name={ttEdit.name} onClose={() => setTtEdit(null)} onChanged={() => setReload(x => x + 1)} />}
+      {drill && (
+        <div role="dialog" aria-modal="true" aria-label={drill.title} onClick={() => setDrill(null)} style={{ position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 12 }}>
+          <div onClick={e => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, maxHeight: '85vh', overflowY: 'auto', overscrollBehavior: 'contain', background: '#14181C', border: '1px solid #2A3138', borderRadius: 14, padding: 14, color: '#F2F2F2' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+              <b style={{ flex: 1, fontSize: 17 }}>{drill.name} · {drill.title} <span style={{ color: '#9A9A9A', fontWeight: 400, fontSize: 14 }}>({drill.items.length})</span></b>
+              <button type="button" className="btn btn-sm" onClick={() => setDrill(null)}>Close</button>
+            </div>
+            {drill.title === 'Possible sessions' && <button type="button" className="btn btn-sm" style={{ marginBottom: 10 }} onClick={() => { setTtEdit({ id: drill.id, name: drill.name }); setDrill(null) }}>🗓 Edit their timetable</button>}
+            {!drill.items.length && <div style={{ color: '#9A9A9A' }}>Nothing in these dates.</div>}
+            {drill.items.map((x, i) => (
+              <div key={i} style={{ display: 'flex', gap: 10, alignItems: 'baseline', padding: '8px 4px', borderTop: i ? '1px solid #232A31' : 'none', fontSize: 15, opacity: x.counted === false ? 0.6 : 1 }}>
+                <span style={{ width: 96, flexShrink: 0, color: '#9A9A9A', fontSize: 13 }}>{fmtDay(x.d)}</span>
+                <span style={{ flex: 1 }}>{x.text}</span>
+                {x.tag && <span style={{ fontWeight: 700, fontSize: 13, whiteSpace: 'nowrap', color: /✗/.test(x.tag) ? '#E24B4A' : /✓|^\+/.test(x.tag) ? '#1D9E75' : /🏖/.test(x.tag) ? '#EF9F27' : '#C8C8C8' }}>{x.tag}</span>}
+              </div>
+            ))}
+            {drill.extras?.length > 0 && <>
+              <div style={{ fontSize: 12, color: '#9A9A9A', margin: '12px 0 4px', textTransform: 'uppercase', letterSpacing: 1 }}>Extra sessions (not on their timetable -- count as a bonus)</div>
+              {drill.extras.map((x, i) => (
+                <div key={'e' + i} style={{ display: 'flex', gap: 10, alignItems: 'baseline', padding: '8px 4px', borderTop: '1px solid #232A31', fontSize: 15 }}>
+                  <span style={{ width: 96, flexShrink: 0, color: '#9A9A9A', fontSize: 13 }}>{fmtDay(x.d)}</span><span style={{ flex: 1 }}>{x.text}</span><span style={{ fontWeight: 700, fontSize: 13, color: '#1D9E75' }}>{x.tag}</span>
+                </div>
+              ))}
+            </>}
+          </div>
+        </div>
+      )}
       {!embedded && <div style={{ textAlign: 'center', margin: '10px 0 14px' }}><H1>📊 REPORTS</H1><div style={{ fontSize: 13, color: '#9A9A9A', marginTop: 4 }}>Everything collected, for the team and each athlete</div></div>}
 
       <div className="card" style={{ padding: 12, marginBottom: 12 }}>
@@ -182,7 +231,7 @@ export default function Reports({ embedded = false, teamIds = null, appOnly = fa
             <Tap k="wear"><Stat label="Wearables" value={totals.wearables} sub={`of ${totals.athletes} sending data`} colour="#C93BFF" /></Tap>
             <Tap k="tests"><Stat label="Avg VO2 max" value={totals.vo2 ?? '—'} colour="#EF9F27" delta={td(x => x.vo2, '')} /></Tap>
             <Tap k="tests"><Stat label="Avg threshold" value={totals.at ?? '—'} sub="bpm (anaerobic)" colour="#EF9F27" /></Tap>
-            <Tap k="attendance"><Stat label="Sessions a week" value={totals.perWeek ?? '—'} sub={totals.onTimetable != null ? `of ${totals.onTimetable} timetabled a week (avg)` : 'per athlete'} colour="#2F6BFF" delta={td(x => x.perWeek, '')} /></Tap>
+            <Tap k="attendance"><Stat label="Sessions a week" value={totals.perWeek ?? '—'} sub={totals.onTimetable != null ? `of ${totals.onTimetable} on timetable (avg)` : 'per athlete'} colour="#2F6BFF" delta={td(x => x.perWeek, '')} /></Tap>
             <Tap k="weight"><Stat label="Weigh-ins" value={totals.weighIns} sub={totals.avgLoss != null ? `avg ${totals.avgLoss}kg lost a session` : ''} colour="#1D9E75" delta={td(x => x.weighIns, '')} /></Tap>
             <Tap k="bouts"><Stat label="🥊 Bouts" value={totals.bouts} sub={`${totals.upcoming} coming up`} colour="#E24B4A" delta={td(x => x.bouts, '')} /></Tap>
             <Tap k="bouts"><Stat label="Team record" value={`${totals.wins}-${totals.losses}-${totals.draws}`} sub={`W-L-D · ${totals.inComp} in comp`} colour="#E24B4A" /></Tap>
@@ -279,11 +328,11 @@ export default function Reports({ embedded = false, teamIds = null, appOnly = fa
             })}
 
             {deepView === 'table' && <div style={{ overflowX: 'auto' }}>
-              <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
-                <thead><tr><th style={{ ...stickyTd, textAlign: 'left', padding: 6, color: '#9A9A9A', fontSize: 11 }}>Athlete</th>{cols.map(([l]) => <th key={l} style={{ textAlign: 'right', padding: 6, color: '#9A9A9A', fontSize: 11, whiteSpace: 'nowrap' }}>{l}</th>)}{isArea && <th style={{ textAlign: 'right', padding: 6, color: '#9A9A9A', fontSize: 11, whiteSpace: 'nowrap' }}>Last</th>}</tr></thead>
+              <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 15 }}>
+                <thead><tr><th style={{ ...stickyTd, textAlign: 'left', padding: 6, color: '#9A9A9A', fontSize: 13 }}>Athlete</th>{cols.map(([l]) => <th key={l} style={{ textAlign: 'right', padding: 6, color: '#9A9A9A', fontSize: 13, whiteSpace: 'nowrap' }}>{l}</th>)}{isArea && <th style={{ textAlign: 'right', padding: 6, color: '#9A9A9A', fontSize: 13, whiteSpace: 'nowrap' }}>Last</th>}</tr></thead>
                 <tbody>{list.map(r => <tr key={r.id} style={{ borderTop: '1px solid #232A31' }}>
                   <td style={{ ...stickyTd, padding: 6 }}>{nameBtn(r)}</td>
-                  {cols.map(([l, get, unit]) => { const v = get(r); return <td key={l} style={{ padding: 6, textAlign: typeof v === 'string' ? 'left' : 'right', color: v == null || v === 0 ? '#666' : '#F2F2F2', minWidth: typeof v === 'string' ? 170 : undefined, whiteSpace: typeof v === 'string' ? 'normal' : 'nowrap' }}>{TT_COLS.includes(l) ? <button type="button" title="Open their timetable" onClick={() => setTtEdit({ id: r.id, name: r.name })} style={{ all: 'unset', cursor: 'pointer', textDecoration: 'underline dotted', color: '#2F6BFF' }}>{v == null ? '—' : `${typeof v === 'number' ? v.toLocaleString('en-GB') : v}${unit && typeof v === 'number' ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}</button> : <>{v == null ? '—' : `${typeof v === 'number' ? v.toLocaleString('en-GB') : v}${unit && typeof v === 'number' ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}</>}</td> })}
+                  {cols.map(([l, get, unit]) => { const v = get(r); return <td key={l} style={{ padding: 6, textAlign: typeof v === 'string' ? 'left' : 'right', color: v == null || v === 0 ? '#666' : '#F2F2F2', minWidth: typeof v === 'string' ? 170 : undefined, whiteSpace: typeof v === 'string' ? 'normal' : 'nowrap' }}>{TT_COLS.includes(l) || DRILL[l] ? <button type="button" title={DRILL[l] ? 'See the list' : 'Open their timetable'} onClick={() => { if (DRILL[l]) { const [title, items, extras] = DRILL[l](r); setDrill({ id: r.id, name: r.name, title, items: items || [], extras }) } else setTtEdit({ id: r.id, name: r.name }) }} style={{ all: 'unset', cursor: 'pointer', textDecoration: 'underline dotted', color: '#2F6BFF' }}>{v == null ? '—' : `${typeof v === 'number' ? v.toLocaleString('en-GB') : v}${unit && typeof v === 'number' ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}</button> : <>{v == null ? '—' : `${typeof v === 'number' ? v.toLocaleString('en-GB') : v}${unit && typeof v === 'number' ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}</>}</td> })}
                   {isArea && <td style={{ padding: 6, textAlign: 'right', color: '#9A9A9A', whiteSpace: 'nowrap' }}>{fmtD(latest(r))}</td>}
                 </tr>)}</tbody>
               </table>
@@ -309,17 +358,17 @@ export default function Reports({ embedded = false, teamIds = null, appOnly = fa
         {view === 'list' && <p style={{ fontSize: 12, color: '#9A9A9A', margin: '0 0 8px' }}>Tap a heading to sort · tick athletes to compare · tap a name for the full report.</p>}
         {view === 'list' ? (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13, minWidth: 900 }}>
+            <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 15, minWidth: 900 }}>
               <thead><tr>
                 <th style={{ width: 28 }} />
-                {COLS.map(([k, l]) => <th key={k} onClick={() => setSort(s => [k, s[0] === k ? -s[1] : (k === 'name' ? 1 : -1)])} style={{ textAlign: k === 'name' ? 'left' : 'right', padding: '6px 6px', cursor: 'pointer', color: sort[0] === k ? '#F5C542' : '#9A9A9A', fontSize: 11, letterSpacing: 0.5, whiteSpace: 'nowrap', position: k === 'name' ? 'sticky' : undefined, left: k === 'name' ? 0 : undefined, background: '#14181C' }}>{l}{sort[0] === k ? (sort[1] > 0 ? ' ▲' : ' ▼') : ''}</th>)}
+                {COLS.map(([k, l]) => <th key={k} onClick={() => setSort(s => [k, s[0] === k ? -s[1] : (k === 'name' ? 1 : -1)])} style={{ textAlign: k === 'name' ? 'left' : 'right', padding: '6px 6px', cursor: 'pointer', color: sort[0] === k ? '#F5C542' : '#9A9A9A', fontSize: 13, letterSpacing: 0.5, whiteSpace: 'nowrap', position: k === 'name' ? 'sticky' : undefined, left: k === 'name' ? 0 : undefined, background: '#14181C' }}>{l}{sort[0] === k ? (sort[1] > 0 ? ' ▲' : ' ▼') : ''}</th>)}
               </tr></thead>
               <tbody>{sorted.map(r => (
                 <tr key={r.id} style={{ borderTop: '1px solid #232A31', background: sel.includes(r.id) ? '#F5C54210' : undefined }}>
                   <td><input type="checkbox" checked={sel.includes(r.id)} onChange={() => toggle(r.id)} /></td>
                   {COLS.map(([k, , get, fmt]) => k === 'name'
                     ? <td key={k} style={{ padding: '6px', position: 'sticky', left: 0, background: '#14181C', whiteSpace: 'nowrap' }}><button type="button" onClick={() => setOpen(r)} style={{ background: 'none', border: 'none', color: '#F2F2F2', fontWeight: 700, cursor: 'pointer', padding: 0, textDecoration: 'underline dotted' }}>{r.name}</button></td>
-                    : <td key={k} style={{ padding: '6px', textAlign: 'right', whiteSpace: 'nowrap', color: get(r) == null || get(r) === 0 ? '#666' : '#F2F2F2' }}>{fmt ? fmt(get(r)) : (get(r) ?? '—')}{showDelta && prevById[r.id] && !['name', 'wt', 'pbs'].includes(k) && typeof get(r) === 'number' ? <div><Delta now={get(r)} prev={get(prevById[r.id]) ?? 0} unit={k === 'att' || k === 'pdp' || k === 'hrr' ? '%' : ''} size={10} /></div> : null}</td>)}
+                    : <td key={k} style={{ padding: '6px', textAlign: 'right', whiteSpace: 'nowrap', color: get(r) == null || get(r) === 0 ? '#666' : '#F2F2F2' }}>{DRILL[k] && get(r) ? <button type="button" title="See the list" onClick={() => { const [title, items, extras] = DRILL[k](r); setDrill({ id: r.id, name: r.name, title, items: items || [], extras }) }} style={{ all: 'unset', cursor: 'pointer', textDecoration: 'underline dotted', color: '#2F6BFF' }}>{fmt ? fmt(get(r)) : get(r)}</button> : fmt ? fmt(get(r)) : (get(r) ?? '—')}{showDelta && prevById[r.id] && !['name', 'wt', 'pbs'].includes(k) && typeof get(r) === 'number' ? <div><Delta now={get(r)} prev={get(prevById[r.id]) ?? 0} unit={k === 'att' || k === 'pdp' || k === 'hrr' ? '%' : ''} size={10} /></div> : null}</td>)}
                 </tr>
               ))}</tbody>
             </table>
@@ -327,7 +376,7 @@ export default function Reports({ embedded = false, teamIds = null, appOnly = fa
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 13 }}>
+            <table style={{ borderCollapse: 'collapse', width: '100%', fontSize: 15 }}>
               <thead><tr><th style={{ textAlign: 'left', padding: 6, position: 'sticky', left: 0, background: '#14181C' }} />{picked.map(r => <th key={r.id} style={{ padding: 6, textAlign: 'right', whiteSpace: 'nowrap' }}><button type="button" onClick={() => setOpen(r)} style={{ background: 'none', border: 'none', color: '#F5C542', fontWeight: 800, cursor: 'pointer', padding: 0 }}>{r.name.split(' ')[0]}</button></th>)}</tr></thead>
               <tbody>{[...CMP, ...[...new Set(picked.flatMap(r => Object.keys(r.detail?.S.liftBest || {})))].map(t => [`${t} best`, m => m.detail?.S.liftBest?.[t] ?? null, 'kg'])].map(([l, get, unit, higher = true]) => {
                 const vals = picked.map(r => get(r)), nums = vals.filter(v => v != null && !isNaN(v))
