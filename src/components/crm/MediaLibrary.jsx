@@ -55,7 +55,9 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   const [selected, setSelected] = useState(new Set())
   const [anchor, setAnchor] = useState(null)        // last ticked: Shift+click (or Range on phones) ticks everything between
   const [rangeMode, setRangeMode] = useState(false)
-  const [folderView, setFolderView] = useState(null) // a folder opened from its 📁 heading: every file in it
+  // 🔗 /crm?folder=<path> opens a folder; &hidden=1 shows its binned files
+  const [showBin, setShowBin] = useState(() => new URLSearchParams(window.location.search).get('hidden') === '1')
+  const [folderView, setFolderView] = useState(() => new URLSearchParams(window.location.search).get('folder') || null) // a folder opened from its 📁 heading: every file in it
   const press = useRef(null)
   const [viewing, setViewing] = useState(null)
   const [tagFor, setTagFor] = useState(null)       // array of item ids to tag
@@ -98,7 +100,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     setItems(null)
     if (!picked.length && ['dupes', 'events', 'bouts', 'inbox'].includes(filter)) { setItems([]); setTotal(0); return }
     let q = supabase.from('media_items').select('*', { count: 'exact' }).eq('missing', false).eq('is_duplicate', false)   // each photo / video once
-    const f = folderView || picked.length ? 'all' : filter        // an opened folder shows all its files
+    const f = folderView && showBin ? 'binned' : folderView || picked.length ? 'all' : filter        // an opened folder shows all its files
     if (f === 'unchecked') q = q.eq('status', 'unchecked')
     if (f === 'nofaces') q = q.eq('status', 'unchecked').eq('kind', 'photo').eq('face_count', 0)
     if (f === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true)
@@ -132,7 +134,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       window.history.replaceState(window.history.state, '', window.location.pathname)
     }
   }, [])
-  useEffect(() => { setPage(0); loadItems(0) }, [filter, kind, year, disc, cat, eventName, folderView, picked])
+  useEffect(() => { setPage(0); loadItems(0) }, [filter, kind, year, disc, cat, eventName, folderView, picked, showBin])
 
   // previews for what's on screen, 25 at a time
   useEffect(() => {
@@ -300,7 +302,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
 
       {folderView && (
         <div className="card" style={{ padding: 10, marginBottom: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, fontSize: 14 }}>📂 <b>{lastPart(folderView)}</b> <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{folderView} · {total.toLocaleString()} files (all, any status)</span></div>
+          <div style={{ flex: 1, fontSize: 14 }}>📂 <b>{lastPart(folderView)}</b> <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{folderView} · {total.toLocaleString()} {showBin ? 'hidden (binned) files' : 'files'}</span></div>
+          <button className={`btn btn-sm${showBin ? ' btn-primary' : ''}`} onClick={() => setShowBin(!showBin)}>{showBin ? '👁 Show the rest' : '🗑 Show hidden'}</button>
           <button className="btn btn-sm" onClick={() => { const up = folderOf(folderView); setFolderView(up.split('/').filter(Boolean).length < 2 ? null : up) }}>⬆ Up a folder</button>
           <button className="btn btn-sm" onClick={() => setFolderView(null)}>✕ Close folder</button>
         </div>
