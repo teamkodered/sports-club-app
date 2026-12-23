@@ -366,7 +366,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
               <button className="btn btn-sm" style={{ marginLeft: 8 }} onClick={() => setSortFor([viewing.id])}>🏷 Sort</button>
             </div>
             <div style={{ fontSize: 14, marginTop: 4 }}>
-              {viewing.status === 'unchecked' ? <span style={{ color: '#EF9F27' }}>Not checked yet — can’t be used</span>
+              {viewing.status === 'unchecked' ? <span style={{ color: '#EF9F27' }}>Not checked yet — can’t be used{(viewing.student_ids || []).length > 0 && ` · tagged so far: ${viewing.student_ids.map(id => students[id]).filter(Boolean).map(postName).join(', ')}`}</span>
                 : viewing.no_one_identifiable && !(viewing.student_ids || []).length ? 'No one recognisable'
                 : (viewing.student_ids || []).map(id => students[id]).filter(Boolean).map(s => (
                   <span key={s.id} style={{ marginRight: 8, color: s.media_restriction === 'Yes' ? '#1D9E75' : '#E24B4A' }}>{postName(s)} {s.media_restriction === 'Yes' ? '✓' : '⚠ no consent'}</span>
