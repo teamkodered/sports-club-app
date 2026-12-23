@@ -22,7 +22,7 @@ export async function dbx(action, body = {}) {
 }
 const PAGE = 60
 const DISCIPLINES = [['KR', 'KR kickboxing', '#FF3B3B'], ['KRBA', 'KRBA boxing', '#2F9BFF'], ['PKA', 'PKA', '#FFD400'], ['F2F', 'F2F', '#39FF88']]
-const CATEGORIES = [['fight', '🥊 Fights / comps'], ['grading', '🥋 Gradings'], ['training', '💪 Training'], ['event', '🎉 Events'], ['promo', '📣 Promo'], ['other', 'Other']]
+const CATEGORIES = [['fight', '🥊 Fights / comps'], ['sparring', '🤜 Sparring'], ['grading', '🥋 Gradings'], ['training', '💪 Training'], ['event', '🎉 Events'], ['promo', '📣 Promo'], ['other', 'Other']]
 const FILTERS = [['inbox', '📥 To sort'], ['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
 const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0, -1).join('/') || '/' }
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'

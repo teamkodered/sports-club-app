@@ -13,7 +13,7 @@ import { loadCalendarItems } from './footageEvents.js'
 
 export const BRAND_FOLDER = { PKA: 'PKA', KR: 'Team Kode Red', KRBA: 'KRBA', Club: 'Club' }
 export const TYPES = ['Training', 'Sparring', 'Bouts', 'Competition', 'Grading', 'Class Champs', 'Awards', 'Event', 'Promo']
-const CATEGORY = { Training: 'training', Sparring: 'fight', Bouts: 'fight', Competition: 'fight', Grading: 'grading', 'Class Champs': 'event', Awards: 'event', Event: 'event', Promo: 'promo' }
+const CATEGORY = { Training: 'training', Sparring: 'sparring', Bouts: 'fight', Competition: 'fight', Grading: 'grading', 'Class Champs': 'event', Awards: 'event', Event: 'event', Promo: 'promo' }
 
 const day = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` }
 const mins = d => { const x = new Date(d); return x.getHours() * 60 + x.getMinutes() }
