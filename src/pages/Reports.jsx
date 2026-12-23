@@ -1,3 +1,4 @@
+import TimetableEditor from '../components/shared/TimetableEditor.jsx'
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { loadReportData, athleteMetrics, teamTotals, presetRange, REPORT_SECTIONS, DETAIL_AREAS, previousRange, downloadCsv } from '../lib/reportData.js'
@@ -73,7 +74,11 @@ const DEEP = {
 const H1 = ({ children }) => <div style={{ fontFamily: "'Saira Condensed', sans-serif", fontStyle: 'italic', fontWeight: 900, fontSize: 30, letterSpacing: 0.5, lineHeight: 1 }}>{children}</div>
 const chipS = on => ({ padding: '6px 12px', borderRadius: 16, border: `1px solid ${on ? '#F5C542' : '#3A4148'}`, background: on ? '#F5C54222' : 'transparent', color: on ? '#F5C542' : '#D8D8D8', fontWeight: 700, fontSize: 13, cursor: 'pointer', whiteSpace: 'nowrap' })
 
-export default function Reports() {
+// embedded: shown inside the Athlete Dashboard -- teamIds (the dashboard's Team filters) decide who's in it
+// and appOnly keeps only athletes using the app (last 30 days); the page's own group pill is hidden then.
+const TT_COLS = ['On timetable', 'Timetabled a week', 'Due']   // tap -> 🗓 their timetable pop-up
+export default function Reports({ embedded = false, teamIds = null, appOnly = false }) {
+  const [ttEdit, setTtEdit] = useState(null), [reload, setReload] = useState(0)
   const Tap = ({ k, children }) => <button type="button" onClick={() => { setDeep(d => d === k ? null : k); setDeepView('table'); setGraphType(null); setTimeout(() => document.getElementById('kc-deep')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }} style={{ all: 'unset', cursor: 'pointer', display: 'block', outline: deep === k ? '2px solid #F5C542' : 'none', borderRadius: 10 }}>{children}</button>
   const [students, setStudents] = useState([])
   const [active, setActive] = useState(null)
@@ -95,10 +100,12 @@ export default function Reports() {
     const since = new Date(Date.now() - 30 * 864e5).toISOString().split('T')[0]
     supabase.from('fit2fight_sessions').select('student_id').gte('session_date', since).then(({ data }) => setActive(new Set((data || []).map(r => r.student_id))))
   }, [])
+  const idSet = useMemo(() => teamIds ? new Set(teamIds) : null, [teamIds && teamIds.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const team = useMemo(() => students.filter(s => {
     const app = !active || active.has(s.id), krba = s.discipline === 'KRBA' || /KRBA/.test(s.discipline_codes || '')
+    if (idSet) return idSet.has(s.id) && (!appOnly || app)
     return group === 'all' ? true : group === 'incomp' ? s.in_comp : group === 'app' ? app : group === 'kr' ? s.is_kr : group === 'krba' ? krba : (s.in_comp && app)
-  }), [students, active, group])
+  }), [students, active, group, idSet, appOnly])
   const ids = useMemo(() => team.map(s => s.id), [team])
   useEffect(() => {
     if (!ids.length) { setD(null); setLoading(false); return }
@@ -106,7 +113,7 @@ export default function Reports() {
     loadReportData(ids, presetRange(range)).then(d => { if (live) { setD(d); setLoading(false) } })
     loadReportData(ids, previousRange(presetRange(range))).then(d => { if (live) setP(d) })
     return () => { live = false }
-  }, [ids.join(','), range]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ids.join(','), range, reload]) // eslint-disable-line react-hooks/exhaustive-deps
   const name = s => `${s.members?.first_name || ''} ${s.members?.last_name || ''}`.trim()
   const rows = useMemo(() => D ? team.map(s => ({ ...athleteMetrics(s.id, { ...D, includeHolidays: inclHol }), name: name(s) })) : [], [D, team, inclHol])
   const totals = useMemo(() => teamTotals(rows), [rows])
@@ -124,16 +131,19 @@ export default function Reports() {
   const picked = rows.filter(r => sel.includes(r.id))
 
   return (
-    <div style={{ maxWidth: 1100, margin: '0 auto', padding: '8px 4px 60px', color: '#F2F2F2' }}>
-      <div style={{ textAlign: 'center', margin: '10px 0 14px' }}><H1>📊 REPORTS</H1><div style={{ fontSize: 13, color: '#9A9A9A', marginTop: 4 }}>Everything collected, for the team and each athlete</div></div>
+    <div style={{ maxWidth: 1100, margin: '0 auto', padding: embedded ? 0 : '8px 4px 60px', color: '#F2F2F2' }}>
+      {ttEdit && <TimetableEditor studentId={ttEdit.id} name={ttEdit.name} onClose={() => setTtEdit(null)} onChanged={() => setReload(x => x + 1)} />}
+      {!embedded && <div style={{ textAlign: 'center', margin: '10px 0 14px' }}><H1>📊 REPORTS</H1><div style={{ fontSize: 13, color: '#9A9A9A', marginTop: 4 }}>Everything collected, for the team and each athlete</div></div>}
 
       <div className="card" style={{ padding: 12, marginBottom: 12 }}>
         {/* one pill each -- tap to step to the next choice */}
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          {!idSet ? (
           <button type="button" style={{ ...chipS(true), fontSize: 14, padding: '8px 14px' }} title="Tap for the next group"
             onClick={() => { const i = GROUPS.findIndex(g => g[0] === group); setGroup(GROUPS[(i + 1) % GROUPS.length][0]); setSel([]) }}>
             👥 {GROUPS.find(g => g[0] === group)?.[1]} ⇄
           </button>
+          ) : <span style={{ fontSize: 12, color: '#9A9A9A' }}>👥 {team.length} athletes -- set by the Team filters above</span>}
           <button type="button" style={{ ...chipS(true), fontSize: 14, padding: '8px 14px' }} title="Tap for the next dates"
             onClick={() => { const i = RANGES.findIndex(r => r[0] === range); setRange(RANGES[(i + 1) % RANGES.length][0]) }}>
             📅 {RANGES.find(r => r[0] === range)?.[1]} ⇄
@@ -273,7 +283,7 @@ export default function Reports() {
                 <thead><tr><th style={{ ...stickyTd, textAlign: 'left', padding: 6, color: '#9A9A9A', fontSize: 11 }}>Athlete</th>{cols.map(([l]) => <th key={l} style={{ textAlign: 'right', padding: 6, color: '#9A9A9A', fontSize: 11, whiteSpace: 'nowrap' }}>{l}</th>)}{isArea && <th style={{ textAlign: 'right', padding: 6, color: '#9A9A9A', fontSize: 11, whiteSpace: 'nowrap' }}>Last</th>}</tr></thead>
                 <tbody>{list.map(r => <tr key={r.id} style={{ borderTop: '1px solid #232A31' }}>
                   <td style={{ ...stickyTd, padding: 6 }}>{nameBtn(r)}</td>
-                  {cols.map(([l, get, unit]) => { const v = get(r); return <td key={l} style={{ padding: 6, textAlign: typeof v === 'string' ? 'left' : 'right', color: v == null || v === 0 ? '#666' : '#F2F2F2', minWidth: typeof v === 'string' ? 170 : undefined, whiteSpace: typeof v === 'string' ? 'normal' : 'nowrap' }}>{v == null ? '—' : `${typeof v === 'number' ? v.toLocaleString('en-GB') : v}${unit && typeof v === 'number' ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}</td> })}
+                  {cols.map(([l, get, unit]) => { const v = get(r); return <td key={l} style={{ padding: 6, textAlign: typeof v === 'string' ? 'left' : 'right', color: v == null || v === 0 ? '#666' : '#F2F2F2', minWidth: typeof v === 'string' ? 170 : undefined, whiteSpace: typeof v === 'string' ? 'normal' : 'nowrap' }}>{TT_COLS.includes(l) ? <button type="button" title="Open their timetable" onClick={() => setTtEdit({ id: r.id, name: r.name })} style={{ all: 'unset', cursor: 'pointer', textDecoration: 'underline dotted', color: '#2F6BFF' }}>{v == null ? '—' : `${typeof v === 'number' ? v.toLocaleString('en-GB') : v}${unit && typeof v === 'number' ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}</button> : <>{v == null ? '—' : `${typeof v === 'number' ? v.toLocaleString('en-GB') : v}${unit && typeof v === 'number' ? (unit === '%' ? '%' : ` ${unit}`) : ''}`}</>}</td> })}
                   {isArea && <td style={{ padding: 6, textAlign: 'right', color: '#9A9A9A', whiteSpace: 'nowrap' }}>{fmtD(latest(r))}</td>}
                 </tr>)}</tbody>
               </table>

@@ -66,6 +66,7 @@ import { useSyncedPreference } from '../hooks/useSyncedPreference.js'
 import { matchesSearch } from '../lib/searchMatch.js'
 import StudentProfile from '../components/students/StudentProfile.jsx'
 import { scoreAttendance } from '../lib/sessionTarget.js'
+import Reports from './Reports.jsx'
 import MediaLinks from '../components/shared/MediaLinks.jsx'
 import StretchPlayer from '../components/shared/StretchPlayer.jsx'
 import Registers from './Registers.jsx'
@@ -3215,6 +3216,7 @@ export default function AthleteProfiles() {
   const setDashClubFilter = v => { setDashClubFilterRaw(v); try { localStorage.setItem('coach_dash_team', v) } catch { /* ignore */ } }
   const dashLevelOf = s => s.discipline === 'KRBA' ? (s.krba_level || '—') : (s.competition_team || '—')   // level: KRBA level, otherwise experience (never the grade)
   const [dashCompFilter, setDashCompFilter] = useState('all') // TEAM banner: all | in (comp) | out (of comp)
+  const [dashAppOnly, setDashAppOnly] = useState(false)      // TEAM banner: only athletes using the app (last 30 days) -- Reports
   const [dashLevel, setDashLevel] = useState('all') // TEAM banner level: 'all' or one level -- filters the whole dashboard
   const inDashTeam = s => (s.is_kr || s.is_pts || s.discipline === 'KRBA' || s.app_access) && !s.archived_at && s.members?.status !== 'stopped' && (dashClubFilter === 'all' || s.discipline === dashClubFilter) && (dashLevel === 'all' || dashLevelOf(s) === dashLevel) && (dashCompFilter === 'all' || (dashCompFilter === 'in' ? !!s.in_comp : !s.in_comp))
   const pillSwipe = useRef(null)
@@ -5365,6 +5367,7 @@ export default function AthleteProfiles() {
   const [reportFrom, setReportFrom] = useState(() => { const d = new Date(); d.setMonth(d.getMonth()-3); return d.toISOString().split('T')[0] })
   const [reportTo, setReportTo]     = useState(new Date().toISOString().split('T')[0])
   const [showSendReports, setShowSendReports] = useState(false)
+  const [showSentReports, setShowSentReports] = useState(false)
   const [sendReportsTarget, setSendReportsTarget] = useState('all') // 'all' or 'selected'
   const [sendReportsSelected, setSendReportsSelected] = useState([]) // array of student objects
   const [sendReportsFrom, setSendReportsFrom] = useState(() => { const d = new Date(); d.setMonth(d.getMonth()-3); return d.toISOString().split('T')[0] })
@@ -7532,6 +7535,15 @@ export default function AthleteProfiles() {
                         }}>{dashClubFilter === 'all' ? 'All' : dashClubFilter === 'PKA' ? 'KR' : 'KRBA'}</button>)) })()}
                       </div>
                     </div>
+                    {dashboardTab === 'reports' && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 14px', borderBottom: '1px solid var(--border)', fontSize: 13 }}>
+                        <span style={{ color: 'var(--text-secondary)' }}>App</span>
+                        <button type="button" aria-pressed={dashAppOnly} onClick={() => setDashAppOnly(v => !v)} title="Reports: everyone, or only athletes who've used the app in the last 30 days"
+                          style={{ fontSize: 12, padding: '4px 14px', borderRadius: 20, cursor: 'pointer', fontFamily: 'var(--font-sans)', fontWeight: 700, background: dashAppOnly ? '#2F6BFF22' : 'transparent', border: `1px solid ${dashAppOnly ? '#2F6BFF' : 'var(--border-strong)'}`, color: dashAppOnly ? '#2F6BFF' : 'var(--text)' }}>
+                          {dashAppOnly ? 'Using the app' : 'Everyone'}
+                        </button>
+                      </div>
+                    )}
                     <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 14px', borderBottom: '1px solid var(--border)', fontSize: 13 }}>
                       <span style={{ color: 'var(--text-secondary)' }}>Record</span>
                       <span style={{ flex: 1, textAlign: 'right', paddingRight: 8 }}>
@@ -9833,14 +9845,13 @@ export default function AthleteProfiles() {
             {/* ── Reports (team dashboard) ── */}
             {dashboardTab === 'reports' && (
               <div>
-                <button onClick={() => setDashboardTab('overview')} className="btn btn-sm" style={{ marginBottom: 12 }}>← Back</button>
-            {/* Send Reports */}
-            <div className="card" style={{ padding: 0, marginBottom: 14 }}>
-              <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h2 style={{ fontSize: 14, fontWeight: 600 }}>📄 Send Reports</h2>
-                <button className="btn btn-sm btn-primary" onClick={() => navigate('/reports')}>📊 Reports</button>
-                <button className="btn btn-sm" onClick={() => setShowSendReports(v => !v)}>{showSendReports ? 'Cancel' : '+ Send reports'}</button>
-              </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 12, flexWrap: 'wrap' }}>
+                  <button onClick={() => setDashboardTab('overview')} className="btn btn-sm">← Back</button>
+                  <button className="btn btn-sm" onClick={() => setShowSentReports(v => !v)} aria-expanded={showSentReports}>📄 Sent reports ({recentSentReports.length}) {showSentReports ? '▲' : '▼'}</button>
+                  <button className="btn btn-sm btn-primary" onClick={() => { setShowSendReports(v => !v); setShowSentReports(true) }}>{showSendReports ? 'Cancel' : '+ Send reports'}</button>
+                </div>
+            {/* Send Reports (folded away until wanted) */}
+            {(showSentReports || showSendReports) && <div className="card" style={{ padding: 0, marginBottom: 14 }}>
               <div style={{ padding: 16 }}>
                 {showSendReports && (
                   <div style={{ marginBottom: 14, paddingBottom: 14, borderBottom: '1px solid var(--border)' }}>
@@ -9906,7 +9917,9 @@ export default function AthleteProfiles() {
                   </div>
                 )}
               </div>
-            </div>
+            </div>}
+            {/* 📊 the full Reports page, right here -- follows the Team filters above */}
+            <Reports embedded teamIds={students.filter(inDashTeam).map(x => x.id)} appOnly={dashAppOnly} />
 
               </div>
             )}
