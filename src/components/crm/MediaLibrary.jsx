@@ -758,10 +758,14 @@ function usePeopleHints(students, items) {
       if (days.length === 1) {
         const day = days[0]
         const mins = items.filter(i => i.taken_at).map(i => { const d = new Date(i.taken_at); return d.getUTCHours() * 60 + d.getUTCMinutes() })
-        const [{ data: att }, { data: gr }] = await Promise.all([
+        const [{ data: att }, { data: gr }, { data: ch }] = await Promise.all([
           supabase.from('attendance').select('student_id, classes(name, start_time, end_time)').eq('session_date', day).eq('present', true),
           supabase.from('grading_expressions').select('student_id').eq('grading_date', day),
+          supabase.from('points_log').select('student_id').eq('point_type', 'Class Champ').gte('awarded_at', day).lte('awarded_at', day + 'T23:59:59'),
         ])
+        // 🏅 who was given the Class Champ belt on the register that day
+        const champs = [...new Set((ch || []).map(c => c.student_id))].filter(id => students[id])
+        if (champs.length) groups.push({ label: '🏅 Class Champ winners that day', ids: champs })
         const toMin = t => { const [h, m] = String(t || '').split(':').map(Number); return h * 60 + (m || 0) }
         const byClass = {}, sameDay = new Set()
         ;(att || []).forEach(a => {
