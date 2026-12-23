@@ -95,9 +95,16 @@ const DRILL = {
   Bouts: m => ['Bouts', m.bouts?.list || []],
   Results: m => ['Test results', m.testList],
   tests: m => ['Test results', m.testList],
+  'F2F days': m => ['Fit II Fight days', m.f2f.list], f2f: m => ['Fit II Fight days', m.f2f.list], Days: m => ['Fit II Fight days', m.f2f.list],
+  'Focus days': m => ['PDP ticks', m.pdp.list], Ticked: m => ['PDP ticks', m.pdp.list], pdp: m => ['PDP ticks', m.pdp.list], Focus: m => ['PDP ticks', m.pdp.list],
+  'HR sessions': m => ['HR sessions', m.heart.list], hr: m => ['HR sessions', m.heart.list],
+  Tests: m => ['Lab results', m.lab.list], lab: m => ['Lab results', m.lab.list],
+  Sleep: m => ['Wearable days', m.wear.list], HRV: m => ['Wearable days', m.wear.list], 'Resting HR': m => ['Wearable days', m.wear.list], Recovery: m => ['Wearable days', m.wear.list], Steps: m => ['Wearable days', m.wear.list], sleep: m => ['Wearable days', m.wear.list],
   PBs: m => ['New PBs', (m.pbs || []).map(p => ({ d: p.date || '', text: `${p.area}: ${p.label}`, tag: `${p.val}${p.unit || ''}${p.prev != null ? ` (was ${p.prev})` : ''}` }))],
   pbs: m => ['New PBs', (m.pbs || []).map(p => ({ d: p.date || '', text: `${p.area}: ${p.label}`, tag: `${p.val}${p.unit || ''}${p.prev != null ? ` (was ${p.prev})` : ''}` }))],
 }
+// overview tile / deeper table -> which list to join up for '📋 Every entry' (the whole team, newest first)
+const DEEP_DRILL = { attendance: 'Possible', f2f: 'Days', pdp: 'Focus days', points: 'Points', tests: 'Results', heart: 'HR sessions', lab: 'Tests', wear: 'Sleep', bouts: 'Bouts', weight: 'Weigh-ins', pbs: 'PBs' }
 const fmtDay = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : ''   // tap -> 🗓 their timetable pop-up
 export default function Reports({ embedded = false, teamIds = null, appOnly = false }) {
   const [ttEdit, setTtEdit] = useState(null), [reload, setReload] = useState(0), [drill, setDrill] = useState(null)
@@ -288,6 +295,10 @@ export default function Reports({ embedded = false, teamIds = null, appOnly = fa
                 else if (isArea) downloadCsv(`${title} every entry ${r.from} to ${r.to}`, ['Athlete', 'Date', 'Type', 'Detail', 'Value'], rows.flatMap(x => entriesOf(x).map(e => [x.name, e.date, e.label, e.detail, e.val != null ? fmtVal(e.val, e.unit) : ''])))
                 else downloadCsv(`${title} ${r.from} to ${r.to}`, ['Athlete', ...cols.map(c => c[0])], list.map(x => [x.name, ...cols.map(([, get]) => get(x) ?? '')]))
               }}>⬇ Spreadsheet</button>
+              {DEEP_DRILL[deep] && <button type="button" style={chip(false)} onClick={() => {
+                const items = list.flatMap(x => { const [, its] = DRILL[DEEP_DRILL[deep]](x); return (its || []).map(it => ({ ...it, text: `${x.name} -- ${it.text}` })) }).sort((a, b) => String(b.d).localeCompare(String(a.d)))
+                setDrill({ id: null, name: 'Team', title: `${title} -- every entry`, items })
+              }}>📋 Every entry</button>}
             </div>
 
             {deepView === 'graph' && weekly.length > 0 && <>

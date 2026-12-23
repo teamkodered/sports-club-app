@@ -133,7 +133,9 @@ export function athleteMetrics(id, D) {
   const f2f = D.f2f[id] || []
   const secDays = {}; Object.entries(F2F_SECS).forEach(([k, fn]) => { secDays[k] = new Set(f2f.filter(s => { try { return fn(s) } catch { return false } }).map(s => s.session_date)).size })
   const loggedDays = new Set(f2f.filter(s => Object.values(F2F_SECS).some(fn => { try { return fn(s) } catch { return false } })).map(s => s.session_date)).size
-  out.f2f = { days: loggedDays, pct: days.length ? Math.round(loggedDays / days.length * 100) : 0, secDays, secLabel: SEC_LABEL }
+  const f2fByDay = {}; f2f.forEach(s => Object.entries(F2F_SECS).forEach(([k, fn]) => { let ok = false; try { ok = fn(s) } catch { /* */ } if (ok) (f2fByDay[s.session_date] ||= new Set()).add(SEC_LABEL[k] || k) }))
+  out.f2f = { days: loggedDays, pct: days.length ? Math.round(loggedDays / days.length * 100) : 0, secDays, secLabel: SEC_LABEL,
+    list: Object.entries(f2fByDay).sort((a, b) => b[0].localeCompare(a[0])).map(([d, set]) => ({ d, text: [...set].join(' · '), tag: `${set.size}` })) }
 
   // points
   const pts = D.pts[id] || []
@@ -149,7 +151,9 @@ export function athleteMetrics(id, D) {
   let focusDays = 0; days.forEach(d => { if (Object.values(foc[d.slice(0, 7)] || {}).some(k => (done[k] || []).includes(d))) focusDays++ })
   let ticks = 0; Object.entries(done).forEach(([k, v]) => { if (!k.startsWith('__') && Array.isArray(v)) ticks += v.filter(d => d >= D.from && d <= D.to).length })
   const focusNow = Object.values(foc[todayIso().slice(0, 7)] || {}).map(k => k.split('::').slice(1).join('::'))
-  out.pdp = { lines, focusDays, days: days.length, pct: lines ? Math.round(focusDays / Math.max(1, days.length) * 100) : null, ticks, focusNow }
+  const pdpList = []; Object.entries(done).forEach(([k, v]) => { if (k.startsWith('__') || !Array.isArray(v)) return; v.filter(d => d >= D.from && d <= D.to).forEach(d => pdpList.push({ d, text: k.split('::').slice(1).join(' · ') || k, tag: Object.values(foc[d.slice(0, 7)] || {}).includes(k) ? '🎯 focus' : '✓' })) })
+  pdpList.sort((a, b) => b.d.localeCompare(a.d))
+  out.pdp = { lines, focusDays, days: days.length, pct: lines ? Math.round(focusDays / Math.max(1, days.length) * 100) : null, ticks, focusNow, list: pdpList }
 
   // tests: in the dates (latest + best) and all-time PB
   const tests = {}
@@ -177,6 +181,7 @@ export function athleteMetrics(id, D) {
   const hr = D.hr[id] || []
   out.heart = { sessions: hr.length, minutes: Math.round(hr.reduce((a, h) => a + (h.minutes || 0), 0)), avgHr: Math.round(avg(hr.map(h => h.avg_hr).filter(Boolean)) || 0) || null, maxHr: hr.length ? Math.max(...hr.map(h => h.max_hr || 0)) || null : null,
     hrr: Object.values(tests).filter(T => /HRR|Heart Rate Recovery|Anaerobic/i.test(T.name)) }
+  out.heart.list = [...hr].sort((a, b) => b.session_date.localeCompare(a.session_date)).map(h => ({ d: h.session_date, text: `${h.minutes ? Math.round(h.minutes) + ' min' : 'Session'}${h.avg_hr ? ` · avg ${h.avg_hr} bpm` : ''}`, tag: h.max_hr ? `max ${h.max_hr}` : '' }))
 
   // lab: latest value per test / metric / side
   const lab = D.lab[id] || []
@@ -184,11 +189,13 @@ export function athleteMetrics(id, D) {
   lab.forEach(r => { const k = `${r.test}|${r.metric}|${r.side || ''}`; if (!labLatest[k] || r.test_date > labLatest[k].test_date) labLatest[k] = r })
   const labTests = {}
   Object.values(labLatest).forEach(r => { (labTests[r.test] ||= { test: r.test, provider: r.provider, date: r.test_date, rows: [] }).rows.push(r); if (r.test_date > labTests[r.test].date) labTests[r.test].date = r.test_date })
-  out.lab = { tests: Object.values(labTests).sort((a, b) => b.date.localeCompare(a.date)), count: Object.keys(labTests).length, uploadsNew: (D.uploads[id] || []).filter(u => u.status === 'new').length }
+  out.lab = { tests: Object.values(labTests).sort((a, b) => b.date.localeCompare(a.date)), count: Object.keys(labTests).length,
+    list: [...lab].sort((a, b) => String(b.test_date).localeCompare(String(a.test_date))).map(r => ({ d: String(r.test_date).slice(0, 10), text: `${r.test} · ${r.metric}${r.side ? ` (${r.side})` : ''}`, tag: `${r.value ?? ''}${r.unit ? ' ' + r.unit : ''}` })), uploadsNew: (D.uploads[id] || []).filter(u => u.status === 'new').length }
 
   // wearables
   const w = D.wear[id] || []
   out.wear = { days: w.length, sleepH: r1(avg(w.map(x => x.sleep_seconds).filter(Boolean)) / 3600 || null), hrv: r1(avg(w.map(x => x.hrv).filter(Boolean))), rhr: r1(avg(w.map(x => x.resting_heart_rate).filter(Boolean))), recovery: r1(avg(w.map(x => x.recovery_score).filter(Boolean))), steps: Math.round(avg(w.map(x => x.steps).filter(Boolean)) || 0) || null }
+  out.wear.list = [...w].sort((a, b) => String(b.day).localeCompare(String(a.day))).map(x => ({ d: String(x.day).slice(0, 10), text: [x.sleep_seconds ? `😴 ${r1(x.sleep_seconds / 3600)}h` : null, x.hrv ? `HRV ${Math.round(x.hrv)}` : null, x.resting_heart_rate ? `RHR ${Math.round(x.resting_heart_rate)}` : null, x.steps ? `${Math.round(x.steps).toLocaleString('en-GB')} steps` : null].filter(Boolean).join(' · ') || 'Synced', tag: x.recovery_score != null ? `${Math.round(x.recovery_score)}%` : '' }))
 
   // weight (weigh-ins on the register)
   const wts = (D.att[id] || []).filter(r => numv(r.weight_before) != null).sort((a, b) => a.session_date.localeCompare(b.session_date))
