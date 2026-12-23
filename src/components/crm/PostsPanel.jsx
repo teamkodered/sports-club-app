@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase.js'
 import { fetchAll } from '../../lib/fetchAll.js'
 import { loadPostIdeas, postName, consentOk, BRANDS, FREQS } from '../../lib/postIdeas.js'
 import PostGraphic from './PostGraphic.jsx'
-import MediaLibrary from './MediaLibrary.jsx'
+import MediaLibrary, { libPerson } from './MediaLibrary.jsx'
 import PostLook from './PostLook.jsx'
 import PostPreview from './PostPreview.jsx'
 import IdeaCard from './IdeaCard.jsx'
@@ -62,7 +62,11 @@ export default function PostsPanel() {
   useEffect(() => {
     loadPosts(); loadMoments(); loadIdeas()
     fetchAll(() => supabase.from('students').select('id, media_restriction, members(first_name, last_name, date_of_birth)').order('id'))
-      .then(({ data }) => setStudents(Object.fromEntries((data || []).map(s => [s.id, s]))))
+      .then(async ({ data }) => {
+        // coaches without a student record and past fighters can be tagged in the Library too (lib: true = not a student)
+        const { data: lib } = await supabase.from('library_people').select('*, members(date_of_birth)')
+        setStudents(Object.fromEntries([...(data || []).map(s => [s.id, s]), ...(lib || []).map(p => [p.id, libPerson(p)])]))
+      })
   }, [])
 
   const usableMoments = moments.filter(m => m.consent_ok && m.url)

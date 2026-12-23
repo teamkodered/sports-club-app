@@ -28,7 +28,11 @@ const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown')
 
+// a coach or past fighter from library_people, in the same shape as a student
+export const libPerson = p => ({ id: p.id, lib: true, kind: p.kind, media_restriction: p.media_consent, members: { first_name: p.first_name, last_name: p.last_name, date_of_birth: p.members?.date_of_birth || null } })
+
 export default function MediaLibrary({ students, onUseInGraphic }) {
+  const athletes = useMemo(() => Object.fromEntries(Object.entries(students).filter(([, s]) => !s.lib)), [students])   // people with a student record (🥊 Fights need one)
   const [conn, setConn] = useState(null)          // { connected, account } | { error }
   const [folders, setFolders] = useState([])
   const [choosing, setChoosing] = useState(false)
@@ -106,7 +110,12 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     if (disc) q = disc === 'none' ? q.is('discipline', null) : q.eq('discipline', disc)
     if (cat) q = cat === 'none' ? q.is('category', null) : q.eq('category', cat)
     if (eventName) q = eventName === 'No event' ? q.is('event_name', null) : q.eq('event_name', eventName)
-    if (search.trim()) q = q.ilike('path', `%${search.trim().replace(/[%_]/g, '')}%`)
+    // the search box finds folder / file names, event names and tagged people
+    const words = search.replace(/[^\p{L}\p{N} .&'’+-]/gu, ' ').replace(/\s+/g, ' ').trim()
+    if (words) {
+      const who = words.length < 3 ? [] : Object.values(students).filter(s => `${s.members?.first_name || ''} ${s.members?.last_name || ''}`.toLowerCase().includes(words.toLowerCase())).map(s => s.id).slice(0, 40)
+      q = q.or([`path.ilike."%${words}%"`, `event_name.ilike."%${words}%"`, ...(who.length ? [`student_ids.ov."{${who.join(',')}}"`] : [])].join(','))
+    }
     if (folderView) q = q.like('path', `${folderView.replace(/([\\%_])/g, '\\$1')}/%`)
     if (picked.length) q = q.in('id', picked)
     const { data, count, error } = await q.order('taken_at', { ascending: false, nullsFirst: false }).range(p * PAGE, p * PAGE + PAGE - 1)
@@ -248,7 +257,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           <option value="none">Not sorted</option>
         </select>
         <input value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { setPage(0); loadItems(0) } }}
-          placeholder="Search folder / file name…" style={{ fontSize: 14, padding: '6px 8px', minWidth: 170, flex: 1 }} />
+          placeholder="Search a person, event or file name…" style={{ fontSize: 14, padding: '6px 8px', minWidth: 170, flex: 1 }} />
         <button className="btn btn-sm" onClick={() => { setPage(0); loadItems(0) }}>Search</button>
       </div>
       {picked.length > 0 && (
@@ -298,7 +307,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       )}
       {filter === 'events' && !eventName ? <EventsView year={year} disc={disc} cat={cat} onOpen={name => { setEventName(name); setFilter('all') }} />
         : filter === 'inbox' ? <SortInbox onOpen={openItem} />
-        : filter === 'dupes' ? <DuplicatesReport /> : filter === 'bouts' ? <BoutsMatcher students={students} onOpen={openItem} /> : items === null ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading…</div>
+        : filter === 'dupes' ? <DuplicatesReport /> : filter === 'bouts' ? <BoutsMatcher students={athletes} onOpen={openItem} /> : items === null ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Loading…</div>
         : items.length === 0 ? <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing here.</div>
         : groups.map(([name, list]) => (
           <div key={name + list[0].id} style={{ marginBottom: 12 }}>
@@ -399,12 +408,13 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           // fight videos: the athletes tagged go straight into their 🥊 Fights (linked from Dropbox, nothing copied)
           const fights = (items || []).filter(it => forIds.includes(it.id) && it.kind === 'video' && it.category === 'fight')
           let added = 0
-          try { for (const it of fights) added += await linkOrAddBout(it, ids) }
+          const own = ids.filter(id => !students[id]?.lib)   // coaches / past fighters without a student record have no Fights page
+          try { if (own.length) for (const it of fights) added += await linkOrAddBout(it, own) }
           catch (e) { alert('Tagged, but not added to Fights: ' + e.message) }
           if (added) alert(`✓ Tagged and added to ${added === 1 ? 'the athlete’s' : 'the athletes’'} 🥊 Fights.`)
         }} />}
-      {oppFor && <OpponentPicker students={students} item={oppFor} onClose={() => setOppFor(null)} />}
-      {boutFor && <PickAthlete students={students} title="Add this video to whose 🥊 Fights?" onClose={() => setBoutFor(null)}
+      {oppFor && <OpponentPicker students={athletes} item={oppFor} onClose={() => setOppFor(null)} />}
+      {boutFor && <PickAthlete students={athletes} title="Add this video to whose 🥊 Fights?" onClose={() => setBoutFor(null)}
         onPick={async id => { const it = boutFor; setBoutFor(null)
           try { await linkBout(it, [id]); alert('✓ Added. They can watch it in their 🥊 Fights (played from Dropbox, nothing copied).') }
           catch (e) { alert(/duplicate|unique/i.test(e.message) ? 'This video is already in someone’s Fights -- add more athletes in 🥊 Bouts → athletes.' : 'Not added: ' + e.message) } }} />}
@@ -552,13 +562,15 @@ export function TagPeople({ students, count, items = [], onSave, onClose }) {
   const [, bump] = useState(0)
   const nameCount = useMemo(() => list.reduce((m, s) => (m[nameOf(s)] = (m[nameOf(s)] || 0) + 1, m), {}), [list.length])
   // two people with the same name (e.g. Duane Reid and Duane Reid Jnr): show the birth year to tell them apart
-  const label = s => nameOf(s) + (nameCount[nameOf(s)] > 1 && s.members?.date_of_birth ? ` (b. ${String(s.members.date_of_birth).slice(0, 4)})` : '')
+  const label = s => nameOf(s) + (s.lib ? (s.kind === 'coach' ? ' · coach' : ' · past fighter') : '') + (nameCount[nameOf(s)] > 1 && s.members?.date_of_birth ? ` (b. ${String(s.members.date_of_birth).slice(0, 4)})` : '')
   // switch media consent on the student's own record (the profile shows the same value)
   async function toggleConsent(st, e) {
     e?.stopPropagation()
     const to = st.media_restriction === 'Yes' ? 'No' : 'Yes'
-    if (!confirm(`Change ${label(st)}'s media consent to ${to === 'Yes' ? 'YES (photos and videos can be used)' : 'NO (never used)'}?\n\nThis updates their student record. Only change it if you have their (or their parent's) up-to-date answer.`)) return
-    const { data, error } = await supabase.from('students').update({ media_restriction: to }).eq('id', st.id).select('id, media_restriction')
+    if (!confirm(`Change ${label(st)}'s media consent to ${to === 'Yes' ? 'YES (photos and videos can be used)' : 'NO (never used)'}?\n\nThis updates their ${st.lib ? 'Library' : 'student'} record. Only change it if you have their (or their parent's) up-to-date answer.`)) return
+    const { data, error } = st.lib
+      ? await supabase.from('library_people').update({ media_consent: to }).eq('id', st.id).select('id, media_restriction:media_consent')
+      : await supabase.from('students').update({ media_restriction: to }).eq('id', st.id).select('id, media_restriction')
     if (error || !data?.length) return alert('Not saved: ' + (error?.message || 'no permission'))
     st.media_restriction = data[0].media_restriction
     bump(n => n + 1)
@@ -569,6 +581,15 @@ export function TagPeople({ students, count, items = [], onSave, onClose }) {
       {st.media_restriction === 'Yes' ? '✓ media consent' : 'no media consent'} ⇄
     </span>
   )
+  // someone who isn't a student: a past fighter, added once and taggable from then on
+  async function addPast() {
+    const [first, ...rest] = q.trim().replace(/\s+/g, ' ').split(' ')
+    if (!confirm(`Add “${q.trim()}” as a past fighter?\n\nThey can then be tagged and found in the Library. They are not added to your students or member numbers. Media consent starts as No.`)) return
+    const { data, error } = await supabase.from('library_people').insert({ first_name: first, last_name: rest.join(' '), kind: 'past' }).select('*')
+    if (error || !data?.length) return alert('Not added: ' + (error?.message || 'no permission'))
+    students[data[0].id] = libPerson(data[0])
+    setPicked(p => [...p, data[0].id]); setQ('')
+  }
   const matches = q.trim().length < 2 ? [] : list.filter(s => nameOf(s).toLowerCase().includes(q.trim().toLowerCase()) && !picked.includes(s.id)).slice(0, 8)
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1001, background: 'rgba(0,0,0,0.7)', padding: 12, overflowY: 'auto' }} onClick={e => { if (e.target === e.currentTarget) onClose() }}>
@@ -580,6 +601,9 @@ export function TagPeople({ students, count, items = [], onSave, onClose }) {
             {label(s)}<ConsentBtn st={s} />
           </button>
         ))}
+        {q.trim().length > 2 && !list.some(s => nameOf(s).toLowerCase() === q.trim().toLowerCase()) && (
+          <button className="btn" style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 4, fontSize: 14 }} onClick={addPast}>➕ Add “{q.trim()}” as a past fighter</button>
+        )}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
           {picked.map(id => { const s = students[id]; return (
             <span key={id} className={`badge ${s.media_restriction === 'Yes' ? 'badge-green' : 'badge-red'}`} style={{ fontSize: 13, padding: '5px 8px', cursor: 'pointer' }} onClick={() => setPicked(p => p.filter(x => x !== id))}>
@@ -608,7 +632,7 @@ export function TagPeople({ students, count, items = [], onSave, onClose }) {
         )}
         {hints === null && items.length > 0 && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8 }}>Looking for who was training then…</div>}
         {picked.some(id => students[id]?.media_restriction !== 'Yes') && <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 8 }}>Anyone without media consent makes these unusable — that’s still worth recording, so they’re never posted by mistake.</div>}
-        <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8 }}>People are added to what’s already tagged. Only current students can be tagged — if someone recognisable isn’t in the app, bin the photo.</div>
+        <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 8 }}>People are added to what’s already tagged. Students and coaches are already here. For someone who isn’t, such as an old fighter, type their name and add them.</div>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
           <button className="btn btn-primary" disabled={!picked.length} onClick={() => onSave(picked)}>Save</button>
           <button className="btn" onClick={onClose}>Cancel</button>
