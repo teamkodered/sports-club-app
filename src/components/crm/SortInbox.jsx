@@ -24,7 +24,16 @@ export default function SortInbox({ onOpen }) {
       .ilike('path', `${root}/_Inbox/%`).order('taken_at', { ascending: true, nullsFirst: false }).limit(300)
     const items = data || []
     const ctx = await loadSortContext(items)
-    setRows(items.map(it => { const s = suggestSort(it, ctx); return { it, s, edit: { brand: s.brand || '', type: s.type || '', event: s.event || '' }, on: s.sure } }))
+    // 🤖 answers from a Claude review (Settings "inbox_review": { <media id>: { brand, type, event, why, notClub } })
+    const { data: rv } = await supabase.from('settings').select('value').eq('key', 'inbox_review').maybeSingle()
+    const review = rv?.value || {}
+    setRows(items.map(it => {
+      let s = suggestSort(it, ctx)
+      const c = review[it.id]
+      if (c) s = { ...s, brand: c.brand ?? s.brand, type: c.type ?? s.type, event: c.event ?? s.event,
+        sure: !c.notClub && !!(c.brand && c.type), why: [`🤖 Checked by Claude: ${c.why || ''}`, ...s.why], notClub: !!c.notClub }
+      return { it, s, edit: { brand: s.brand || '', type: s.type || '', event: s.event || '' }, on: s.sure }
+    }))
     const need = items.map(i => i.path).filter(p => !thumbCache[p])
     for (let i = 0; i < need.length; i += 25) { try { Object.assign(thumbCache, (await dbx('thumbs', { paths: need.slice(i, i + 25) })).thumbs) } catch { break } }
     setThumbs({ ...thumbCache })
@@ -96,7 +105,7 @@ export default function SortInbox({ onOpen }) {
                 <div style={{ fontSize: 13, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                   <b style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 260 }}>{r.it.name}</b>
                   <span style={{ color: 'var(--text-tertiary)' }}>{whenTaken(r.it) ? whenTaken(r.it).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'no date'}</span>
-                  <span className={`badge ${r.s.sure ? 'badge-green' : 'badge-amber'}`} style={{ fontSize: 11 }}>{r.s.sure ? 'sure' : 'needs a look'}</span>
+                  <span className={`badge ${r.s.notClub ? 'badge-red' : r.s.sure ? 'badge-green' : 'badge-amber'}`} style={{ fontSize: 11 }}>{r.s.notClub ? 'not club media?' : r.s.sure ? 'sure' : 'needs a look'}</span>
                 </div>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4 }}>
                   <select value={r.edit.brand} onChange={e => set(i, { edit: { brand: e.target.value }, on: !!e.target.value && !!r.edit.type })}>
