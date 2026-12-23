@@ -31,7 +31,7 @@ const COLS = [
 ]
 // compare rows (label, value, higher is better?)
 const CMP = [
-  ['Attendance', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Sessions a week', m => m.attendance.perWeek], ['On timetable', m => m.attendance.onTimetable], ['Timetabled a week', m => m.attendance.duePerWeek],
+  ['Attendance', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Sessions a week', m => m.attendance.perWeek], ['Timetabled a week', m => m.attendance.onTimetable], ['Possible sessions', m => m.attendance.due],
   ['F2F days logged', m => m.f2f.days], ['Physical days', m => m.f2f.secDays.physical], ['Technical days', m => m.f2f.secDays.technique], ['Tactical days', m => m.f2f.secDays.tactical], ['Mentality days', m => m.f2f.secDays.mentality], ['Foundation days', m => m.f2f.secDays.wellbeing],
   ['Points', m => m.points.total], ['PDP focus days', m => m.pdp.pct, '%'], ['Test results', m => m.testsDone],
   ['Grip PB', m => m.key.grip, 'kg'], ['Bleep PB', m => m.key.bleep], ['Vertical jump PB', m => m.key.vjump, 'cm'], ['Best HRR', m => m.key.hrr, '%'],
@@ -48,7 +48,7 @@ const CMP = [
 const top = (o, n = 3) => Object.entries(o || {}).sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${k} ×${v}`).join(', ')
 const DEEP = {
   pbs: ['New PBs', [['PBs', m => m.pbs?.length || null], ['Which', m => (m.pbs || []).map(p => `${p.label} ${fmtVal(p.val, p.unit)} (was ${fmtVal(p.prev, p.unit)})`).join(' · ') || null]]],
-  attendance: ['Attendance', [['Attend.', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Due', m => m.attendance.due], ['Counted', m => m.attendance.done], ['🏖 On holiday', m => m.attendance.holidayAttended || null], ['A week', m => m.attendance.perWeek], ['On timetable', m => m.attendance.onTimetable], ['Timetabled a week', m => m.attendance.duePerWeek], ['Days in', m => m.attendance.days]]],
+  attendance: ['Attendance', [['Attend.', m => m.attendance.pct, '%'], ['Sessions', m => m.attendance.sessions], ['Possible', m => m.attendance.due], ['Counted', m => m.attendance.done], ['🏖 On holiday', m => m.attendance.holidayAttended || null], ['A week', m => m.attendance.perWeek], ['Timetabled a week', m => m.attendance.onTimetable], ['Possible sessions', m => m.attendance.due], ['Days in', m => m.attendance.days]]],
   f2f: ['Fit II Fight', [['Days', m => m.f2f.days], ['% of days', m => m.f2f.pct, '%'], ['Physical', m => m.f2f.secDays.physical], ['Technical', m => m.f2f.secDays.technique], ['Tactical', m => m.f2f.secDays.tactical], ['Mentality', m => m.f2f.secDays.mentality], ['Foundation', m => m.f2f.secDays.wellbeing]]],
   pdp: ['PDP', [['Focus', m => m.pdp.pct, '%'], ['Focus days', m => m.pdp.focusDays], ['Ticked', m => m.pdp.ticks], ['Lines', m => m.pdp.lines], ['Focus now', m => m.pdp.focusNow.join(' · ') || null]]],
   points: ['Points', [['Points', m => m.points.total], ['Biggest', m => m.points.byReason.slice(0, 3).map(([r, n]) => `${r} ${n}`).join(', ') || null]]],
@@ -76,7 +76,7 @@ const chipS = on => ({ padding: '6px 12px', borderRadius: 16, border: `1px solid
 
 // embedded: shown inside the Athlete Dashboard -- teamIds (the dashboard's Team filters) decide who's in it
 // and appOnly keeps only athletes using the app (last 30 days); the page's own group pill is hidden then.
-const TT_COLS = ['On timetable', 'Timetabled a week', 'Due']   // tap -> 🗓 their timetable pop-up
+const TT_COLS = ['Timetabled a week', 'Possible']   // tap -> 🗓 their timetable pop-up
 export default function Reports({ embedded = false, teamIds = null, appOnly = false }) {
   const [ttEdit, setTtEdit] = useState(null), [reload, setReload] = useState(0)
   const Tap = ({ k, children }) => <button type="button" onClick={() => { setDeep(d => d === k ? null : k); setDeepView('table'); setGraphType(null); setTimeout(() => document.getElementById('kc-deep')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60) }} style={{ all: 'unset', cursor: 'pointer', display: 'block', outline: deep === k ? '2px solid #F5C542' : 'none', borderRadius: 10 }}>{children}</button>
@@ -95,8 +95,8 @@ export default function Reports({ embedded = false, teamIds = null, appOnly = fa
   const [hideNone, setHideNone] = useState(true)
   const [graphType, setGraphType] = useState(null)
   useEffect(() => {
-    supabase.from('students').select('id, is_kr, is_pts, discipline, discipline_codes, in_comp, app_access, archived_at, league_hidden, members(first_name, last_name, status)').is('archived_at', null)
-      .then(({ data }) => setStudents((data || []).filter(s => s.members?.status !== 'stopped' && (s.is_kr || s.is_pts || s.discipline === 'KRBA' || /KRBA/.test(s.discipline_codes || '') || s.app_access))))
+    supabase.from('students').select('id, is_kr, is_pts, discipline, discipline_codes, in_comp, app_access, archived_at, league_hidden, not_athlete, members(first_name, last_name, status)').is('archived_at', null)
+      .then(({ data }) => setStudents((data || []).filter(s => s.members?.status !== 'stopped' && !s.not_athlete && (s.is_kr || s.is_pts || s.discipline === 'KRBA' || /KRBA/.test(s.discipline_codes || '') || s.app_access))))
     const since = new Date(Date.now() - 30 * 864e5).toISOString().split('T')[0]
     supabase.from('fit2fight_sessions').select('student_id').gte('session_date', since).then(({ data }) => setActive(new Set((data || []).map(r => r.student_id))))
   }, [])
@@ -165,7 +165,7 @@ export default function Reports({ embedded = false, teamIds = null, appOnly = fa
         </div>
         {loading ? <p style={{ color: '#9A9A9A' }}>Loading…</p> : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 8 }}>
-            <Tap k="attendance"><Stat label="Attendance" value={totals.attendancePct != null ? `${totals.attendancePct}%` : '—'} sub={`${totals.sessions} of ${totals.due} timetabled`} colour="#2F6BFF" delta={td(x => x.attendancePct, '%')} /></Tap>
+            <Tap k="attendance"><Stat label="Attendance" value={totals.attendancePct != null ? `${totals.attendancePct}%` : '—'} sub={`${totals.sessions} of ${totals.due} possible sessions`} colour="#2F6BFF" delta={td(x => x.attendancePct, '%')} /></Tap>
             <Tap k="f2f"><Stat label="Fit II Fight" value={totals.f2fPct != null ? `${totals.f2fPct}%` : '—'} sub={`${totals.f2fDays} days logged`} colour="#E24B4A" delta={td(x => x.f2fPct, '%')} /></Tap>
             <Tap k="pdp"><Stat label="PDP focus" value={totals.pdpPct != null ? `${totals.pdpPct}%` : '—'} sub="of days" colour="#E6B800" delta={td(x => x.pdpPct, '%')} /></Tap>
             <Tap k="points"><Stat label="Points" value={totals.points.toLocaleString('en-GB')} colour="#F5C542" delta={td(x => x.points, '')} /></Tap>
@@ -182,7 +182,7 @@ export default function Reports({ embedded = false, teamIds = null, appOnly = fa
             <Tap k="wear"><Stat label="Wearables" value={totals.wearables} sub={`of ${totals.athletes} sending data`} colour="#C93BFF" /></Tap>
             <Tap k="tests"><Stat label="Avg VO2 max" value={totals.vo2 ?? '—'} colour="#EF9F27" delta={td(x => x.vo2, '')} /></Tap>
             <Tap k="tests"><Stat label="Avg threshold" value={totals.at ?? '—'} sub="bpm (anaerobic)" colour="#EF9F27" /></Tap>
-            <Tap k="attendance"><Stat label="Sessions a week" value={totals.perWeek ?? '—'} sub={totals.duePerWeek != null ? `of ${totals.duePerWeek} timetabled · ${totals.onTimetable ?? '—'} on timetable (avg)` : 'per athlete'} colour="#2F6BFF" delta={td(x => x.perWeek, '')} /></Tap>
+            <Tap k="attendance"><Stat label="Sessions a week" value={totals.perWeek ?? '—'} sub={totals.onTimetable != null ? `of ${totals.onTimetable} timetabled a week (avg)` : 'per athlete'} colour="#2F6BFF" delta={td(x => x.perWeek, '')} /></Tap>
             <Tap k="weight"><Stat label="Weigh-ins" value={totals.weighIns} sub={totals.avgLoss != null ? `avg ${totals.avgLoss}kg lost a session` : ''} colour="#1D9E75" delta={td(x => x.weighIns, '')} /></Tap>
             <Tap k="bouts"><Stat label="🥊 Bouts" value={totals.bouts} sub={`${totals.upcoming} coming up`} colour="#E24B4A" delta={td(x => x.bouts, '')} /></Tap>
             <Tap k="bouts"><Stat label="Team record" value={`${totals.wins}-${totals.losses}-${totals.draws}`} sub={`W-L-D · ${totals.inComp} in comp`} colour="#E24B4A" /></Tap>

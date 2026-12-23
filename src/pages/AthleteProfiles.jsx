@@ -3218,7 +3218,7 @@ export default function AthleteProfiles() {
   const [dashCompFilter, setDashCompFilter] = useState('all') // TEAM banner: all | in (comp) | out (of comp)
   const [dashAppOnly, setDashAppOnly] = useState(false)      // TEAM banner: only athletes using the app (last 30 days) -- Reports
   const [dashLevel, setDashLevel] = useState('all') // TEAM banner level: 'all' or one level -- filters the whole dashboard
-  const inDashTeam = s => (s.is_kr || s.is_pts || s.discipline === 'KRBA' || s.app_access) && !s.archived_at && s.members?.status !== 'stopped' && (dashClubFilter === 'all' || s.discipline === dashClubFilter) && (dashLevel === 'all' || dashLevelOf(s) === dashLevel) && (dashCompFilter === 'all' || (dashCompFilter === 'in' ? !!s.in_comp : !s.in_comp))
+  const inDashTeam = s => (s.is_kr || s.is_pts || s.discipline === 'KRBA' || s.app_access) && !s.not_athlete && !s.archived_at && s.members?.status !== 'stopped' && (dashClubFilter === 'all' || s.discipline === dashClubFilter) && (dashLevel === 'all' || dashLevelOf(s) === dashLevel) && (dashCompFilter === 'all' || (dashCompFilter === 'in' ? !!s.in_comp : !s.in_comp))
   const pillSwipe = useRef(null)
   const swipeProps = (step, onTap) => ({
     onTouchStart: e => { pillSwipe.current = { x: e.touches[0].clientX, moved: false } },
@@ -12283,7 +12283,7 @@ export default function AthleteProfiles() {
                         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
                           <h3 style={{ fontSize: 13, fontWeight: 600, margin: 0 }}>Attendance</h3>
                           <b style={{ fontSize: 20, color: colour }}>{pct == null ? '—' : `${pct}%`}</b>
-                          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{sc.done} of {sc.due} sessions{rf && rt ? ` · ${new Date(rf + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${new Date(rt + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</span>
+                          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{sc.done} of {sc.due} possible sessions · {(() => { const g = (apData?.session_pairs || []).filter(x => Array.isArray(x) && x.length >= 2); const cur = currentAssignedClasses.filter(a => a.classes && a.classes.active !== false); const solo = cur.filter(a => !g.some(x => x.includes(a.class_id))).reduce((n, a) => n + (String(a.classes.day_of_week || '').split(/[\/,&+ ]+/).filter(Boolean).length || 1), 0); return solo + g.filter(x => cur.some(a => x.includes(a.class_id))).length })()} timetabled a week{rf && rt ? ` · ${new Date(rf + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} – ${new Date(rt + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}</span>
                         </div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-secondary)', marginTop: 8 }}>
                           {sc.linked > 0 && <span>🔗 linked sessions count once</span>}

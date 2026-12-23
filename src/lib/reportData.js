@@ -113,7 +113,8 @@ export function athleteMetrics(id, D) {
   const normalDays = D.includeHolidays ? days.length : days.filter(d => !isDateOnHoliday(d, D.holidays || [], [], id)).length
   out.attendance.normalWeeks = r1(normalDays / 7)
   out.attendance.duePerWeek = normalDays ? r1(due / (normalDays / 7)) : null
-  // on timetable now: classes on their timetable at the end of the dates (linked sessions count once)
+  // TIMETABLED a week = fixed: the sessions in their attached schedule (linked count once) -- holidays don't change it.
+  // POSSIBLE sessions = 'due' above: what they could have attended in the dates (holidays left out unless counted).
   const asOf = last
   const liveNow = (D.assign[id] || []).filter(x => x.classes && x.classes.active !== false && daysOfClass(x.classes.day_of_week).length && !((x.start_date && asOf < String(x.start_date).slice(0, 10)) || (x.end_date && asOf > String(x.end_date).slice(0, 10))))
   const groups = (D.prof?.[id]?.session_pairs || []).filter(g => Array.isArray(g) && g.length >= 2)
