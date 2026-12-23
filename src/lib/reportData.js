@@ -1,4 +1,5 @@
 import { scoreAttendance } from './sessionTarget.js'
+import { isDateOnHoliday } from './attendanceDays.js'
 // 📊 Reports (Dec 2026): one loader + one set of numbers for every report view --
 // the team overview, the athlete list, compare, and each athlete's own report (coach + athlete app).
 import { supabase } from './supabase.js'
@@ -108,7 +109,18 @@ export function athleteMetrics(id, D) {
   const attDays = new Set(att.map(r => r.session_date)).size
   out.attendance = { sessions, days: attDays, due, done: sc.done, holidayAttended: sc.holidayAttended, holidaySessions: sc.holidaySessions, linked: sc.linked, pct: sc.due ? Math.min(100, Math.round(sc.done / sc.due * 100)) : null, weeks: Math.max(1, days.length / 7) }
   out.attendance.perWeek = r1(sessions / out.attendance.weeks)
-  out.attendance.duePerWeek = r1(due / out.attendance.weeks)   // timetabled sessions a week (linked count once, holidays per toggle)
+  // timetabled a week: an average over the dates -- holiday days left out of the weeks too (unless 'holidays counted')
+  const normalDays = D.includeHolidays ? days.length : days.filter(d => !isDateOnHoliday(d, D.holidays || [], [], id)).length
+  out.attendance.normalWeeks = r1(normalDays / 7)
+  out.attendance.duePerWeek = normalDays ? r1(due / (normalDays / 7)) : null
+  // on timetable now: classes on their timetable at the end of the dates (linked sessions count once)
+  const asOf = last
+  const liveNow = (D.assign[id] || []).filter(x => x.classes && x.classes.active !== false && daysOfClass(x.classes.day_of_week).length && !((x.start_date && asOf < String(x.start_date).slice(0, 10)) || (x.end_date && asOf > String(x.end_date).slice(0, 10))))
+  const groups = (D.prof?.[id]?.session_pairs || []).filter(g => Array.isArray(g) && g.length >= 2)
+  const cidOf = x => x.class_id || x.classes?.id
+  const solo = liveNow.filter(x => !groups.some(g => g.includes(cidOf(x)))).reduce((a, x) => a + daysOfClass(x.classes.day_of_week).length, 0)
+  const grp = groups.filter(g => liveNow.some(x => g.includes(cidOf(x)))).length
+  out.attendance.onTimetable = liveNow.length ? solo + grp : null
 
   // Fit II Fight logging
   const f2f = D.f2f[id] || []
@@ -222,7 +234,7 @@ export function teamTotals(list) {
     rhr: avgOf(L.map(m => m.wear.rhr)), recovery: avgOf(L.map(m => m.wear.recovery)), steps: (() => { const a = L.map(m => m.wear.steps).filter(v => v != null); return a.length ? Math.round(avg(a)) : null })(),
     wearables: L.filter(m => m.wear.days > 0).length,
     vo2: avgOf(L.map(m => m.key.vo2)), at: avgOf(L.map(m => m.key.at)),
-    perWeek: avgOf(L.map(m => m.attendance.perWeek)), duePerWeek: avgOf(L.filter(m => m.attendance.due).map(m => m.attendance.duePerWeek)),
+    perWeek: avgOf(L.map(m => m.attendance.perWeek)), duePerWeek: avgOf(L.filter(m => m.attendance.due).map(m => m.attendance.duePerWeek)), onTimetable: avgOf(L.map(m => m.attendance.onTimetable)),
     weighIns: sum(m => m.weight.weighIns), avgLoss: avgOf(L.map(m => m.weight.avgLoss)),
     mtpB: avgOf(L.map(m => m.mtp.boxing?.avg)), mtpK: avgOf(L.map(m => m.mtp.kickboxing?.avg)),
     bouts: sum(m => m.bouts?.inRange), upcoming: sum(m => m.bouts?.upcoming),
