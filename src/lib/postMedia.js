@@ -28,7 +28,7 @@ export async function suggestMedia(supabase, post, exclude = []) {
 // 🖼 Suggested Library photos/videos for an idea on 💡 Ideas, best first:
 //   1. photos/videos already checked and tagged with the people in the idea (consent passed)
 //   2. the right folder for the kind of post (Class champ belt winners, awards / EoY, gradings)
-//   3. taken on the day (gradings) or in the month (Class Champs)
+//   3. taken on the day (gradings), or the Class Champs groups from that month (winners first)
 //   4. the right brand + type for content-plan ideas
 // Never: binned files, spare copies, missing files, or anything that failed the consent check.
 const FOLDER_HINT = { champs: '%class champ%', awards: '%award%', grading: '%grading%', record: null, pb: null }
@@ -46,7 +46,22 @@ export async function suggestForIdea(supabase, idea, max = 8) {
         .order('taken_at', { ascending: false, nullsFirst: false }).limit(4)
       take(data)
     }
-    const hint = FOLDER_HINT[idea.type] ?? (idea.type === 'awards' ? '%award%' : null)
+    // 🏅 Class Champs: the Library's own groups ("Class Champs 5 Jun 2025 - winners" / "- group"),
+    // that month first, then the newest from other months; winner photos before whole-class ones
+    if (idea.type === 'champs') {
+      const month = idea.key?.split(':')[1]
+      const champs = () => base(supabase).order('taken_at', { ascending: false, nullsFirst: false })
+      const pick = async (like, inMonth, n) => {
+        let q = champs().ilike('event_name', like)
+        if (inMonth) { const [y, m] = month.split('-').map(Number); q = q.gte('taken_at', `${month}-01`).lt('taken_at', new Date(Date.UTC(y, m, 1)).toISOString()) }
+        const { data } = await q.limit(n); take(data)
+      }
+      const known = /^\d{4}-\d{2}$/.test(month || '')
+      if (known) { await pick('class champs%winners', true, 6); await pick('class champs%', true, 6) }
+      if (out.length < 4) await pick('class champs%winners', false, 4)
+      if (out.length < 6) await pick('class champs%group', false, 2)
+    }
+    const hint = idea.type === 'champs' ? null : FOLDER_HINT[idea.type] ?? (idea.type === 'awards' ? '%award%' : null)
     if (hint) {
       const { data } = await base(supabase).ilike('path', hint).order('taken_at', { ascending: false, nullsFirst: false }).limit(12)
       take((data || []).sort((a, b) => (b.status === 'checked') - (a.status === 'checked')).slice(0, 4))
@@ -55,10 +70,6 @@ export async function suggestForIdea(supabase, idea, max = 8) {
     if (idea.type === 'grading' && idea.date) {
       const d = new Date(idea.date + 'T12:00:00'), from = new Date(d - 2 * 864e5).toISOString(), to = new Date(+d + 3 * 864e5).toISOString()
       const { data } = await base(supabase).gte('taken_at', from).lt('taken_at', to).limit(6); take(data)
-    }
-    if (idea.type === 'champs' && idea.key) {
-      const month = idea.key.split(':')[1]
-      const { data } = await base(supabase).gte('taken_at', `${month}-01`).lt('taken_at', `${month}-31T23:59:59`).limit(6); take(data)
     }
     if (out.length < 3) {
       const h = postMediaHints(idea)
