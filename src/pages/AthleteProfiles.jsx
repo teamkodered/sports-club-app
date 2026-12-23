@@ -10272,7 +10272,7 @@ export default function AthleteProfiles() {
                             <select value={selected.krba_level || ''} onChange={e => updateSelectedField('krba_level', e.target.value || null)}
                               style={{ fontSize: 12, padding: '4px 6px', border: '1px solid var(--border-strong)', borderRadius: 6, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
                               <option value="">— Select —</option>
-                              {belts.krba.map(b => <option key={b}>{b}</option>)}
+                              {[...belts.krba, ...(selected.krba_level && !belts.krba.includes(selected.krba_level) ? [selected.krba_level] : [])].map(b => <option key={b}>{b}</option>)}
                             </select>
                           ) : (selected.krba_level || '—')
                         }
@@ -10281,7 +10281,7 @@ export default function AthleteProfiles() {
                             <select value={selected.competition_team || ''} onChange={e => updateSelectedField('competition_team', e.target.value || null)}
                               style={{ fontSize: 12, padding: '4px 6px', border: '1px solid var(--border-strong)', borderRadius: 6, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
                               <option value="">— Select —</option>
-                              <option>Beginner</option><option>Intermediate</option><option>Advanced</option>
+                              {['Beginner', 'Development', 'Intermediate', 'Advanced', ...(selected.competition_team && !['Beginner', 'Development', 'Intermediate', 'Advanced'].includes(selected.competition_team) ? [selected.competition_team] : [])].map(o => <option key={o}>{o}</option>)}
                             </select>
                           ) : (selected.competition_team || '—')
                         }
@@ -10290,7 +10290,7 @@ export default function AthleteProfiles() {
                           <select value={selected.pka_belt || ''} onChange={e => updateSelectedField('pka_belt', e.target.value || null)}
                             style={{ fontSize: 12, padding: '4px 6px', border: '1px solid var(--border-strong)', borderRadius: 6, background: 'var(--bg-secondary)', color: 'var(--text)' }}>
                             <option value="">— Select —</option>
-                            {opts.map(b => <option key={b}>{b}</option>)}
+                            {[...opts, ...(selected.pka_belt && !opts.includes(selected.pka_belt) ? [selected.pka_belt] : [])].map(b => <option key={b}>{b}</option>)}
                           </select>
                         ) : (selected.pka_belt || '—')
                       } },
