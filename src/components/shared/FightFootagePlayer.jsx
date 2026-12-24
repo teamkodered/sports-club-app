@@ -1939,6 +1939,10 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
               style={{ width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', padding: 0, position: 'relative' }}
               onClick={e => { e.stopPropagation(); setNotesPanel(true) }}>📝{(videoNotes.length + sessionNotes.length) > 0 && <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 8, background: '#E6B800', color: '#111', fontSize: 10, fontWeight: 800, lineHeight: '16px' }}>{videoNotes.length + sessionNotes.length}</span>}</button>
           )}
+          {/* speed: one button, press to step 0.25x → 0.5x → 1x → 1.5x → 2x */}
+          <button className="view-it-btn ffp-measure-land" title="Playback speed · press to change"
+            style={{ height: 36, minWidth: 52, padding: '0 10px', borderRadius: 18, fontSize: 14, fontWeight: 700, cursor: 'pointer', color: speed === 1 ? '#fff' : '#FFD34D', fontFamily: 'var(--font-sans)' }}
+            onClick={e => { e.stopPropagation(); setPlaybackSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1) }}>{speed}x</button>
         </div>
         <button className="view-it-btn ffp-measure-port" title="Measure (jump / sprint / punch)"
           style={{ position: 'absolute', top: 56, left: 12, width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', padding: 0 }}
@@ -1955,6 +1959,10 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
             style={{ position: 'absolute', top: 100, left: 12, width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', padding: 0 }}
             onClick={e => { e.stopPropagation(); setNotesPanel(true) }}>📝{(videoNotes.length + sessionNotes.length) > 0 && <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 8, background: '#E6B800', color: '#111', fontSize: 10, fontWeight: 800, lineHeight: '16px' }}>{videoNotes.length + sessionNotes.length}</span>}</button>
         )}
+        {/* speed (portrait): next to 📝 */}
+        <button className="view-it-btn ffp-measure-port" title="Playback speed · press to change"
+            style={{ position: 'absolute', top: 100, left: 56, height: 36, minWidth: 52, padding: '0 10px', borderRadius: 18, fontSize: 14, fontWeight: 700, cursor: 'pointer', color: speed === 1 ? '#fff' : '#FFD34D', fontFamily: 'var(--font-sans)' }}
+            onClick={e => { e.stopPropagation(); setPlaybackSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1) }}>{speed}x</button>
         {/* Title sits between the fullscreen button's corner and the
             right-hand cluster, so it can't run underneath either. */}
         <span className="ffp-title" style={{
@@ -2207,17 +2215,11 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
               disabled={zoomLevel === ZOOM_LEVELS[ZOOM_LEVELS.length - 1]} onClick={() => setZoomLevel(z => ZOOM_LEVELS[Math.min(ZOOM_LEVELS.length - 1, ZOOM_LEVELS.indexOf(z) + 1)])}>+</button>
           </div>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, justifyContent: 'center', alignItems: 'center', marginTop: 8 }}>
-            {SPEEDS.map(sp => (
-              <button key={sp} className={speed === sp ? 'view-it-btn view-it-btn-selected' : 'view-it-btn'} onClick={() => setPlaybackSpeed(sp)}
-                style={{ padding: '3px 10px', borderRadius: 20, fontSize: 11, cursor: 'pointer', fontFamily: 'var(--font-sans)',
-                  border: speed === sp ? '1px solid #fff' : '1px solid rgba(255,255,255,0.3)',
-                  color: speed === sp ? '#fff' : 'rgba(255,255,255,0.7)', fontWeight: speed === sp ? 600 : 400 }}>
-                {sp === 1 ? '1x' : `${sp}x`}
-              </button>
-            ))}
-            {zoomLevel > 1 && <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)', marginLeft: 4 }}>🔍 {zoomLevel}x</span>}
-          </div>
+          {zoomLevel > 1 && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 6 }}>
+              <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.55)' }}>🔍 {zoomLevel}x</span>
+            </div>
+          )}
         </div>
 
 
