@@ -30,10 +30,10 @@ export async function suggestMedia(supabase, post, exclude = []) {
 //   2. the right folder for the kind of post (Class champ belt winners, awards / EoY, gradings)
 //   3. taken on the day (gradings), or the Class Champs groups from that month (winners first)
 //   4. the right brand + type for content-plan ideas
-// Never: binned files, spare copies, missing files, or anything that failed the consent check.
+// Never: binned files, anything marked 🚫 Not for socials, spare copies, missing files, or anything that failed the consent check.
 const FOLDER_HINT = { champs: '%class champ%', awards: '%award%', grading: '%grading%', record: null, pb: null }
 const base = supabase => supabase.from('media_items').select('id, path, kind, status, consent_ok, student_ids, taken_at')
-  .eq('missing', false).eq('is_duplicate', false).neq('status', 'binned').or('status.neq.checked,consent_ok.eq.true')
+  .eq('missing', false).eq('is_duplicate', false).eq('no_socials', false).neq('status', 'binned').or('status.neq.checked,consent_ok.eq.true')
   .not('path', 'ilike', '%zoom%')
 
 export async function suggestForIdea(supabase, idea, max = 8) {

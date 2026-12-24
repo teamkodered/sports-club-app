@@ -23,8 +23,8 @@ export default function PostPreview({ post, onClose }) {
     const ids = post.use_graphic ? [] : (post.media_item_ids || [])
     if (!ids.length) return
     ;(async () => {
-      const { data } = await supabase.from('media_items').select('id, path, kind, status, consent_ok').in('id', ids)
-      const ok = ids.map(id => (data || []).find(r => r.id === id)).filter(it => it && it.status === 'checked' && it.consent_ok)   // never preview media that hasn't passed
+      const { data } = await supabase.from('media_items').select('id, path, kind, status, consent_ok, no_socials').in('id', ids)
+      const ok = ids.map(id => (data || []).find(r => r.id === id)).filter(it => it && it.status === 'checked' && it.consent_ok && !it.no_socials)   // never preview media that hasn't passed
       setSkipped(ids.length - ok.length)
       if (!ok.length) return
       try {

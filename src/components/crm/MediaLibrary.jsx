@@ -23,7 +23,7 @@ export async function dbx(action, body = {}) {
 const PAGE = 60
 const DISCIPLINES = [['KR', 'KR kickboxing', '#FF3B3B'], ['KRBA', 'KRBA boxing', '#2F9BFF'], ['PKA', 'PKA', '#FFD400'], ['F2F', 'F2F', '#39FF88']]
 const CATEGORIES = [['fight', '🥊 Fights / comps'], ['sparring', '🤜 Sparring'], ['grading', '🥋 Gradings'], ['training', '💪 Training'], ['event', '🎉 Events'], ['promo', '📣 Promo'], ['other', 'Other']]
-const FILTERS = [['inbox', '📥 To sort'], ['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Hidden'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
+const FILTERS = [['inbox', '📥 To sort'], ['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['nosocials', '🚫 Not for socials'], ['binned', 'Hidden'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
 const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0, -1).join('/') || '/' }
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown')
@@ -91,7 +91,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   }
   useEffect(() => { if (['unchecked', 'nofaces'].includes(filter) && !scan) scanLeft().then(left => setScan({ done: 0, left, running: false })).catch(() => {}) }, [filter])
 
-  const usable = it => it.status === 'checked' && it.consent_ok && (it.student_ids || []).every(id => students[id]?.media_restriction === 'Yes')
+  const cleared = it => it.status === 'checked' && it.consent_ok && (it.student_ids || []).every(id => students[id]?.media_restriction === 'Yes')
+  const usable = it => cleared(it) && !it.no_socials          // 🚫 Not for socials: never in a post
 
   async function loadStatus() {
     try { setConn(await dbx('status')) } catch (e) { setConn({ error: e.message }) }
@@ -106,7 +107,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     const f = folderView && showBin ? 'binned' : folderView || picked.length ? 'all' : filter        // an opened folder shows all its files
     if (f === 'unchecked') q = q.eq('status', 'unchecked')
     if (f === 'nofaces') q = q.eq('status', 'unchecked').eq('kind', 'photo').eq('face_count', 0)
-    if (f === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true)
+    if (f === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true).eq('no_socials', false)
+    if (f === 'nosocials') q = q.eq('no_socials', true).neq('status', 'binned')
     if (f === 'blocked') q = q.eq('status', 'checked').eq('consent_ok', false)
     if (f === 'binned') q = q.eq('status', 'binned')
     if (f === 'all') q = q.neq('status', 'binned')
@@ -192,6 +194,20 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     setSelected(new Set()); setAnchor(null)
     if (!left && total > done.size) await loadItems(page, Math.min(start.current, Math.max(0, total - done.size - PAGE)))   // whole page hidden: bring in the next ones
     setHid({ rows: rows.filter(i => done.has(i.id)), yes })
+  }
+  // 🚫 Not for socials: stays in the Library and can be tagged, but never suggested or approved for a post
+  async function setNoSocials(ids, yes) {
+    const { data, error } = await supabase.from('media_items').update({ no_socials: yes }).in('id', ids).select('id')
+    const done = new Set((data || []).map(d => d.id))
+    if (error || done.size < ids.length) alert('Not saved: ' + (error?.message || `${ids.length - done.size} of ${ids.length} weren’t changed`))
+    if (!done.size) return
+    setItems(list => (list || []).map(i => done.has(i.id) ? { ...i, no_socials: yes } : i))
+    setViewing(v => v && done.has(v.id) ? { ...v, no_socials: yes } : v)
+    setSelected(new Set())
+    if (yes) {
+      const { data: posts } = await supabase.from('marketing_posts').select('title, post_date').overlaps('media_item_ids', [...done])
+      if (posts?.length) alert(`🚫 Marked. It’s already in ${posts.length === 1 ? 'a post' : posts.length + ' posts'} — take it out there:\n\n${posts.map(p => `• ${fmtDate(p.post_date)} ${p.title || ''}`).join('\n')}`)
+    }
   }
   async function undoHide() {
     const { rows } = hid
@@ -318,6 +334,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           <button className="btn btn-sm" onClick={() => setTagFor([...selected])}>👤 Tag people</button>
           <button className="btn btn-sm" onClick={() => markNoOne([...selected])}>🙈 No one recognisable</button>
           <button className="btn btn-sm" onClick={() => setSortFor([...selected])}>🏷 Sort</button>
+          {(() => { const all = (items || []).filter(i => selected.has(i.id)).every(i => i.no_socials)
+            return <button className="btn btn-sm" onClick={() => setNoSocials([...selected], !all)}>{all ? '✓ OK for socials' : '🚫 Not for socials'}</button> })()}
           {filter === 'binned' || (folderView && showBin) ? <button className="btn btn-sm" onClick={() => bin([...selected], false)}>Restore</button>
             : <button className="btn btn-sm" onClick={() => bin([...selected], true)}>🗑 Hide</button>}
           <button className="btn btn-sm" onClick={() => { setSelected(new Set()); setAnchor(null); setRangeMode(false) }}>Untick</button>
@@ -346,7 +364,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 6 }}>
               {list.map(it => {
-                const on = selected.has(it.id), ok = usable(it)
+                const on = selected.has(it.id), ok = cleared(it)
                 return (
                   <div key={it.id} style={{ position: 'relative', aspectRatio: '1', borderRadius: 8, overflow: 'hidden', background: 'var(--bg-secondary)', outline: on ? '3px solid #EC4899' : 'none', cursor: 'pointer' }}
                     onClick={e => {
@@ -360,6 +378,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                     {it.kind === 'video' && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 14 }}>▶️</span>}
                     {it.status === 'unchecked' && it.face_count != null && it.face_count >= 0 && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 11, background: 'rgba(0,0,0,0.6)', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{it.face_count ? `👤 ${it.face_count}` : 'no faces'}</span>}
                     {it.status === 'checked' && <span style={{ position: 'absolute', bottom: 4, right: 4, fontSize: 12, background: ok ? '#1D9E75' : '#E24B4A', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{ok ? '✓' : '⚠'}</span>}
+                    {it.no_socials && <span title="Not for socials" style={{ position: 'absolute', top: 4, right: 4, fontSize: 13, background: 'rgba(0,0,0,0.6)', borderRadius: 10, padding: '0 4px' }}>🚫</span>}
                     <button onClick={e => { e.stopPropagation(); tick(it, e.shiftKey || rangeMode) }}
                       style={{ position: 'absolute', top: 4, left: 4, width: 28, height: 28, borderRadius: 14, border: '2px solid #fff', background: on ? '#EC4899' : 'rgba(0,0,0,0.35)', color: '#fff', fontSize: 14, padding: 0 }}>{on ? '✓' : ''}</button>
                   </div>
@@ -408,7 +427,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                   <span key={s.id} style={{ marginRight: 8, color: s.media_restriction === 'Yes' ? '#1D9E75' : '#E24B4A' }}>{postName(s)} {s.media_restriction === 'Yes' ? '✓' : '⚠ no consent'}</span>
                 ))}
             </div>
-            {viewing.status === 'checked' && !usable(viewing) && (() => {
+            {viewing.no_socials && <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>🚫 Not for socials — kept in the Library, never used in a post.</div>}
+            {viewing.status === 'checked' && !cleared(viewing) && (() => {
               const tagged = viewing.student_ids || []
               const noConsent = tagged.map(id => students[id]).filter(s => s && s.media_restriction !== 'Yes')
               const unknown = tagged.filter(id => !students[id]).length
@@ -425,9 +445,10 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
               {usable(viewing) && viewing.kind === 'photo' && viewing.big && (
                 <button className="btn btn-sm btn-primary" onClick={() => { onUseInGraphic(viewing.big, (viewing.student_ids || []).map(id => students[id]).filter(Boolean).map(postName)); setViewing(null) }}>🎨 Use in graphic</button>
               )}
-              {usable(viewing) && <button className="btn btn-sm" onClick={async () => { try { window.open((await dbx('link', { path: viewing.path })).url, '_blank') } catch (e) { alert(e.message) } }}>⬇ Original</button>}
+              {cleared(viewing) && <button className="btn btn-sm" onClick={async () => { try { window.open((await dbx('link', { path: viewing.path })).url, '_blank') } catch (e) { alert(e.message) } }}>⬇ Original</button>}
               {viewing.kind === 'video' && <button className="btn btn-sm" onClick={() => setBoutFor(viewing)}>🥊 Add to athlete’s Fights</button>}
               {viewing.kind === 'video' && <button className="btn btn-sm" onClick={() => setOppFor(viewing)}>👤 Add to Opponents</button>}
+              <button className="btn btn-sm" onClick={() => setNoSocials([viewing.id], !viewing.no_socials)}>{viewing.no_socials ? '✓ OK for socials' : '🚫 Not for socials'}</button>
               <button className="btn btn-sm" onClick={() => { bin([viewing.id], viewing.status !== 'binned'); setViewing(null) }}>{viewing.status === 'binned' ? 'Restore' : '🗑 Hide'}</button>
             </div>
           </div>

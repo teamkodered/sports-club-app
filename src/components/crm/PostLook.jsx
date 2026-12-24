@@ -20,7 +20,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
   const options = post.media_options || []
   const chosen = post.media_item_ids || []
   const ids = [...new Set([...options, ...chosen])]
-  const usable = it => it && it.status === 'checked' && it.consent_ok && (it.student_ids || []).every(id => students[id]?.media_restriction === 'Yes')
+  const usable = it => it && !it.no_socials && it.status === 'checked' && it.consent_ok && (it.student_ids || []).every(id => students[id]?.media_restriction === 'Yes')
 
   async function loadItems() {
     if (!ids.length) return
@@ -79,7 +79,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
             : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 24 }}>{it?.kind === 'video' ? '🎬' : '🖼'}</div>}
           {it?.kind === 'video' && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 14 }}>▶️</span>}
           {it && <span style={{ position: 'absolute', bottom: 4, right: 4, fontSize: 11, background: usable(it) ? '#1D9E75' : it.status === 'checked' ? '#E24B4A' : '#EF9F27', color: '#fff', borderRadius: 10, padding: '0 6px' }}>
-            {usable(it) ? '✓' : it.status === 'checked' ? '⚠' : 'check'}</span>}
+            {usable(it) ? '✓' : it.no_socials ? '🚫' : it.status === 'checked' ? '⚠' : 'check'}</span>}
           {on && <span style={{ position: 'absolute', top: 4, left: 4, fontSize: 11, fontWeight: 700, background: '#1D9E75', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{chosen.indexOf(id) + 1}</span>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>{label}{it?.taken_at ? ` · ${fmtDate(it.taken_at)}` : ''}</div>
@@ -101,7 +101,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
       </div>
       <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
         {chosen.filter(id => !options.includes(id)).map(id => <Tile key={id} id={id} label="Chosen" />)}
-        {options.map((id, n) => <Tile key={id} id={id} label={`Option ${n + 1}`} />)}
+        {options.filter(id => !items[id]?.no_socials || chosen.includes(id)).map((id, n) => <Tile key={id} id={id} label={`Option ${n + 1}`} />)}
         <div style={{ width: 104, flexShrink: 0 }}>
           <div onClick={() => onGraphic()} style={{ width: 104, height: 104, borderRadius: 8, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, background: 'var(--bg-secondary)', outline: post.use_graphic ? '3px solid #1D9E75' : 'none', fontSize: 13, textAlign: 'center' }}>
             <span style={{ fontSize: 26 }}>🎨</span>Branded graphic
@@ -141,11 +141,12 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
                   <span key={s.id} style={{ marginRight: 8, color: s.media_restriction === 'Yes' ? '#1D9E75' : '#E24B4A' }}>{postName(s)} {s.media_restriction === 'Yes' ? '✓' : '⚠ no consent'}</span>
                 ))}
             </div>
-            {viewing.status === 'checked' && !usable(viewing) && <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>⚠ Can’t be used — someone tagged hasn’t got media consent. Press 🔄 New options for others.</div>}
+            {viewing.no_socials ? <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>🚫 Marked Not for socials — it can’t go in a post.</div>
+              : viewing.status === 'checked' && !usable(viewing) && <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>⚠ Can’t be used — someone tagged hasn’t got media consent. Press 🔄 New options for others.</div>}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
               <button className="btn btn-sm" onClick={() => setTagFor(viewing)}>👤 Tag people</button>
               <button className="btn btn-sm" onClick={() => patchItem(viewing, { no_one_identifiable: true, student_ids: [] })}>🙈 No one recognisable</button>
-              {!approved && <button className="btn btn-sm btn-primary" onClick={() => { choose(viewing.id); setViewing(null) }}>{chosen.includes(viewing.id) ? 'Remove from post' : '➕ Add to post'}</button>}
+              {!approved && (!viewing.no_socials || chosen.includes(viewing.id)) && <button className="btn btn-sm btn-primary" onClick={() => { choose(viewing.id); setViewing(null) }}>{chosen.includes(viewing.id) ? 'Remove from post' : '➕ Add to post'}</button>}
             </div>
           </div>
         </div>
