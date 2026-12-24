@@ -4,6 +4,7 @@ import { postName } from '../../lib/postIdeas.js'
 import BoutsMatcher, { linkBout, linkOrAddBout, PickAthlete, buildMatcher, OpponentPicker } from './BoutsMatcher.jsx'
 import { scanBatch } from '../../lib/faceScan.js'
 import SortInbox from './SortInbox.jsx'
+import BoutResult, { saveResult, resultLabel } from './BoutResult.jsx'
 
 // 📚 Media library: the club's Dropbox photos and videos, browsed and checked here.
 // Nothing is copied or changed in Dropbox -- previews come from Dropbox when you look.
@@ -23,7 +24,7 @@ export async function dbx(action, body = {}) {
 const PAGE = 60
 const DISCIPLINES = [['KR', 'KR kickboxing', '#FF3B3B'], ['KRBA', 'KRBA boxing', '#2F9BFF'], ['PKA', 'PKA', '#FFD400'], ['F2F', 'F2F', '#39FF88']]
 const CATEGORIES = [['fight', '🥊 Fights / comps'], ['sparring', '🤜 Sparring'], ['grading', '🥋 Gradings'], ['training', '💪 Training'], ['event', '🎉 Events'], ['promo', '📣 Promo'], ['other', 'Other']]
-const FILTERS = [['inbox', '📥 To sort'], ['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['nosocials', '🚫 Not for socials'], ['shared', '👤 Shared'], ['binned', 'Hidden'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
+const FILTERS = [['inbox', '📥 To sort'], ['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['tomark', '🏆 Bouts to mark'], ['won', '🏆 Won'], ['nosocials', '🚫 Not for socials'], ['shared', '👤 Shared'], ['binned', 'Hidden'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
 const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0, -1).join('/') || '/' }
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown')
@@ -109,6 +110,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     if (f === 'nofaces') q = q.eq('status', 'unchecked').eq('kind', 'photo').eq('face_count', 0)
     if (f === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true).eq('no_socials', false)
     if (f === 'nosocials') q = q.eq('no_socials', true).neq('status', 'binned')
+    if (f === 'tomark') q = q.eq('kind', 'video').eq('category', 'fight').is('bout_result', null).neq('status', 'binned')
+    if (f === 'won') q = q.eq('bout_result', 'win').neq('status', 'binned')
     if (f === 'shared') q = q.not('shared_with', 'is', null)
     if (f === 'blocked') q = q.eq('status', 'checked').eq('consent_ok', false)
     if (f === 'binned') q = q.eq('status', 'binned')
@@ -195,6 +198,12 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     setSelected(new Set()); setAnchor(null)
     if (!left && total > done.size) await loadItems(page, Math.min(start.current, Math.max(0, total - done.size - PAGE)))   // whole page hidden: bring in the next ones
     setHid({ rows: rows.filter(i => done.has(i.id)), yes })
+  }
+  // 🏆 bout result saved: show it straight away, on the tile and in the open clip
+  function gotResult(rows) {
+    const by = Object.fromEntries(rows.map(r => [r.id, r]))
+    setItems(list => (list || []).map(i => by[i.id] ? { ...i, ...by[i.id] } : i))
+    setViewing(v => v && by[v.id] ? { ...v, ...by[v.id] } : v)
   }
   // 🚫 Not for socials: stays in the Library and can be tagged, but never suggested or approved for a post
   async function setNoSocials(ids, yes) {
@@ -353,6 +362,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           <button className="btn btn-sm" onClick={() => setSortFor([...selected])}>🏷 Sort</button>
           {(() => { const all = (items || []).filter(i => selected.has(i.id)).every(i => i.no_socials)
             return <button className="btn btn-sm" onClick={() => setNoSocials([...selected], !all)}>{all ? '✓ OK for socials' : '🚫 Not for socials'}</button> })()}
+          {(() => { const picks = (items || []).filter(i => selected.has(i.id)), bouts = picks.length > 0 && picks.every(i => i.kind === 'video' && i.category === 'fight')
+            return bouts && [['win', '🏆 Won'], ['loss', 'Lost']].map(([k, l]) => <button key={k} className="btn btn-sm" onClick={async () => { gotResult(await saveResult(picks.map(i => i.id), { bout_result: k, ...(k === 'loss' ? { win_at: null } : {}) })); setSelected(new Set()) }}>{l}</button>) })()}
           {filter === 'binned' || (folderView && showBin) ? <button className="btn btn-sm" onClick={() => bin([...selected], false)}>Restore</button>
             : <button className="btn btn-sm" onClick={() => bin([...selected], true)}>🗑 Hide</button>}
           <button className="btn btn-sm" onClick={() => { setSelected(new Set()); setAnchor(null); setRangeMode(false) }}>Untick</button>
@@ -396,6 +407,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                     {it.status === 'unchecked' && it.face_count != null && it.face_count >= 0 && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 11, background: 'rgba(0,0,0,0.6)', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{it.face_count ? `👤 ${it.face_count}` : 'no faces'}</span>}
                     {it.status === 'checked' && <span style={{ position: 'absolute', bottom: 4, right: 4, fontSize: 12, background: ok ? '#1D9E75' : '#E24B4A', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{ok ? '✓' : '⚠'}</span>}
                     {it.shared_with && <span title="Shared with the athlete" style={{ position: 'absolute', top: it.no_socials ? 30 : 4, right: 4, fontSize: 13, background: '#185fa5', borderRadius: 10, padding: '0 4px' }}>👤</span>}
+                    {it.bout_result && <span title={resultLabel(it.bout_result)[1]} style={{ position: 'absolute', bottom: 4, left: it.kind === 'video' ? 28 : 4, fontSize: 11, fontWeight: 700, background: resultLabel(it.bout_result)[2], color: '#fff', borderRadius: 10, padding: '0 6px' }}>{it.bout_result === 'win' ? '🏆' : it.bout_result === 'loss' ? 'Lost' : '?'}</span>}
                     {it.no_socials && <span title="Not for socials" style={{ position: 'absolute', top: 4, right: 4, fontSize: 13, background: 'rgba(0,0,0,0.6)', borderRadius: 10, padding: '0 4px' }}>🚫</span>}
                     <button onClick={e => { e.stopPropagation(); tick(it, e.shiftKey || rangeMode) }}
                       style={{ position: 'absolute', top: 4, left: 4, width: 28, height: 28, borderRadius: 14, border: '2px solid #fff', background: on ? '#EC4899' : 'rgba(0,0,0,0.35)', color: '#fff', fontSize: 14, padding: 0 }}>{on ? '✓' : ''}</button>
@@ -430,7 +442,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
               <button className="btn btn-sm" onClick={() => setViewing(null)}>✕</button>
             </div>
             {viewing.loadError ? <div style={{ padding: 20, color: '#E24B4A' }}>{viewing.loadError}</div>
-              : viewing.kind === 'video' ? (viewing.video ? <video src={viewing.video} controls playsInline style={{ width: '100%', maxHeight: '60vh', borderRadius: 8, background: '#000' }} /> : <div style={{ padding: 40, textAlign: 'center' }}>Loading video…</div>)
+              : viewing.kind === 'video' ? (viewing.video ? <video data-bout src={viewing.video} controls playsInline style={{ width: '100%', maxHeight: '60vh', borderRadius: 8, background: '#000' }} /> : <div style={{ padding: 40, textAlign: 'center' }}>Loading video…</div>)
               : (viewing.big || thumbs[viewing.path]) ? <img src={viewing.big || thumbs[viewing.path]} alt="" style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: 8, background: '#000' }} />
               : <div style={{ padding: 40, textAlign: 'center' }}>Loading…</div>}
             <div style={{ fontSize: 14, marginTop: 8 }}>
@@ -457,6 +469,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
               ].filter(Boolean).join(' · ')
               return <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>⚠ Can’t be used — {why || 'consent was changed since it was tagged; it updates the next time the tags are edited'}</div>
             })()}
+            <BoutResult item={viewing} onSaved={row => gotResult([row])} />
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
               <button className="btn btn-sm" onClick={() => setTagFor([viewing.id])}>👤 Tag people</button>
               <button className="btn btn-sm" onClick={() => markNoOne([viewing.id])}>🙈 No one recognisable</button>

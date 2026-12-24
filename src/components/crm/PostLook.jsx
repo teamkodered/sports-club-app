@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
 import { suggestMedia } from '../../lib/postMedia.js'
 import { dbx, TagPeople } from './MediaLibrary.jsx'
+import BoutResult from './BoutResult.jsx'
 
 // The "look" of a calendar post: 2 Library options + a branded graphic. Admin picks one,
 // checks consent on it, then approves. The database refuses approval if the consent check fails.
@@ -20,7 +21,12 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
   const options = post.media_options || []
   const chosen = post.media_item_ids || []
   const ids = [...new Set([...options, ...chosen])]
-  const usable = it => it && !it.no_socials && it.status === 'checked' && it.consent_ok && (it.student_ids || []).every(id => students[id]?.media_restriction === 'Yes')
+  // 🏆 Reels: no lost bouts, and TKR / KRBA bouts must be marked as won (the database checks this too)
+  const boutStop = it => !it || post.format !== 'reel' ? null
+    : it.bout_result === 'loss' ? 'Lost bout: it can’t go in a reel.'
+    : ['KR', 'KRBA'].includes(post.brand) && it.category === 'fight' && it.bout_result !== 'win' ? 'Mark this bout as won before it goes in a reel.' : null
+  const usable = it => cleared(it) && !boutStop(it)
+  const cleared = it => it && !it.no_socials && it.status === 'checked' && it.consent_ok && (it.student_ids || []).every(id => students[id]?.media_restriction === 'Yes')
 
   async function loadItems() {
     if (!ids.length) return
@@ -79,7 +85,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
             : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 24 }}>{it?.kind === 'video' ? '🎬' : '🖼'}</div>}
           {it?.kind === 'video' && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 14 }}>▶️</span>}
           {it && <span style={{ position: 'absolute', bottom: 4, right: 4, fontSize: 11, background: usable(it) ? '#1D9E75' : it.status === 'checked' ? '#E24B4A' : '#EF9F27', color: '#fff', borderRadius: 10, padding: '0 6px' }}>
-            {usable(it) ? '✓' : it.no_socials ? '🚫' : it.status === 'checked' ? '⚠' : 'check'}</span>}
+            {usable(it) ? '✓' : it.no_socials ? '🚫' : cleared(it) && boutStop(it) ? '🏆?' : it.status === 'checked' ? '⚠' : 'check'}</span>}
           {on && <span style={{ position: 'absolute', top: 4, left: 4, fontSize: 11, fontWeight: 700, background: '#1D9E75', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{chosen.indexOf(id) + 1}</span>}
         </div>
         <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>{label}{it?.taken_at ? ` · ${fmtDate(it.taken_at)}` : ''}</div>
@@ -116,7 +122,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
           <button className="btn btn-sm btn-primary" disabled={!chosenOk} title={chosenOk ? '' : 'Check consent on the chosen media first'}
             onClick={() => onPatch({ look_status: 'approved' })}>✓ Approve look</button>
         )}
-        {post.look_status === 'chosen' && !chosenOk && <span style={{ fontSize: 12, color: '#EF9F27', alignSelf: 'center' }}>Open the chosen media and check who’s in it before approving.</span>}
+        {post.look_status === 'chosen' && !chosenOk && <span style={{ fontSize: 12, color: '#EF9F27', alignSelf: 'center' }}>{chosen.some(id => cleared(items[id]) && boutStop(items[id])) ? 'A bout in this reel isn’t marked as won yet. Open it to mark it.' : 'Open the chosen media and check who’s in it before approving.'}</span>}
         {approved && <button className="btn btn-sm" onClick={() => onPatch({ look_status: 'chosen' })}>Undo approval</button>}
         {approved && chosen.map(id => items[id] && (
           <button key={id} className="btn btn-sm" onClick={async () => { try { window.open((await dbx('link', { path: items[id].path })).url, '_blank') } catch (e) { alert(e.message) } }}>⬇ Download</button>
@@ -131,7 +137,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
               <button className="btn btn-sm" onClick={() => setViewing(null)}>✕</button>
             </div>
             {viewing.loadError ? <div style={{ padding: 20, color: '#E24B4A' }}>{viewing.loadError}</div>
-              : viewing.kind === 'video' ? (viewing.video ? <video src={viewing.video} controls muted playsInline style={{ width: '100%', maxHeight: '60vh', borderRadius: 8, background: '#000' }} /> : <div style={{ padding: 40, textAlign: 'center' }}>Loading video…</div>)
+              : viewing.kind === 'video' ? (viewing.video ? <video data-bout src={viewing.video} controls muted playsInline style={{ width: '100%', maxHeight: '60vh', borderRadius: 8, background: '#000' }} /> : <div style={{ padding: 40, textAlign: 'center' }}>Loading video…</div>)
               : (viewing.big || thumbs[viewing.path]) ? <img src={viewing.big || thumbs[viewing.path]} alt="" style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: 8, background: '#000' }} />
               : <div style={{ padding: 40, textAlign: 'center' }}>Loading…</div>}
             <div style={{ fontSize: 14, marginTop: 8 }}>
@@ -142,7 +148,9 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
                 ))}
             </div>
             {viewing.no_socials ? <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>🚫 Marked Not for socials — it can’t go in a post.</div>
-              : viewing.status === 'checked' && !usable(viewing) && <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>⚠ Can’t be used — someone tagged hasn’t got media consent. Press 🔄 New options for others.</div>}
+              : viewing.status === 'checked' && !cleared(viewing) && <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>⚠ Can’t be used — someone tagged hasn’t got media consent. Press 🔄 New options for others.</div>}
+            {boutStop(viewing) && <div style={{ fontSize: 13, color: '#EF9F27', marginTop: 4 }}>🏆 {boutStop(viewing)}</div>}
+            <BoutResult item={viewing} onSaved={row => { setItems(m => ({ ...m, [row.id]: { ...m[row.id], ...row } })); setViewing(v => v?.id === row.id ? { ...v, ...row } : v) }} />
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
               <button className="btn btn-sm" onClick={() => setTagFor(viewing)}>👤 Tag people</button>
               <button className="btn btn-sm" onClick={() => patchItem(viewing, { no_one_identifiable: true, student_ids: [] })}>🙈 No one recognisable</button>

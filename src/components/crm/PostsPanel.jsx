@@ -7,6 +7,8 @@ import MediaLibrary, { libPerson } from './MediaLibrary.jsx'
 import PostLook from './PostLook.jsx'
 import PostPreview from './PostPreview.jsx'
 import IdeaCard from './IdeaCard.jsx'
+import PostPlanner from './PostPlanner.jsx'
+import { CLUBS } from '../../lib/yearPlan.js'
 
 // 📸 Admin: post ideas from real club events, a content calendar, and photos coaches send in.
 const CHANNELS = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['website', 'Website'], ['tiktok', 'TikTok']]
@@ -20,7 +22,12 @@ function copyText(t) {
 }
 
 export default function PostsPanel() {
-  const [view, setView] = useState(() => /[?&](dropbox|media|folder)=/.test(window.location.search) ? 'library' : 'ideas')
+  const [view, setView] = useState(() => /[?&](dropbox|media|folder)=/.test(window.location.search) ? 'library' : 'planner')
+  // which club's posts are on screen (PKA first); remembered on this device
+  const [club, setClubState] = useState(() => { try { return localStorage.getItem('kc_posts_club') || 'PKA' } catch { return 'PKA' } })
+  const setClub = c => { setClubState(c); try { localStorage.setItem('kc_posts_club', c) } catch { /* fine */ } }
+  const inClub = brand => club === 'ALL' || brand === club
+  const [openPost, setOpenPost] = useState(null)
   const [missingSql, setMissingSql] = useState(false)
   const [days, setDays] = useState(30)
   const [ideas, setIdeas] = useState(null)
@@ -82,10 +89,22 @@ export default function PostsPanel() {
     setIdeas(list => list.map(i => i.key === idea.key ? { ...i, planned: true } : i))
   }
   async function addPost(extra = {}) {
-    const { data, error } = await supabase.from('marketing_posts').insert({ title: 'New post', post_date: iso(new Date()), brand: 'KR', ...extra }).select()
+    const { data, error } = await supabase.from('marketing_posts').insert({ title: 'New post', post_date: iso(new Date()), brand: club === 'ALL' ? 'KR' : club, ...extra }).select()
     if (error || !data?.length) return alert('Could not add: ' + (error?.message || 'no permission'))
     setPosts(p => [...p, data[0]].sort((a, b) => a.post_date.localeCompare(b.post_date)))
     setView('calendar'); setOpenCap(data[0].id)
+  }
+  // suggestions from the year plan; ones already there are left alone
+  async function addPlanned(rows) {
+    const { data, error } = await supabase.from('marketing_posts').upsert(rows, { onConflict: 'idea_key', ignoreDuplicates: true }).select()
+    if (error) return alert('Could not add: ' + error.message)
+    if ((data || []).length < rows.length) loadPosts()
+    else setPosts(p => [...p, ...data].sort((a, b) => a.post_date.localeCompare(b.post_date)))
+  }
+  async function newPost(brand, post_date) {
+    const { data, error } = await supabase.from('marketing_posts').insert({ title: 'New post', post_date, brand }).select()
+    if (error || !data?.length) return alert('Could not add: ' + (error?.message || 'no permission'))
+    setPosts(p => [...p, data[0]].sort((a, b) => a.post_date.localeCompare(b.post_date))); setOpenPost(data[0].id)
   }
   async function updatePost(id, patch) {
     setPosts(p => p.map(x => x.id === id ? { ...x, ...patch } : x))
@@ -112,9 +131,9 @@ export default function PostsPanel() {
   const weeks = useMemo(() => {
     const cutoff = iso(new Date(Date.now() - 28 * 864e5))
     const g = {}
-    posts.filter(p => p.post_date >= cutoff).forEach(p => { (g[mondayOf(p.post_date)] ||= []).push(p) })
+    posts.filter(p => p.post_date >= cutoff && inClub(p.brand)).forEach(p => { (g[mondayOf(p.post_date)] ||= []).push(p) })
     return Object.entries(g).sort(([a], [b]) => a.localeCompare(b))
-  }, [posts])
+  }, [posts, club])
   const thisMonday = mondayOf(iso(new Date()))
 
   if (missingSql) return (
@@ -125,18 +144,71 @@ export default function PostsPanel() {
   )
 
   const newMoments = moments.filter(m => m.status === 'new').length
-  const shownIdeas = (ideas || []).filter(i => showPlanned || !i.planned)
+  const shownIdeas = (ideas || []).filter(i => (showPlanned || !i.planned) && inClub(i.brand))
+  const otherIdeas = (ideas || []).filter(i => (showPlanned || !i.planned) && !inClub(i.brand)).length
+
+  const postCard = p => (
+    <div key={p.id} className="card" style={{ padding: 12, marginBottom: 8, borderLeft: `4px solid ${BRANDS[p.brand]?.colour || '#888'}`, opacity: p.status === 'skipped' ? 0.5 : 1 }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <select aria-label="Type of post" value={p.format || 'post'} onChange={e => updatePost(p.id, { format: e.target.value })} style={{ fontSize: 14 }}>
+          <option value="post">Post</option><option value="story">Story</option><option value="reel">Reel</option>
+        </select>
+        <input type="date" value={p.post_date} onChange={e => e.target.value && updatePost(p.id, { post_date: e.target.value })} style={{ fontSize: 14 }} />
+        <input value={p.title} onChange={e => setPosts(l => l.map(x => x.id === p.id ? { ...x, title: e.target.value } : x))}
+          onBlur={e => updatePost(p.id, { title: e.target.value.trim() || 'Post' })} style={{ flex: 1, minWidth: 160, fontSize: 15, fontWeight: 600 }} />
+        <span className={`badge ${p.status === 'posted' ? 'badge-green' : p.status === 'skipped' ? 'badge-gray' : 'badge-amber'}`} style={{ fontSize: 11 }}>
+          {p.status === 'posted' ? 'Posted' : p.status === 'skipped' ? 'Skipped' : 'Planned'}
+        </span>
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+        {CHANNELS.map(([k, l]) => {
+          const on = p.channels?.includes(k)
+          return <button key={k} className="btn btn-sm" onClick={() => toggleChannel(p, k)}
+            style={{ background: on ? '#1D9E75' : 'transparent', color: on ? '#fff' : 'var(--text)', borderColor: on ? '#1D9E75' : 'var(--border-strong)' }}>{on ? '✓ ' : ''}{l}</button>
+        })}
+      </div>
+      {openCap === p.id && (
+        <textarea rows={6} defaultValue={p.caption || ''} placeholder="Caption…" onBlur={e => updatePost(p.id, { caption: e.target.value })}
+          style={{ width: '100%', fontSize: 14, marginTop: 8, resize: 'vertical' }} />
+      )}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+        <button className="btn btn-sm" onClick={() => setOpenCap(openCap === p.id ? null : p.id)}>{openCap === p.id ? 'Done' : '📝 Caption'}</button>
+        {p.caption && <button className="btn btn-sm" onClick={() => { copyText(p.caption); flash(p.id) }}>{copied === p.id ? '✓ Copied' : 'Copy caption'}</button>}
+        <button className="btn btn-sm" onClick={() => setPreview({ ...p, headline: p.title, showNames: false })}>👁 Preview</button>
+        <button className="btn btn-sm" onClick={() => setGraphic({ brand: p.brand || 'KR', headline: p.title, showNames: false })}>🎨 Graphic</button>
+        {p.status !== 'posted' && <button className="btn btn-sm" onClick={() => updatePost(p.id, { status: p.status === 'skipped' ? 'planned' : 'skipped' })}>{p.status === 'skipped' ? 'Un-skip' : 'Skip'}</button>}
+        <button className="btn btn-sm btn-danger" onClick={() => deletePost(p)}>Delete</button>
+      </div>
+      {p.notes && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 6, whiteSpace: 'pre-wrap' }}>{p.notes}</div>}
+      {p.status !== 'skipped' && 'look_status' in p && (
+        <PostLook post={p} students={students} onPatch={patch => updatePost(p.id, patch)}
+          onGraphic={() => setGraphic({ brand: p.brand || 'KR', headline: p.title, showNames: false })} />
+      )}
+    </div>
+  )
+  const opened = openPost && posts.find(p => p.id === openPost)
 
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 8 }}>📸 Posts</div>
-        {[['ideas', '💡 Ideas'], ['calendar', '📅 Calendar'], ['moments', `📷 Moments${newMoments ? ` (${newMoments})` : ''}`], ['library', '📚 Library']].map(([k, l]) => (
+        {[['planner', '🗓 Planner'], ['ideas', '💡 Ideas'], ['calendar', '📅 Calendar'], ['moments', `📷 Moments${newMoments ? ` (${newMoments})` : ''}`], ['library', '📚 Library']].map(([k, l]) => (
           <button key={k} className={`btn btn-sm${view === k ? ' btn-primary' : ''}`} onClick={() => setView(k)}>{l}</button>
         ))}
         <div style={{ flex: 1 }} />
         <button className="btn btn-sm" onClick={() => setGraphic({})}>🎨 Blank graphic</button>
       </div>
+
+      {['planner', 'ideas', 'calendar'].includes(view) && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+          {[...CLUBS, ['ALL', 'All clubs']].map(([k, l]) => (
+            <button key={k} className="btn" onClick={() => setClub(k)} aria-pressed={club === k}
+              style={{ fontWeight: 700, borderBottom: `4px solid ${k === 'ALL' ? '#888' : BRANDS[k].colour}`, opacity: club === k ? 1 : 0.6, background: club === k ? 'var(--bg-secondary)' : 'transparent' }}>{l}</button>
+          ))}
+        </div>
+      )}
+
+      {view === 'planner' && <PostPlanner club={club} posts={posts} ideas={ideas} onAdd={addPlanned} onOpen={setOpenPost} onNew={newPost} />}
 
       {view === 'ideas' && (
         <div>
@@ -151,6 +223,7 @@ export default function PostsPanel() {
             Photos and videos only ever show people with media consent. Anyone without it is named as first name + initial only; under-18s always first name + initial. Ages, venues and schools are never added. Tap an idea to open it.
           </div>
           {ideas === null && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Finding things to post…</div>}
+          {otherIdeas > 0 && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 10 }}>{otherIdeas} more under the other clubs. <button className="btn btn-sm" onClick={() => setClub('ALL')}>Show all clubs</button></div>}
           {ideas && shownIdeas.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing new in this period. Try a longer period, or add your own post in the Calendar.</div>}
           {shownIdeas.filter(i => i.type !== 'plan').map(i => (
             <IdeaCard key={i.key} i={i} students={students} onFreq={() => cycleFreq(i)} copied={copied === i.key}
@@ -186,42 +259,7 @@ export default function PostsPanel() {
               <div style={{ fontSize: 13, fontWeight: 700, color: wk === thisMonday ? '#EC4899' : 'var(--text-secondary)', margin: '4px 0 6px' }}>
                 {wk === thisMonday ? 'This week' : `Week of ${fmt(wk)}`}
               </div>
-              {list.map(p => (
-                <div key={p.id} className="card" style={{ padding: 12, marginBottom: 8, borderLeft: `4px solid ${BRANDS[p.brand]?.colour || '#888'}`, opacity: p.status === 'skipped' ? 0.5 : 1 }}>
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                    <input type="date" value={p.post_date} onChange={e => e.target.value && updatePost(p.id, { post_date: e.target.value })} style={{ fontSize: 14 }} />
-                    <input value={p.title} onChange={e => setPosts(l => l.map(x => x.id === p.id ? { ...x, title: e.target.value } : x))}
-                      onBlur={e => updatePost(p.id, { title: e.target.value.trim() || 'Post' })} style={{ flex: 1, minWidth: 160, fontSize: 15, fontWeight: 600 }} />
-                    <span className={`badge ${p.status === 'posted' ? 'badge-green' : p.status === 'skipped' ? 'badge-gray' : 'badge-amber'}`} style={{ fontSize: 11 }}>
-                      {p.status === 'posted' ? 'Posted' : p.status === 'skipped' ? 'Skipped' : 'Planned'}
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                    {CHANNELS.map(([k, l]) => {
-                      const on = p.channels?.includes(k)
-                      return <button key={k} className="btn btn-sm" onClick={() => toggleChannel(p, k)}
-                        style={{ background: on ? '#1D9E75' : 'transparent', color: on ? '#fff' : 'var(--text)', borderColor: on ? '#1D9E75' : 'var(--border-strong)' }}>{on ? '✓ ' : ''}{l}</button>
-                    })}
-                  </div>
-                  {openCap === p.id && (
-                    <textarea rows={6} defaultValue={p.caption || ''} placeholder="Caption…" onBlur={e => updatePost(p.id, { caption: e.target.value })}
-                      style={{ width: '100%', fontSize: 14, marginTop: 8, resize: 'vertical' }} />
-                  )}
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                    <button className="btn btn-sm" onClick={() => setOpenCap(openCap === p.id ? null : p.id)}>{openCap === p.id ? 'Done' : '📝 Caption'}</button>
-                    {p.caption && <button className="btn btn-sm" onClick={() => { copyText(p.caption); flash(p.id) }}>{copied === p.id ? '✓ Copied' : 'Copy caption'}</button>}
-                    <button className="btn btn-sm" onClick={() => setPreview({ ...p, headline: p.title, showNames: false })}>👁 Preview</button>
-                    <button className="btn btn-sm" onClick={() => setGraphic({ brand: p.brand || 'KR', headline: p.title, showNames: false })}>🎨 Graphic</button>
-                    {p.status !== 'posted' && <button className="btn btn-sm" onClick={() => updatePost(p.id, { status: p.status === 'skipped' ? 'planned' : 'skipped' })}>{p.status === 'skipped' ? 'Un-skip' : 'Skip'}</button>}
-                    <button className="btn btn-sm btn-danger" onClick={() => deletePost(p)}>Delete</button>
-                  </div>
-                  {p.notes && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 6, whiteSpace: 'pre-wrap' }}>{p.notes}</div>}
-                  {p.status !== 'skipped' && 'look_status' in p && (
-                    <PostLook post={p} students={students} onPatch={patch => updatePost(p.id, patch)}
-                      onGraphic={() => setGraphic({ brand: p.brand || 'KR', headline: p.title, showNames: false })} />
-                  )}
-                </div>
-              ))}
+              {list.map(postCard)}
             </div>
           ))}
         </div>
@@ -268,6 +306,14 @@ export default function PostsPanel() {
       {view === 'library' && <MediaLibrary students={students}
         onUseInGraphic={(dataUrl, names) => setGraphic({ photo: dataUrl, names: names.join('\n'), showNames: names.length > 0 })} />}
 
+      {opened && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'rgba(0,0,0,0.6)', overflowY: 'auto', padding: 12 }} onClick={e => { if (e.target === e.currentTarget) setOpenPost(null) }}>
+          <div style={{ maxWidth: 640, margin: '4vh auto 0' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 6 }}><button className="btn btn-sm btn-primary" onClick={() => setOpenPost(null)}>✓ Done</button></div>
+            {postCard(opened)}
+          </div>
+        </div>
+      )}
       {preview && <PostPreview post={preview} onClose={() => setPreview(null)} />}
       {graphic && <PostGraphic initial={graphic} moments={usableMoments} onClose={() => setGraphic(null)} />}
     </div>

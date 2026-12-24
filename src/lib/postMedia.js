@@ -6,6 +6,7 @@ const has = (t, words) => words.some(w => new RegExp(`\\b${w}\\b`).test(t))
 export function postMediaHints(post) {
   const t = `${post.title || ''} ${post.notes || ''}`.toLowerCase()
   const discipline = ['KR', 'KRBA', 'PKA', 'F2F'].includes(post.brand) ? post.brand : 'KR'
+  if (post.format === 'reel') return { discipline, category: ['KR', 'KRBA'].includes(discipline) ? 'fight' : 'training', kind: 'video' }
   let category = 'training'
   if (has(t, ['grading', 'black belts?', 'belts?'])) category = 'grading'
   else if (has(t, ['free first class', 'starters', 'join', 'come and train', 'offer', 'book'])) category = 'promo'
@@ -33,7 +34,7 @@ export async function suggestMedia(supabase, post, exclude = []) {
 // Never: binned files, anything marked 🚫 Not for socials, spare copies, missing files, or anything that failed the consent check.
 const FOLDER_HINT = { champs: '%class champ%', awards: '%award%', grading: '%grading%', record: null, pb: null }
 const base = supabase => supabase.from('media_items').select('id, path, kind, status, consent_ok, student_ids, taken_at')
-  .eq('missing', false).eq('is_duplicate', false).eq('no_socials', false).neq('status', 'binned').or('status.neq.checked,consent_ok.eq.true')
+  .eq('missing', false).eq('is_duplicate', false).eq('no_socials', false).or('bout_result.is.null,bout_result.neq.loss').neq('status', 'binned').or('status.neq.checked,consent_ok.eq.true')
   .not('path', 'ilike', '%zoom%')
 
 export async function suggestForIdea(supabase, idea, max = 8) {
