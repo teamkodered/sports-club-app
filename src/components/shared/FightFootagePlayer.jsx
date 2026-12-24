@@ -1955,7 +1955,11 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
           <button className="view-it-btn ffp-measure-land" title="Playback speed · press to change"
             style={{ width: 36, height: 36, padding: 0, borderRadius: '50%', fontSize: 11, fontWeight: 700, letterSpacing: -0.3, whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer', color: speed === 1 ? '#fff' : '#FFD34D', fontFamily: 'var(--font-sans)' }}
             onClick={e => { e.stopPropagation(); setPlaybackSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1) }}>{speed}x</button>
+          {/* drag time (landscape): after the speed button */}
+          {fineScrub && <span className="ffp-measure-land" style={{ height: 36, alignItems: 'center', background: 'rgba(0,0,0,0.8)', border: '1px solid #378ADD', color: '#fff', borderRadius: 18, padding: '0 12px', fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>🔍 {fmt(fineScrub.t)}.{String(Math.floor((fineScrub.t % 1) * 100)).padStart(2, '0')}</span>}
         </div>
+        {/* drag time (portrait): top row, between 📍 and 📷 */}
+        {fineScrub && <span className="ffp-measure-port" style={{ position: 'absolute', top: 12, left: 104, height: 36, alignItems: 'center', background: 'rgba(0,0,0,0.8)', border: '1px solid #378ADD', color: '#fff', borderRadius: 18, padding: '0 12px', fontSize: 15, fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>🔍 {fmt(fineScrub.t)}.{String(Math.floor((fineScrub.t % 1) * 100)).padStart(2, '0')}</span>}
         <button className="view-it-btn ffp-measure-port" title="Measure (jump / sprint / punch)"
           style={{ position: 'absolute', top: 56, left: 12, width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', padding: 0 }}
           onClick={e => { e.stopPropagation(); openMeasure() }}>📐</button>
@@ -2161,9 +2165,6 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
                 }
                 return (
                   <div style={{ position: 'absolute', left: 0, right: 0, bottom: '100%', marginBottom: 14, height: 58, zIndex: 4, pointerEvents: 'none' }}>
-                    <div style={{ position: 'absolute', left: '50%', top: 0, transform: 'translateX(-50%)', background: 'rgba(0,0,0,0.8)', border: '1px solid #378ADD', color: '#fff', borderRadius: 8, padding: '2px 10px', fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                      🔍 {fmt(t)}.{String(Math.floor((t % 1) * 100)).padStart(2, '0')}
-                    </div>
                     <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 30, overflow: 'hidden', background: 'rgba(0,0,0,0.55)', borderRadius: 6 }}>
                       {ticks}
                       <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 2, marginLeft: -1, background: '#E24B4A' }} />
@@ -2194,7 +2195,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
               note-skip / frame-step / play in the middle. Same gestures
               as before -- hold play for slow-mo, press a frame button
               again quickly to step faster, hold note-skip to repeat. */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, visibility: fineScrub ? 'hidden' : 'visible' }}>
             <button className="view-it-btn btn btn-sm" title="Zoom out" aria-label="Zoom out" style={ROUND_SM}
               disabled={zoomLevel === ZOOM_LEVELS[0]} onClick={() => setZoomLevel(z => ZOOM_LEVELS[Math.max(0, ZOOM_LEVELS.indexOf(z) - 1)])}>−</button>
 
