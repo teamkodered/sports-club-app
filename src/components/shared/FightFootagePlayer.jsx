@@ -900,48 +900,60 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
       return true
     } catch { return false }
   }
+  // The video's frame length, learnt from the frames shown while it plays (falls back to 25 fps,
+  // broadcast). Drag targets are snapped to the MIDDLE of a frame: asking for a time right on the
+  // edge between two frames lets the phone pick either one, so a slow drag could show frame 10,
+  // then 9, then 10 again -- the little jumps back.
+  const frameDurRef = useRef(1 / 25)
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v || typeof v.requestVideoFrameCallback !== 'function') return
+    let last = null, gaps = [], id, gone = false
+    const onFrame = (_now, meta) => {
+      if (gone) return
+      const mt = meta?.mediaTime
+      if (mt != null && last != null && !v.paused && !v.seeking) {
+        const d = (mt - last) / (v.playbackRate || 1)
+        const raw = mt - last
+        if (raw > 0.004 && raw < 0.2 && d > 0) {
+          gaps.push(raw); if (gaps.length > 40) gaps.shift()
+          if (gaps.length >= 8) {
+            const sorted = [...gaps].sort((a, b) => a - b)
+            frameDurRef.current = sorted[Math.floor(sorted.length / 2)]
+          }
+        }
+      }
+      last = mt
+      id = v.requestVideoFrameCallback(onFrame)
+    }
+    id = v.requestVideoFrameCallback(onFrame)
+    return () => { gone = true; try { v.cancelVideoFrameCallback(id) } catch { /* ignore */ } }
+  }, [videoUrl])
+
   function scrubSeek(t) {
     const v = videoRef.current
     if (!v) return
     const q = scrubSeekRef.current
-    q.want = t
+    const fd = frameDurRef.current || 1 / 25
+    const idx = Math.floor(t / fd)
+    if (idx === q.lastIdx) return               // same frame as last time -- nothing to do
+    q.lastIdx = idx
+    q.want = Math.min((idx + 0.5) * fd, Math.max(0, (v.duration || Infinity) - 0.001))
     if (q.busy) return
     const go = () => {
       if (q.want == null) { q.busy = false; return }
       const next = q.want; q.want = null; q.busy = true
-      const dir = next >= (q.lastT ?? next) ? 1 : -1
-      q.lastT = next
-      // The still is only redrawn from a frame the phone has actually shown for THIS spot: 'seeked' on
-      // Android can fire while the old (or key) frame is still the one on screen, so where the browser
-      // can tell us which frame is showing (requestVideoFrameCallback), anything more than ~3 frames
-      // away from where we asked to go -- or behind the way your finger is moving -- is ignored.
-      const accept = (mt) => {
-        if (!scrubDragRef.current) return
-        if (mt != null) {
-          if (mt < next - 0.085 || mt > next + 0.02) return   // must be the frame AT this spot (≈2 frames' leeway)
-          if (q.drawnT != null && dir * (mt - q.drawnT) < -0.005 && Math.abs(next - q.drawnT) < 0.5) return
-        }
-        if (drawScrubFrame()) { q.drawnT = mt ?? next; setScrubCanvasOn(true) }
-      }
-      if (typeof v.requestVideoFrameCallback === 'function') {
-        let tries = 0
-        const onFrame = (_now, meta) => {
-          const mt = meta?.mediaTime
-          if (mt != null && (mt < next - 0.085 || mt > next + 0.02) && ++tries < 6 && q.want == null) { v.requestVideoFrameCallback(onFrame); return }
-          accept(mt)
-        }
-        v.requestVideoFrameCallback(onFrame)
-        v.addEventListener('seeked', go, { once: true })
-      } else {
-        v.addEventListener('seeked', () => { accept(null); go() }, { once: true })
-      }
+      v.addEventListener('seeked', () => {
+        if (scrubDragRef.current && drawScrubFrame()) setScrubCanvasOn(true)
+        go()
+      }, { once: true })
       v.currentTime = next
     }
     go()
     // a lost 'seeked' never jams it -- but a slow seek (CCTV: long gaps between key frames) is left to
     // finish; cutting it off with a new one is what made CCTV scrubbing glitch
     clearTimeout(q.safety)
-    const guard = () => { if (v.seeking) { q.safety = setTimeout(guard, 400); return } q.busy = false; if (q.want != null) scrubSeek(q.want) }
+    const guard = () => { if (v.seeking) { q.safety = setTimeout(guard, 400); return } q.busy = false; if (q.want != null) { const w = q.want; q.want = null; q.lastIdx = null; scrubSeek(w) } }
     q.safety = setTimeout(guard, 2500)
   }
   // Dragging is frame-by-frame (Dec 2026). The bar NEVER changes scale (that switching is what made it
@@ -962,8 +974,8 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
       fine: true, wasPlaying: !v.paused,
     }
     if (!v.paused) v.pause()
-    scrubSeekRef.current.drawnT = null; scrubSeekRef.current.lastT = v.currentTime
-    if (!v.seeking && drawScrubFrame()) { scrubSeekRef.current.drawnT = v.currentTime; setScrubCanvasOn(true) }   // hold the still from the first touch
+    scrubSeekRef.current.lastIdx = Math.floor(v.currentTime / (frameDurRef.current || 1 / 25))
+    if (!v.seeking && drawScrubFrame()) setScrubCanvasOn(true)   // hold the still from the first touch
     handleScrubStart()
   }
 
@@ -1941,7 +1953,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
           )}
           {/* speed: one button, press to step 0.25x → 0.5x → 1x → 1.5x → 2x */}
           <button className="view-it-btn ffp-measure-land" title="Playback speed · press to change"
-            style={{ height: 36, minWidth: 52, padding: '0 10px', borderRadius: 18, fontSize: 14, fontWeight: 700, cursor: 'pointer', color: speed === 1 ? '#fff' : '#FFD34D', fontFamily: 'var(--font-sans)' }}
+            style={{ width: 36, height: 36, padding: 0, borderRadius: '50%', fontSize: 11, fontWeight: 700, letterSpacing: -0.3, whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer', color: speed === 1 ? '#fff' : '#FFD34D', fontFamily: 'var(--font-sans)' }}
             onClick={e => { e.stopPropagation(); setPlaybackSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1) }}>{speed}x</button>
         </div>
         <button className="view-it-btn ffp-measure-port" title="Measure (jump / sprint / punch)"
@@ -1961,7 +1973,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
         )}
         {/* speed (portrait): next to 📝 */}
         <button className="view-it-btn ffp-measure-port" title="Playback speed · press to change"
-            style={{ position: 'absolute', top: 100, left: 56, height: 36, minWidth: 52, padding: '0 10px', borderRadius: 18, fontSize: 14, fontWeight: 700, cursor: 'pointer', color: speed === 1 ? '#fff' : '#FFD34D', fontFamily: 'var(--font-sans)' }}
+            style={{ position: 'absolute', top: 100, left: 56, width: 36, height: 36, padding: 0, borderRadius: '50%', fontSize: 11, fontWeight: 700, letterSpacing: -0.3, whiteSpace: 'nowrap', overflow: 'hidden', cursor: 'pointer', color: speed === 1 ? '#fff' : '#FFD34D', fontFamily: 'var(--font-sans)' }}
             onClick={e => { e.stopPropagation(); setPlaybackSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1) }}>{speed}x</button>
         {/* Title sits between the fullscreen button's corner and the
             right-hand cluster, so it can't run underneath either. */}
