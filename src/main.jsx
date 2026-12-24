@@ -346,6 +346,27 @@ try {
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); window.__kcInstallPrompt = e; window.dispatchEvent(new Event('kc-install-ready')) })
 ReactDOM.createRoot(document.getElementById('root')).render(<App />)
 
+// Pick up new versions by themselves (Dec 2026): a phone keeps the installed app open in the
+// background for days, so fixes never arrived until it was swiped away. When the app comes back
+// to the front, it checks whether a newer version has gone live and, if so, reloads into it.
+;(function autoUpdate() {
+  const current = [...document.querySelectorAll('script[type="module"][src]')].map(s => s.getAttribute('src')).find(src => /\/assets\/index-/.test(src))
+  if (!current) return   // local dev
+  let checking = false, lastCheck = 0
+  async function check() {
+    if (checking || Date.now() - lastCheck < 60000) return
+    checking = true; lastCheck = Date.now()
+    try {
+      const html = await (await fetch('/', { cache: 'no-store' })).text()
+      const live = (html.match(/\/assets\/index-[^"']+\.js/) || [])[0]
+      if (live && live !== current) window.location.reload()
+    } catch { /* offline -- try next time */ }
+    checking = false
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check() })
+  window.addEventListener('focus', check)
+})()
+
 // Register a minimal, pass-through service worker -- this exists purely
 // to satisfy Chrome/Android's PWA installability requirement (needed for
 // the "Add to Home Screen"/install prompt to appear at all). It adds no

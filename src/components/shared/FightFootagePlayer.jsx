@@ -1965,10 +1965,8 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
             onClick={e => { e.stopPropagation(); setPlaybackSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1) }}>{speed}x</button>
         {/* Title sits between the fullscreen button's corner and the
             right-hand cluster, so it can't run underneath either. */}
-        <span className="ffp-title" style={{
-          position: 'absolute', top: 18, right: 190 + (onNext ? 44 : 0) + (onPrev ? 44 : 0) + (CAN_CAST ? 44 : 0), textAlign: 'center',
-          color: '#fff', fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-        }}>{castState === 'connected' ? 'Playing on TV' : castState === 'connecting' ? 'Connecting to TV…' : title}</span>
+        {/* title removed from the top bar (Dec 2026) -- only TV status shows there */}
+        {castState !== 'disconnected' && <span className="ffp-title" style={{ position: 'absolute', top: 18, right: 240, color: '#fff', fontSize: 14, fontWeight: 600, whiteSpace: 'nowrap' }}>{castState === 'connected' ? 'Playing on TV' : castState === 'connecting' ? 'Connecting to TV…' : ''}</span>}
         {/* 📷 and ⟳ live in one row with Close (to its left), pinned to the
             screen's top-right corner rather than the video, so they sit in
             the same place in portrait and landscape and never overlap it. */}
