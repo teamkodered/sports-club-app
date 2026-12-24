@@ -909,10 +909,32 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
     const go = () => {
       if (q.want == null) { q.busy = false; return }
       const next = q.want; q.want = null; q.busy = true
-      v.addEventListener('seeked', () => {
-        if (scrubDragRef.current && drawScrubFrame()) setScrubCanvasOn(true)
-        go()
-      }, { once: true })
+      const dir = next >= (q.lastT ?? next) ? 1 : -1
+      q.lastT = next
+      // The still is only redrawn from a frame the phone has actually shown for THIS spot: 'seeked' on
+      // Android can fire while the old (or key) frame is still the one on screen, so where the browser
+      // can tell us which frame is showing (requestVideoFrameCallback), anything more than ~3 frames
+      // away from where we asked to go -- or behind the way your finger is moving -- is ignored.
+      const accept = (mt) => {
+        if (!scrubDragRef.current) return
+        if (mt != null) {
+          if (Math.abs(mt - next) > 0.12) return
+          if (q.drawnT != null && dir * (mt - q.drawnT) < -0.005 && Math.abs(next - q.drawnT) < 0.5) return
+        }
+        if (drawScrubFrame()) { q.drawnT = mt ?? next; setScrubCanvasOn(true) }
+      }
+      if (typeof v.requestVideoFrameCallback === 'function') {
+        let tries = 0
+        const onFrame = (_now, meta) => {
+          const mt = meta?.mediaTime
+          if (mt != null && Math.abs(mt - next) > 0.12 && ++tries < 6 && q.want == null) { v.requestVideoFrameCallback(onFrame); return }
+          accept(mt)
+        }
+        v.requestVideoFrameCallback(onFrame)
+        v.addEventListener('seeked', go, { once: true })
+      } else {
+        v.addEventListener('seeked', () => { accept(null); go() }, { once: true })
+      }
       v.currentTime = next
     }
     go()
@@ -940,6 +962,8 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
       fine: true, wasPlaying: !v.paused,
     }
     if (!v.paused) v.pause()
+    scrubSeekRef.current.drawnT = null; scrubSeekRef.current.lastT = v.currentTime
+    if (!v.seeking && drawScrubFrame()) { scrubSeekRef.current.drawnT = v.currentTime; setScrubCanvasOn(true) }   // hold the still from the first touch
     handleScrubStart()
   }
 
