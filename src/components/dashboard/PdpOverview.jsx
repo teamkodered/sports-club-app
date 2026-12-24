@@ -23,9 +23,47 @@ export default function PdpOverview({ athletes, sections, groups, colours, onOpe
   const [linkRows, setLinkRows] = useState({})   // student id -> pdp_links
   const linkOf = (id, key, t) => (linkRows[id] || {})[`${key}::${t}`] || null
   const [moveOpen, setMoveOpen] = useState(false)
+  const [moveGroup, setMoveGroup] = useState(null)   // which group of the Move list is slid open
+  const [undo, setUndo] = useState(null)             // { id, notes, links, label, noteId } -- 8s to undo a move
+  const undoT = useRef(null)
+  function offerUndo(u) { clearTimeout(undoT.current); setUndo(u); undoT.current = setTimeout(() => setUndo(null), 8000) }
+  async function doUndo() {
+    const u = undo; if (!u) return
+    clearTimeout(undoT.current); setUndo(null)
+    const { error } = await supabase.from('athlete_profiles').upsert({ student_id: u.id, pdp_notes: u.notes, pdp_links: u.links }, { onConflict: 'student_id' })
+    if (error) { alert('Could not undo: ' + error.message); return }
+    if (u.noteId) await supabase.from('athlete_notes_log').delete().eq('id', u.noteId)
+    setRows(r => ({ ...r, [u.id]: u.notes })); setLinkRows(r => ({ ...r, [u.id]: u.links }))
+  }
+  // tap outside the note menu closes it
+  useEffect(() => {
+    if (!noteMenu) return
+    const h = e => { if (!e.target.closest?.('.pdp-notemenu')) { setNoteMenu(null); setMoveOpen(false); setMoveGroup(null) } }
+    const t = setTimeout(() => document.addEventListener('pointerdown', h), 0)
+    return () => { clearTimeout(t); document.removeEventListener('pointerdown', h) }
+  }, [noteMenu])
+  // 📝 move a PDP note into the athlete's Notes (and off the PDP)
+  async function moveToNotes(id, fromKey, text) {
+    const { data } = await supabase.from('athlete_profiles').select('pdp_notes, pdp_links').eq('student_id', id).maybeSingle()
+    const prevNotes = JSON.parse(JSON.stringify(data?.pdp_notes || {})), prevLinks = JSON.parse(JSON.stringify(data?.pdp_links || {}))
+    const notes = { ...(data?.pdp_notes || {}) }, links = { ...(data?.pdp_links || {}) }
+    const from = [...(notes[fromKey] || [])], i = from.indexOf(text)
+    if (i < 0) { alert('That note has changed -- refresh and try again.'); return }
+    const coachOnly = (notes.__coach_only?.[fromKey] || []).includes(text)
+    const { data: ins, error: e1 } = await supabase.from('athlete_notes_log').insert({ student_id: id, note_text: text, author_role: 'coach', visible_to_athlete: !coachOnly, logged_at: new Date().toISOString() }).select('id').single()
+    if (e1) { alert('Could not add to Notes: ' + e1.message); return }
+    from.splice(i, 1); notes[fromKey] = from; delete links[`${fromKey}::${text}`]
+    if (coachOnly) notes.__coach_only = { ...notes.__coach_only, [fromKey]: notes.__coach_only[fromKey].filter(x => x !== text) }
+    const { error } = await supabase.from('athlete_profiles').upsert({ student_id: id, pdp_notes: notes, pdp_links: links }, { onConflict: 'student_id' })
+    if (error) { alert('Could not save: ' + error.message); return }
+    setRows(r => ({ ...r, [id]: notes })); setLinkRows(r => ({ ...r, [id]: links }))
+    setNoteMenu(null); setMoveOpen(false); setMoveGroup(null)
+    offerUndo({ id, notes: prevNotes, links: prevLinks, label: 'Notes', noteId: ins?.id })
+  }
   // edit (same section, new text) or move (other section) a note -- its question link and 👁/🔒 go with it
   async function moveNote(id, fromKey, text, toKey, newText) {
     const { data } = await supabase.from('athlete_profiles').select('pdp_notes, pdp_links').eq('student_id', id).maybeSingle()
+    const prevNotes = JSON.parse(JSON.stringify(data?.pdp_notes || {})), prevLinks = JSON.parse(JSON.stringify(data?.pdp_links || {}))
     const notes = { ...(data?.pdp_notes || {}) }, links = { ...(data?.pdp_links || {}) }
     const from = [...(notes[fromKey] || [])], i = from.indexOf(text)
     if (i < 0) { alert('That note has changed -- refresh and try again.'); return }
@@ -38,7 +76,9 @@ export default function PdpOverview({ athletes, sections, groups, colours, onOpe
     const { error } = await supabase.from('athlete_profiles').upsert({ student_id: id, pdp_notes: notes, pdp_links: links }, { onConflict: 'student_id' })
     if (error) { alert('Could not save: ' + error.message); return }
     setRows(r => ({ ...r, [id]: notes })); setLinkRows(r => ({ ...r, [id]: links }))
-    setNoteMenu(null); setMoveOpen(false)
+    setNoteMenu(null); setMoveOpen(false); setMoveGroup(null)
+    const sec = sections.find(x => x.key === toKey), g = groups.find(gr => gr.keys.includes(toKey))
+    offerUndo({ id, notes: prevNotes, links: prevLinks, label: fromKey === toKey ? 'edit' : `${g ? g.label + ' · ' : ''}${sec?.label || toKey}` })
   }
   const holdT = useRef(null)
   const [subOpen, setSubOpen] = useState(null)   // question whose options are shown (press & hold)
@@ -226,11 +266,28 @@ export default function PdpOverview({ athletes, sections, groups, colours, onOpe
                                       <div style={{ display: 'flex' }}>
                                         <button type="button" style={{ flex: 1 }} onClick={() => { toggleClip(t, s.id, c.key); setNoteMenu(null) }}>📋 {clipHas(t) ? 'Uncopy' : 'Copy'}</button>
                                         <button type="button" style={{ flex: 1, borderLeft: '1px solid #2A3138' }} onClick={() => { const v = (prompt('Edit note', t) || '').trim(); if (v && v !== t) moveNote(s.id, c.key, t, c.key, v) }}>✎ Edit</button>
-                                        <button type="button" style={{ flex: 1, borderLeft: '1px solid #2A3138' }} onClick={() => setMoveOpen(o => !o)}>↪ Move {moveOpen ? '▲' : '▼'}</button>
+                                        <button type="button" style={{ flex: 1, borderLeft: '1px solid #2A3138' }} onClick={() => { setMoveOpen(o => !o); setMoveGroup(null) }}>↪ Move {moveOpen ? '▲' : '▼'}</button>
                                       </div>
-                                      {moveOpen && <div className="pdp-notesub"><div className="hint">Move to:</div>
-                                        {(() => { const myG = groups.find(gr => gr.keys.includes(c.key)); return sections.filter(x => x.key !== c.key && !['what_to_do', 'maintain', 'to_work_on'].includes(x.key)).sort((a, b) => (myG?.keys.includes(a.key) ? 0 : 1) - (myG?.keys.includes(b.key) ? 0 : 1)) })().map(x => { const g = groups.find(gr => gr.keys.includes(x.key)); return <button key={x.key} type="button" onClick={() => moveNote(s.id, c.key, t, x.key, t)}>{g ? `${g.label} · ` : ''}{x.label}</button> })}
-                                      </div>}
+                                      {moveOpen && (() => {
+                                        // grouped, slide-open Move list -- starts with the note's own group open
+                                        const myG = groups.find(gr => gr.keys.includes(c.key))
+                                        const openG = moveGroup ?? (myG ? myG.label : 'General')
+                                        const avail = sections.filter(x => x.key !== c.key && !['what_to_do', 'maintain', 'to_work_on'].includes(x.key))
+                                        const blocks = [['General', avail.filter(x => !groups.some(gr => gr.keys.includes(x.key)))], ...groups.map(gr => [gr.label, avail.filter(x => gr.keys.includes(x.key))])].filter(b => b[1].length)
+                                        blocks.sort((a, b) => (a[0] === (myG?.label || 'General') ? -1 : b[0] === (myG?.label || 'General') ? 1 : 0))
+                                        return (
+                                          <div className="pdp-notesub pdp-move"><div className="hint">Move to:</div>
+                                            <button type="button" className="pdp-move-notes" onClick={() => moveToNotes(s.id, c.key, t)}>📝 Notes <small>(their Notes, off the PDP)</small></button>
+                                            {blocks.map(([gl, items]) => (
+                                              <div key={gl} className="pdp-move-grp">
+                                                <button type="button" className={`pdp-move-head${openG === gl ? ' open' : ''}`} aria-expanded={openG === gl} onClick={() => setMoveGroup(openG === gl ? '' : gl)}>
+                                                  {gl === 'General' ? 'Winning ways & techniques' : gl}{gl === (myG?.label || 'General') ? ' · this section' : ''} <span>{openG === gl ? '▲' : '▼'}</span>
+                                                </button>
+                                                {openG === gl && <div className="pdp-move-items">{items.map(x => <button key={x.key} type="button" onClick={() => moveNote(s.id, c.key, t, x.key, t)}>{x.label}</button>)}</div>}
+                                              </div>
+                                            ))}
+                                          </div>
+                                        ) })()}
                                       {pillar ? <>
                                         {list.map(x => <button key={x.q} type="button" className={cur?.q === x.q ? 'on' : ''}
                                           onPointerDown={() => { holdT.current = setTimeout(() => { holdT.current = 'held'; if ((x.items || []).length) setSubOpen(o => o === x.q ? null : x.q) }, 450) }}
@@ -295,6 +352,12 @@ export default function PdpOverview({ athletes, sections, groups, colours, onOpe
 
   return (
     <div>
+      {undo && undo.label !== 'edit' && (
+        <div role="status" style={{ position: 'fixed', left: 12, right: 12, bottom: 'calc(84px + env(safe-area-inset-bottom))', zIndex: 600, display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', borderRadius: 12, background: '#1B1F24', border: '1px solid #EF9F27', boxShadow: '0 6px 24px #000a', color: '#F2F2F2', fontSize: 15, maxWidth: 520, margin: '0 auto' }}>
+          <span style={{ flex: 1 }}>↪ Moved to <b>{undo.label}</b></span>
+          <button type="button" className="btn btn-sm" onClick={doUndo} style={{ borderColor: '#EF9F27', color: '#EF9F27', fontWeight: 800 }}>↩ Undo</button>
+        </div>
+      )}
       {/* views */}
       {(() => {
         // one big button: press (or swipe) to step through All sections -> General -> each section group

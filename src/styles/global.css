@@ -2580,3 +2580,11 @@ html.is-app body { overflow-x: clip; }
 .kc-neon-btn:active { transform: scale(0.98); }
 .kc-neon-btn.kc-neon-back { --acc: #9AA4B2; font-size: 15px; }
 .coach-stat-open .kc-neon-btn { font-size: 17px !important; }
+
+/* PDP Move list (Dec 2026): grouped, slide-open, bigger */
+.pdp-move .pdp-move-notes { font-size: 16px !important; font-weight: 700; color: #22B14C !important; }
+.pdp-move .pdp-move-notes small { font-weight: 400; color: #9A9A9A; font-size: 12px; }
+.pdp-move .pdp-move-head { display: flex !important; justify-content: space-between; align-items: center; width: 100%; font-size: 17px !important; font-weight: 800; color: #F2F2F2 !important; background: #1B1F24 !important; border-radius: 8px; margin-top: 6px; min-height: 48px; }
+.pdp-move .pdp-move-head.open { color: #EF9F27 !important; border: 1px solid #EF9F2788 !important; }
+.pdp-move .pdp-move-items { animation: kcSlideDown 0.22s ease; padding-left: 10px; border-left: 2px solid #EF9F2755; margin: 4px 0 4px 6px; }
+.pdp-move .pdp-move-items button { font-size: 16px !important; min-height: 46px; }
