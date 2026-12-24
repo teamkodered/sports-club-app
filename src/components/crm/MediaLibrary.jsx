@@ -23,7 +23,7 @@ export async function dbx(action, body = {}) {
 const PAGE = 60
 const DISCIPLINES = [['KR', 'KR kickboxing', '#FF3B3B'], ['KRBA', 'KRBA boxing', '#2F9BFF'], ['PKA', 'PKA', '#FFD400'], ['F2F', 'F2F', '#39FF88']]
 const CATEGORIES = [['fight', '🥊 Fights / comps'], ['sparring', '🤜 Sparring'], ['grading', '🥋 Gradings'], ['training', '💪 Training'], ['event', '🎉 Events'], ['promo', '📣 Promo'], ['other', 'Other']]
-const FILTERS = [['inbox', '📥 To sort'], ['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Binned'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
+const FILTERS = [['inbox', '📥 To sort'], ['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['binned', 'Hidden'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
 const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0, -1).join('/') || '/' }
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown')
@@ -49,6 +49,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   const openedLink = useRef(false)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(0)
+  const start = useRef(0)                  // first row on screen (hiding files shortens the list, so this isn't always page × PAGE)
+  const [hid, setHid] = useState(null)     // the files just hidden / restored, for ↩ Undo
   const [items, setItems] = useState(null)
   const [total, setTotal] = useState(0)
   const [thumbs, setThumbs] = useState({})
@@ -96,8 +98,9 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     const { data } = await supabase.from('media_folders').select('*').order('path')
     setFolders(data || [])
   }
-  async function loadItems(p = page) {
-    setItems(null)
+  async function loadItems(p = page, from = p * PAGE) {
+    start.current = from
+    setItems(null); setHid(null)
     if (!picked.length && ['dupes', 'events', 'bouts', 'inbox'].includes(filter)) { setItems([]); setTotal(0); return }
     let q = supabase.from('media_items').select('*', { count: 'exact' }).eq('missing', false).eq('is_duplicate', false)   // each photo / video once
     const f = folderView && showBin ? 'binned' : folderView || picked.length ? 'all' : filter        // an opened folder shows all its files
@@ -120,7 +123,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     }
     if (folderView) q = q.like('path', `${folderView.replace(/([\\%_])/g, '\\$1')}/%`)
     if (picked.length) q = q.in('id', picked)
-    const { data, count, error } = await q.order('taken_at', { ascending: false, nullsFirst: false }).range(p * PAGE, p * PAGE + PAGE - 1)
+    const { data, count, error } = await q.order('taken_at', { ascending: false, nullsFirst: false }).range(from, from + PAGE - 1)
     if (error) { setItems([]); return }
     setItems(data || []); setTotal(count || 0); setSelected(new Set())
     if (picked.length === 1 && data?.length === 1 && !openedLink.current) { openedLink.current = true; openItem(data[0]) }
@@ -176,7 +179,29 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   const now = () => new Date().toISOString()
   const markNoOne = ids => patchItems(ids, () => ({ no_one_identifiable: true, student_ids: [], status: 'checked', checked_at: now() }))
   const addPeople = (ids, people) => patchItems(ids, it => ({ student_ids: [...new Set([...(it.student_ids || []), ...people])], no_one_identifiable: false, status: 'checked', checked_at: now() }))
-  const bin = (ids, yes) => patchItems(ids, () => ({ status: yes ? 'binned' : 'unchecked' }))
+  // 🗑 Hide / Restore: once saved, the files leave the list on screen straight away, with an ↩ Undo
+  async function bin(ids, yes) {
+    const rows = (items || []).filter(i => ids.includes(i.id))
+    const { data, error } = await supabase.from('media_items').update({ status: yes ? 'binned' : 'unchecked' }).in('id', ids).select('id')
+    const done = new Set((data || []).map(d => d.id))
+    if (error || done.size < ids.length) alert('Not saved: ' + (error?.message || `${ids.length - done.size} of ${ids.length} weren’t changed`))
+    if (!done.size) return
+    const left = (items || []).filter(i => !done.has(i.id)).length
+    setItems(list => (list || []).filter(i => !done.has(i.id)))
+    setTotal(t => Math.max(0, t - done.size))
+    setSelected(new Set()); setAnchor(null)
+    if (!left && total > done.size) await loadItems(page, Math.min(start.current, Math.max(0, total - done.size - PAGE)))   // whole page hidden: bring in the next ones
+    setHid({ rows: rows.filter(i => done.has(i.id)), yes })
+  }
+  async function undoHide() {
+    const { rows } = hid
+    setHid(null)
+    for (const st of new Set(rows.map(i => i.status))) {
+      const { error } = await supabase.from('media_items').update({ status: st }).in('id', rows.filter(i => i.status === st).map(i => i.id))
+      if (error) alert('Not undone: ' + error.message)
+    }
+    loadItems(page, start.current)
+  }
 
   async function openItem(it) {
     setViewing({ ...it, big: null, video: null })
@@ -293,8 +318,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
           <button className="btn btn-sm" onClick={() => setTagFor([...selected])}>👤 Tag people</button>
           <button className="btn btn-sm" onClick={() => markNoOne([...selected])}>🙈 No one recognisable</button>
           <button className="btn btn-sm" onClick={() => setSortFor([...selected])}>🏷 Sort</button>
-          {filter === 'binned' ? <button className="btn btn-sm" onClick={() => bin([...selected], false)}>Restore</button>
-            : <button className="btn btn-sm" onClick={() => bin([...selected], true)}>🗑 Bin (hide)</button>}
+          {filter === 'binned' || (folderView && showBin) ? <button className="btn btn-sm" onClick={() => bin([...selected], false)}>Restore</button>
+            : <button className="btn btn-sm" onClick={() => bin([...selected], true)}>🗑 Hide</button>}
           <button className="btn btn-sm" onClick={() => { setSelected(new Set()); setAnchor(null); setRangeMode(false) }}>Untick</button>
           <button className={rangeMode ? 'btn btn-sm btn-primary' : 'btn btn-sm'} onClick={() => setRangeMode(r => !r)} title="Tick one, turn this on, then tick another: everything between is ticked too (Shift+click on a computer, or press and hold on a phone)">⇔ Range{rangeMode ? ' on' : ''}</button>
         </div>
@@ -302,7 +327,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
 
       {folderView && (
         <div className="card" style={{ padding: 10, marginBottom: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ flex: 1, fontSize: 14 }}>📂 <b>{lastPart(folderView)}</b> <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{folderView} · {total.toLocaleString()} {showBin ? 'hidden (binned) files' : 'files'}</span></div>
+          <div style={{ flex: 1, fontSize: 14 }}>📂 <b>{lastPart(folderView)}</b> <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{folderView} · {total.toLocaleString()} {showBin ? 'hidden files' : 'files'}</span></div>
           <button className={`btn btn-sm${showBin ? ' btn-primary' : ''}`} onClick={() => setShowBin(!showBin)}>{showBin ? '👁 Show the rest' : '🗑 Show hidden'}</button>
           <button className="btn btn-sm" onClick={() => { const up = folderOf(folderView); setFolderView(up.split('/').filter(Boolean).length < 2 ? null : up) }}>⬆ Up a folder</button>
           <button className="btn btn-sm" onClick={() => setFolderView(null)}>✕ Close folder</button>
@@ -346,9 +371,17 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
 
       {!['dupes', 'events', 'inbox', 'bouts'].includes(filter) && total > PAGE && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', margin: '12px 0' }}>
-          <button className="btn btn-sm" disabled={page === 0} onClick={() => { setPage(page - 1); loadItems(page - 1); window.scrollTo(0, 0) }}>◀ Newer</button>
-          <span style={{ fontSize: 13 }}>{page * PAGE + 1}–{Math.min(total, (page + 1) * PAGE)} of {total.toLocaleString()}</span>
-          <button className="btn btn-sm" disabled={(page + 1) * PAGE >= total} onClick={() => { setPage(page + 1); loadItems(page + 1); window.scrollTo(0, 0) }}>Older ▶</button>
+          <button className="btn btn-sm" disabled={start.current === 0} onClick={() => { const p = Math.max(0, page - 1); setPage(p); loadItems(p, Math.max(0, start.current - PAGE)); window.scrollTo(0, 0) }}>◀ Newer</button>
+          <span style={{ fontSize: 13 }}>{start.current + 1}–{Math.min(total, start.current + (items?.length || PAGE))} of {total.toLocaleString()}</span>
+          <button className="btn btn-sm" disabled={!items || start.current + items.length >= total} onClick={() => { setPage(page + 1); loadItems(page + 1, start.current + items.length); window.scrollTo(0, 0) }}>Older ▶</button>
+        </div>
+      )}
+
+      {hid && (
+        <div className="card" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(80px + env(safe-area-inset-bottom, 0px))', zIndex: 900, padding: '8px 12px', display: 'flex', gap: 10, alignItems: 'center', boxShadow: '0 4px 16px rgba(0,0,0,0.3)' }}>
+          <span style={{ fontSize: 14 }}>{hid.yes ? '🗑' : '✓'} {hid.rows.length} {hid.yes ? 'hidden' : 'restored'}</span>
+          <button className="btn btn-sm" onClick={undoHide}>↩ Undo</button>
+          <button className="btn btn-sm" onClick={() => setHid(null)}>✕</button>
         </div>
       )}
 
@@ -395,7 +428,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
               {usable(viewing) && <button className="btn btn-sm" onClick={async () => { try { window.open((await dbx('link', { path: viewing.path })).url, '_blank') } catch (e) { alert(e.message) } }}>⬇ Original</button>}
               {viewing.kind === 'video' && <button className="btn btn-sm" onClick={() => setBoutFor(viewing)}>🥊 Add to athlete’s Fights</button>}
               {viewing.kind === 'video' && <button className="btn btn-sm" onClick={() => setOppFor(viewing)}>👤 Add to Opponents</button>}
-              <button className="btn btn-sm" onClick={() => { bin([viewing.id], viewing.status !== 'binned'); setViewing(null) }}>{viewing.status === 'binned' ? 'Restore' : '🗑 Bin'}</button>
+              <button className="btn btn-sm" onClick={() => { bin([viewing.id], viewing.status !== 'binned'); setViewing(null) }}>{viewing.status === 'binned' ? 'Restore' : '🗑 Hide'}</button>
             </div>
           </div>
         </div>
