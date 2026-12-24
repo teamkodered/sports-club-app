@@ -23,7 +23,7 @@ export async function dbx(action, body = {}) {
 const PAGE = 60
 const DISCIPLINES = [['KR', 'KR kickboxing', '#FF3B3B'], ['KRBA', 'KRBA boxing', '#2F9BFF'], ['PKA', 'PKA', '#FFD400'], ['F2F', 'F2F', '#39FF88']]
 const CATEGORIES = [['fight', '🥊 Fights / comps'], ['sparring', '🤜 Sparring'], ['grading', '🥋 Gradings'], ['training', '💪 Training'], ['event', '🎉 Events'], ['promo', '📣 Promo'], ['other', 'Other']]
-const FILTERS = [['inbox', '📥 To sort'], ['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['nosocials', '🚫 Not for socials'], ['binned', 'Hidden'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
+const FILTERS = [['inbox', '📥 To sort'], ['events', '📂 By event'], ['unchecked', 'Not checked'], ['nofaces', '🙈 No faces found'], ['usable', '✓ Usable'], ['blocked', '⚠ Can’t use'], ['nosocials', '🚫 Not for socials'], ['shared', '👤 Shared'], ['binned', 'Hidden'], ['all', 'All'], ['dupes', '👯 Duplicates'], ['bouts', '🥊 Bouts → athletes']]
 const folderOf = p => { const parts = String(p).split('/'); return parts.slice(0, -1).join('/') || '/' }
 const lastPart = p => String(p).split('/').filter(Boolean).pop() || 'Dropbox'
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'date unknown')
@@ -109,6 +109,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     if (f === 'nofaces') q = q.eq('status', 'unchecked').eq('kind', 'photo').eq('face_count', 0)
     if (f === 'usable') q = q.eq('status', 'checked').eq('consent_ok', true).eq('no_socials', false)
     if (f === 'nosocials') q = q.eq('no_socials', true).neq('status', 'binned')
+    if (f === 'shared') q = q.not('shared_with', 'is', null)
     if (f === 'blocked') q = q.eq('status', 'checked').eq('consent_ok', false)
     if (f === 'binned') q = q.eq('status', 'binned')
     if (f === 'all') q = q.neq('status', 'binned')
@@ -170,10 +171,10 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     setItems(next)
     for (const it of next.filter(x => ids.includes(x.id))) {
       const p = patchFn(before.find(b => b.id === it.id))
-      const { data, error } = await supabase.from('media_items').update(p).eq('id', it.id).select('id, consent_ok')
+      const { data, error } = await supabase.from('media_items').update(p).eq('id', it.id).select('id, consent_ok, shared_with')
       if (error || !data?.length) { alert('Not saved: ' + (error?.message || 'no permission')); loadItems(page); return }
-      setItems(list => list.map(x => x.id === it.id ? { ...x, consent_ok: data[0].consent_ok } : x))   // the database decides consent
-      setViewing(v => v?.id === it.id ? { ...v, consent_ok: data[0].consent_ok } : v)
+      setItems(list => list.map(x => x.id === it.id ? { ...x, ...data[0] } : x))   // the database decides consent
+      setViewing(v => v?.id === it.id ? { ...v, ...data[0] } : v)
     }
     setSelected(new Set())
     if (viewing && ids.includes(viewing.id)) setViewing(v => ({ ...v, ...patchFn(v) }))
@@ -208,6 +209,22 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
       const { data: posts } = await supabase.from('marketing_posts').select('title, post_date').overlaps('media_item_ids', [...done])
       if (posts?.length) alert(`🚫 Marked. It’s already in ${posts.length === 1 ? 'a post' : posts.length + ' posts'} — take it out there:\n\n${posts.map(p => `• ${fmtDate(p.post_date)} ${p.title || ''}`).join('\n')}`)
     }
+  }
+  // 👤 Share with athlete: view only, in their app under Media → 📸 My photos. Only a photo with that one
+  // athlete tagged; the database stops the share if it's hidden or the tags change.
+  const canShare = it => it.kind === 'photo' && it.status !== 'binned' && (it.student_ids || []).length === 1 && !!athletes[it.student_ids[0]]
+  async function share(it, yes) {
+    const sid = it.student_ids?.[0], name = yes ? postName(athletes[sid]) : ''
+    if (yes) {
+      const { data: s } = await supabase.from('students').select('members(auth_id)').eq('id', sid).maybeSingle()
+      const n = it.face_count
+      const faces = n >= 2 ? `⚠ ${n} faces were found in this photo.\n\n` : n == null || n < 0 ? '⚠ Faces haven’t been counted in this photo.\n\n' : ''
+      if (!confirm(`${faces}Is it only ${name} in this photo?\n\nLook for anyone in the background too. OK shares it with ${name}, to view only, in their app under Media.${s?.members?.auth_id ? '' : `\n\n${name} has no app login yet, so they’ll see it once they do.`}`)) return
+    }
+    const { data, error } = await supabase.from('media_items').update({ shared_with: yes ? sid : null }).eq('id', it.id).select('id, shared_with')
+    if (error || !data?.length) return alert('Not saved: ' + (error?.message || 'no permission'))
+    setItems(list => (list || []).map(x => x.id === it.id ? { ...x, ...data[0] } : x))
+    setViewing(v => v?.id === it.id ? { ...v, ...data[0] } : v)
   }
   async function undoHide() {
     const { rows } = hid
@@ -378,6 +395,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                     {it.kind === 'video' && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 14 }}>▶️</span>}
                     {it.status === 'unchecked' && it.face_count != null && it.face_count >= 0 && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 11, background: 'rgba(0,0,0,0.6)', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{it.face_count ? `👤 ${it.face_count}` : 'no faces'}</span>}
                     {it.status === 'checked' && <span style={{ position: 'absolute', bottom: 4, right: 4, fontSize: 12, background: ok ? '#1D9E75' : '#E24B4A', color: '#fff', borderRadius: 10, padding: '0 6px' }}>{ok ? '✓' : '⚠'}</span>}
+                    {it.shared_with && <span title="Shared with the athlete" style={{ position: 'absolute', top: it.no_socials ? 30 : 4, right: 4, fontSize: 13, background: '#185fa5', borderRadius: 10, padding: '0 4px' }}>👤</span>}
                     {it.no_socials && <span title="Not for socials" style={{ position: 'absolute', top: 4, right: 4, fontSize: 13, background: 'rgba(0,0,0,0.6)', borderRadius: 10, padding: '0 4px' }}>🚫</span>}
                     <button onClick={e => { e.stopPropagation(); tick(it, e.shiftKey || rangeMode) }}
                       style={{ position: 'absolute', top: 4, left: 4, width: 28, height: 28, borderRadius: 14, border: '2px solid #fff', background: on ? '#EC4899' : 'rgba(0,0,0,0.35)', color: '#fff', fontSize: 14, padding: 0 }}>{on ? '✓' : ''}</button>
@@ -427,6 +445,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                   <span key={s.id} style={{ marginRight: 8, color: s.media_restriction === 'Yes' ? '#1D9E75' : '#E24B4A' }}>{postName(s)} {s.media_restriction === 'Yes' ? '✓' : '⚠ no consent'}</span>
                 ))}
             </div>
+            {viewing.shared_with && <div style={{ fontSize: 13, color: '#4A9EE0', marginTop: 4 }}>👤 Shared with {students[viewing.shared_with] ? postName(students[viewing.shared_with]) : 'the athlete'} — view only, in their app.</div>}
             {viewing.no_socials && <div style={{ fontSize: 13, color: '#E24B4A', marginTop: 4 }}>🚫 Not for socials — kept in the Library, never used in a post.</div>}
             {viewing.status === 'checked' && !cleared(viewing) && (() => {
               const tagged = viewing.student_ids || []
@@ -448,6 +467,8 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
               {cleared(viewing) && <button className="btn btn-sm" onClick={async () => { try { window.open((await dbx('link', { path: viewing.path })).url, '_blank') } catch (e) { alert(e.message) } }}>⬇ Original</button>}
               {viewing.kind === 'video' && <button className="btn btn-sm" onClick={() => setBoutFor(viewing)}>🥊 Add to athlete’s Fights</button>}
               {viewing.kind === 'video' && <button className="btn btn-sm" onClick={() => setOppFor(viewing)}>👤 Add to Opponents</button>}
+              {viewing.shared_with ? <button className="btn btn-sm" onClick={() => share(viewing, false)}>👤 Stop sharing</button>
+                : canShare(viewing) && <button className="btn btn-sm" onClick={() => share(viewing, true)}>👤 Share with athlete</button>}
               <button className="btn btn-sm" onClick={() => setNoSocials([viewing.id], !viewing.no_socials)}>{viewing.no_socials ? '✓ OK for socials' : '🚫 Not for socials'}</button>
               <button className="btn btn-sm" onClick={() => { bin([viewing.id], viewing.status !== 'binned'); setViewing(null) }}>{viewing.status === 'binned' ? 'Restore' : '🗑 Hide'}</button>
             </div>

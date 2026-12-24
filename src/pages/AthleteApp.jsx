@@ -79,6 +79,7 @@ import { supabasePublic } from '../lib/supabasePublic.js'
 import { useAuth } from '../hooks/useAuth.jsx'
 import { useBackableTab } from '../hooks/useBackableTab.js'
 import { useSyncedPreference } from '../hooks/useSyncedPreference.js'
+import MyPhotos from '../components/shared/MyPhotos.jsx'
 import AthleteFightFootage from '../components/shared/AthleteFightFootage.jsx'
 import MySessionFootage from '../components/shared/MySessionFootage.jsx'
 
@@ -9833,6 +9834,8 @@ const intervalModeShown = isInterval && isSuicideTest(entry.test) ? 'distance' :
           <button onClick={goBackTab} className="btn btn-sm" style={{ marginBottom: 12 }}>← Back</button>
           {/* 🎥 My session footage (moved here from Home) */}
           <MySessionFootage memberId={student?.member_id || null} notes={myNotesLog} viewerName={`${student?.members?.first_name || ''} ${student?.members?.last_name || ''}`.trim() || null} />
+          {/* 📸 Library photos shared with this athlete (only them in it), view only */}
+          <MyPhotos studentId={student?.id} />
           {/* 🥊 fight footage the coach shared (moved here from Home) */}
           <AthleteFightFootage studentId={student?.id} noStudy />
           {/* 📚 Study videos (Media > Study from the coach) -- press to show */}

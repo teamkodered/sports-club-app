@@ -15,6 +15,8 @@
 //   footage_link {footage_id} -> 4-hour link to play a 🥊 Fights video that is a link to Dropbox.
 //            NOT admin-only: anyone the fight_footage security rules let see that row
 //            (e.g. the athlete in the bout) gets the link; everyone else gets 403.
+//   my_photo_thumbs {ids} / my_photo {id} -> 📸 pictures shared with the signed-in athlete. NOT admin-only:
+//            kc_my_photos (run as the CALLER) decides which ids they may see; anything else gets 403.
 const API = 'https://api.dropboxapi.com/2'
 const CONTENT = 'https://content.dropboxapi.com/2'
 const PHOTO = /\.(jpe?g|png|heic|heif|webp|gif|tiff?)$/i
@@ -190,6 +192,28 @@ async function footageLink(event, footageId) {
   const t = await dbx.rpc('files/get_temporary_link', { path: row.source_ref })
   return { url: t.link }
 }
+// 📸 My photos: ask the database, with the CALLER's own session, which photos they may see
+async function myPhotos(event, body) {
+  const e = env()
+  const authHeader = event.headers.authorization || event.headers.Authorization
+  if (!authHeader) throw Object.assign(new Error('Not signed in'), { code: 401 })
+  const one = body.action === 'my_photo'
+  const ids = (one ? [body.id] : Array.isArray(body.ids) ? body.ids : []).filter(x => /^[0-9a-f-]{36}$/i.test(x || '')).slice(0, 25)
+  const r = await fetch(`${e.url}/rest/v1/rpc/kc_my_photos`, { method: 'POST', headers: { apikey: e.anon, Authorization: authHeader, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_student: body.student_id || null }) })
+  const mine = new Set((r.ok ? await r.json() : []).map(x => x.id))
+  const allowed = ids.filter(id => mine.has(id))
+  if (!allowed.length) throw Object.assign(new Error('You can’t see this photo'), { code: 403 })
+  const rows = await db(`media_items?id=in.(${allowed.join(',')})&select=id,path`)
+  const dbx = await client()
+  if (one) {
+    const buf = await dbx.download('files/get_thumbnail_v2', { resource: { '.tag': 'path', path: rows[0].path }, format: 'jpeg', size: 'w2048h1536', mode: 'fitone_bestfit' })
+    return { dataUrl: 'data:image/jpeg;base64,' + buf.toString('base64') }
+  }
+  const t = await dbx.contentJson('files/get_thumbnail_batch', { entries: rows.map(x => ({ path: x.path, format: 'jpeg', size: 'w256h256', mode: 'fitone_bestfit' })) })
+  const thumbs = {}
+  t.entries.forEach((en, i) => { if (en['.tag'] === 'success') thumbs[rows[i].id] = 'data:image/jpeg;base64,' + en.thumbnail })
+  return { thumbs }
+}
 const json = (status, body) => ({ statusCode: status, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 
 exports.handler = async (event) => {
@@ -199,6 +223,7 @@ exports.handler = async (event) => {
   try {
     const body = JSON.parse(event.body || '{}')
     if (body.action === 'footage_link') return json(200, await footageLink(event, body.footage_id))
+    if (body.action === 'my_photo' || body.action === 'my_photo_thumbs') return json(200, await myPhotos(event, body))
     if (body.action === 'review_thumbs') return json(...(await reviewThumbs(event, body)))
     if (!(await isAdmin(event))) return json(403, { error: 'Admins only' })
     switch (body.action) {
