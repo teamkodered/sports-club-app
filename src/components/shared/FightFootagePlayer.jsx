@@ -148,12 +148,19 @@ function CastIcon({ connected, size = 20 }) {
 // shared between player instances -- see the history handover in the component
 const playerHandoff = { open: 0, timer: null }
 
-export default function FightFootagePlayer({ videoUrl, title, footageId, cctvClipId, storagePath, isCoach = false, rotation: initialRotation = 0, onRotationSaved, onTagsSaved, onClose, onNext, onPrev, autoPlay = false, sidewaysCamera = false, viewerName = null, startAt = 0, onClipSwipe, swipeHint, sessionNotes = [], athleteNotes = false, noteMemberId = null }) {
+export default function FightFootagePlayer({ videoUrl, title, footageId, cctvClipId, storagePath, isCoach = false, rotation: initialRotation = 0, onRotationSaved, onTagsSaved, onClose, onNext, onPrev, autoPlay = false, sidewaysCamera = false, viewerName = null, startAt = 0, onClipSwipe, swipeHint, sessionNotes = [], athleteNotes = false, noteMemberId = null, noteStudentId = null }) {
   // athleteNotes (Dec 2026): athletes can add / edit their OWN notes + colour highlights on their session
   // clips (📍); they only ever see their own marks (and coaches see everyone's). noteMemberId = whose note.
   const canNote = isCoach || athleteNotes
   const ownsMarker = m => isCoach || (athleteNotes && !!noteMemberId && m?.created_by === noteMemberId)
   const [showSessNotes, setShowSessNotes] = useState(false)   // 📎 notes the athlete attached to this session
+  // 📝 Notes panel (Dec 2026): general notes for this video (not tied to a moment), the notes attached to
+  // this session, and every timed note -- in one place. General notes live in video_notes.
+  const [notesPanel, setNotesPanel] = useState(false)
+  const [videoNotes, setVideoNotes] = useState([])
+  const [newVideoNote, setNewVideoNote] = useState('')
+  const [editingMarkerVisible, setEditingMarkerVisible] = useState(false)   // 👁 athlete can view this highlight
+  const [sendIdx, setSendIdx] = useState(0)                                // 📤 which target the Send pill shows
   // ── CCTV protection: watermark with the viewer's name + time, pause when the app goes to the
   // background, and a view log (who watched which clip, when) ──
   const [wmName, setWmName] = useState('')
@@ -250,12 +257,18 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
   // Rotation: anyone can turn the view; for a coach on a View IT clip it's
   // also saved to fight_footage.rotation so everyone sees it that way up.
   // Saves are debounced so tapping ⟳ three times is one write, not three.
-  const [rotation, setRotation] = useState(() => normaliseRotation(initialRotation))
+  // Videos without a saved rotation (CCTV clips, athletes' own view) remember it on this device.
+  const rotKey = `kc_rot_${footageId || cctvClipId || storagePath || ''}`
+  const [rotation, setRotation] = useState(() => {
+    if (initialRotation) return normaliseRotation(initialRotation)
+    try { return normaliseRotation(Number(localStorage.getItem(rotKey)) || 0) } catch { return 0 }
+  })
   const rotationSaveTimerRef = useRef(null)
   const canSaveRotation = isCoach && !!footageId
   function rotateView() {
     const next = normaliseRotation(rotation + 90)
     setRotation(next)
+    try { if (next) localStorage.setItem(rotKey, String(next)); else localStorage.removeItem(rotKey) } catch { /* private mode */ }
     if (!canSaveRotation) return
     clearTimeout(rotationSaveTimerRef.current)
     rotationSaveTimerRef.current = setTimeout(async () => {
@@ -626,7 +639,8 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
         : supabase.from('fight_footage_markers').select('*').eq('cctv_clip_id', cctvClipId).order('start_seconds'),
     ])
     setClips(c || [])
-    setMarkers((m || []).filter(x => isCoach || !athleteNotes || x.created_by === noteMemberId))
+    // athletes see their own marks + coach marks set to 👁 athlete can view (older marks without the setting stay visible)
+    setMarkers((m || []).filter(x => isCoach || x.created_by === noteMemberId || x.visible_to_athlete === true || (!athleteNotes && x.visible_to_athlete == null)))
   }
 
   function togglePlay() {
@@ -1507,6 +1521,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
     setEditingMarkerNoteText(m.note_text || '')
     setEditingMarkerColour(m.highlight_color || HIGHLIGHT_COLOURS[0])
     setEditingMarkerSpeed(m.playback_speed || 1)
+    setEditingMarkerVisible(!!m.visible_to_athlete)
     setEditingMarkerClip(clips.find(c => c.marker_id === m.id) || null)
     setEditStart(m.start_seconds)
     setEditEnd(m.end_seconds)
@@ -1596,9 +1611,83 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
 
   // Note text, highlight colour, and this section's own playback
   // speed all save together now, rather than as separate edit paths.
+  // ── 📝 general notes for this video ──
+  useEffect(() => {
+    if (!sourceId) return
+    let gone = false
+    const col = footageId ? 'footage_id' : 'cctv_clip_id'
+    supabase.from('video_notes').select('*').eq(col, sourceId).order('created_at', { ascending: true })
+      .then(({ data }) => { if (!gone) setVideoNotes((data || []).filter(n => isCoach || n.visible_to_athlete || n.created_by === noteMemberId)) }, () => {})
+    return () => { gone = true }
+  }, [sourceId])
+  async function addVideoNote() {
+    const text = newVideoNote.trim()
+    if (!text) return
+    const member = await noteAuthor()
+    const row = { note_text: text, created_by: member?.id || null, visible_to_athlete: false, ...(footageId ? { footage_id: footageId } : { cctv_clip_id: cctvClipId }) }
+    const { data, error } = await supabase.from('video_notes').insert(row).select().single()
+    if (error) { alert(/video_notes/.test(error.message) ? 'General notes need supabase_video_notes.sql run first.' : 'Could not save: ' + error.message); return }
+    setVideoNotes(v => [...v, data]); setNewVideoNote('')
+  }
+  async function toggleVideoNoteView(n) {
+    const { error } = await supabase.from('video_notes').update({ visible_to_athlete: !n.visible_to_athlete }).eq('id', n.id)
+    if (error) { alert(error.message); return }
+    setVideoNotes(v => v.map(x => x.id === n.id ? { ...x, visible_to_athlete: !n.visible_to_athlete } : x))
+  }
+  async function deleteVideoNote(n) {
+    if (!confirm('Delete this note?')) return
+    const { error } = await supabase.from('video_notes').delete().eq('id', n.id)
+    if (error) { alert(error.message); return }
+    setVideoNotes(v => v.filter(x => x.id !== n.id))
+  }
+
+  // ── 📤 Send a note to the athlete's Notes / a PDP box / Opponents (coaches, when the player knows the athlete) ──
+  const SEND_TARGETS = [
+    { label: 'Notes', kind: 'notes' },
+    { label: 'Opponents', kind: 'opponent' },
+    { label: 'PDP · Winning ways', kind: 'pdp', key: 'winning_ways' },
+    { label: 'PDP · Techniques', kind: 'pdp', key: 'winning_techniques' },
+    { label: 'PDP · Losing ways', kind: 'pdp', key: 'losing_ways' },
+    { label: 'PDP · Mentality', kind: 'pdp', key: 'psychology_notes' },
+    { label: 'PDP · Technical', kind: 'pdp', key: 'tech_notes' },
+    { label: 'PDP · Tactical', kind: 'pdp', key: 'tact_notes' },
+    { label: 'PDP · Physical', kind: 'pdp', key: 'physical_notes' },
+  ]
+  const canSend = isCoach && !!noteStudentId
+  async function sendNoteTo(target, text, at = null) {
+    const body = String(text || '').trim()
+    if (!body) { alert('Write the note first.'); return }
+    const where = `📹 ${title || 'Video'}${at != null ? ` @ ${fmt(at)}` : ''}`
+    if (target.kind === 'notes') {
+      const { error } = await supabase.from('athlete_notes_log').insert({ student_id: noteStudentId, note_text: `${body}\n${where}`, author_role: 'coach', visible_to_athlete: false })
+      if (error) { alert('Could not send: ' + error.message); return }
+    } else if (target.kind === 'opponent') {
+      const guess = (String(title || '').match(/^(?:.*? – )?(.+?)\s+(?:v|vs|V)\s+/) || [])[1] || ''
+      const name = prompt('Which opponent is this note about?', guess.replace(/\s*\([A-Za-z]{2,3}\).*$/, '').trim())
+      if (!name || !name.trim()) return
+      const member = await noteAuthor()
+      const { error } = await supabase.from('opponent_notes').insert({ student_id: noteStudentId, opponent_name: name.trim(), note_text: `${body}\n${where}`, author_role: 'coach', author_member_id: member?.id || null, is_shared: false })
+      if (error) { alert('Could not send: ' + error.message); return }
+    } else {
+      const { data: ap, error: e1 } = await supabase.from('athlete_profiles').select('pdp_notes').eq('student_id', noteStudentId).maybeSingle()
+      if (e1) { alert('Could not send: ' + e1.message); return }
+      const pdp = ap?.pdp_notes || {}
+      const cur = pdp[target.key] || []
+      if (cur.includes(body)) { alert('Already in ' + target.label); return }
+      const { error } = await supabase.from('athlete_profiles').upsert({ student_id: noteStudentId, pdp_notes: { ...pdp, [target.key]: [...cur, body] } }, { onConflict: 'student_id' })
+      if (error) { alert('Could not send: ' + error.message); return }
+    }
+    setNotesToast(`📤 Sent to ${target.label}`); setTimeout(() => setNotesToast(null), 1800)
+  }
+
   async function saveMarkerEdits(m, colour, playbackSpeed) {
-    const updates = { note_text: editingMarkerNoteText.trim() || null, highlight_color: colour, playback_speed: playbackSpeed, start_seconds: editStart, end_seconds: editEnd }
-    const { error } = await supabase.from('fight_footage_markers').update(updates).eq('id', m.id)
+    const updates = { note_text: editingMarkerNoteText.trim() || null, highlight_color: colour, playback_speed: playbackSpeed, start_seconds: editStart, end_seconds: editEnd,
+      ...(isCoach ? { visible_to_athlete: editingMarkerVisible } : {}) }
+    let { error } = await supabase.from('fight_footage_markers').update(updates).eq('id', m.id)
+    if (error && /visible_to_athlete/.test(error.message)) {   // the 👁 setting needs supabase_video_notes.sql -- save the rest
+      delete updates.visible_to_athlete
+      ;({ error } = await supabase.from('fight_footage_markers').update(updates).eq('id', m.id))
+    }
     if (error) { alert('Could not save marker: ' + error.message); return }
     setMarkers(prev => prev.map(x => x.id === m.id ? { ...x, ...updates } : x).sort((a, b) => a.start_seconds - b.start_seconds))
     // The note overlay may be showing the pre-edit copy of this marker.
@@ -1718,7 +1807,8 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
               style={{
                 transform: notesShown ? 'translateY(0)' : 'translateY(160%)', opacity: notesShown ? 1 : 0,
                 transition: 'transform 0.3s ease, opacity 0.25s ease', pointerEvents: notesShown ? 'auto' : 'none',
-                position: 'absolute', bottom: noteBottom, left: 16, right: 16, zIndex: 3, color: '#fff', fontSize: 13, padding: '10px 14px', borderRadius: 8,
+                position: 'absolute', bottom: noteBottom, left: 16, right: 16, zIndex: 3, color: '#fff', fontSize: 16, lineHeight: 1.35, padding: '10px 14px', borderRadius: 8,
+                userSelect: 'text', WebkitUserSelect: 'text', whiteSpace: 'pre-wrap',
                 background: hexToRgba(viewingMarkerNote.highlight_color || '#000000', 0.55), backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)',
                 cursor: ownsMarker(viewingMarkerNote) ? 'pointer' : 'default', // coaches edit any, athletes their own
               }}>
@@ -1788,6 +1878,11 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
               style={{ width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', padding: 0 }}
               onClick={e => { e.stopPropagation(); setTagOpen(true) }}>🏷</button>
           )}
+          {sourceId && (
+            <button className="view-it-btn ffp-measure-land" title="Notes for this video"
+              style={{ width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', padding: 0, position: 'relative' }}
+              onClick={e => { e.stopPropagation(); setNotesPanel(true) }}>📝{(videoNotes.length + sessionNotes.length) > 0 && <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 8, background: '#E6B800', color: '#111', fontSize: 10, fontWeight: 800, lineHeight: '16px' }}>{videoNotes.length + sessionNotes.length}</span>}</button>
+          )}
         </div>
         <button className="view-it-btn ffp-measure-port" title="Measure (jump / sprint / punch)"
           style={{ position: 'absolute', top: 56, left: 12, width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', padding: 0 }}
@@ -1797,6 +1892,12 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
           <button className="view-it-btn ffp-measure-port" title="Tag video (athletes, event)"
             style={{ position: 'absolute', top: 56, left: 56, width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', padding: 0 }}
             onClick={e => { e.stopPropagation(); setTagOpen(true) }}>🏷</button>
+        )}
+        {/* 📝 Notes: portrait under 📐 */}
+        {sourceId && (
+          <button className="view-it-btn ffp-measure-port" title="Notes for this video"
+            style={{ position: 'absolute', top: 100, left: 12, width: 36, height: 36, borderRadius: '50%', fontSize: 16, cursor: 'pointer', padding: 0 }}
+            onClick={e => { e.stopPropagation(); setNotesPanel(true) }}>📝{(videoNotes.length + sessionNotes.length) > 0 && <span style={{ position: 'absolute', top: -4, right: -4, minWidth: 16, height: 16, borderRadius: 8, background: '#E6B800', color: '#111', fontSize: 10, fontWeight: 800, lineHeight: '16px' }}>{videoNotes.length + sessionNotes.length}</span>}</button>
         )}
         {/* Title sits between the fullscreen button's corner and the
             right-hand cluster, so it can't run underneath either. */}
@@ -2088,12 +2189,67 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
         </div>
       )}
 
+      {notesPanel && (
+        <div data-no-toggle style={{ position: 'fixed', bottom: 90, left: 12, right: 12, maxHeight: 'calc(var(--kc-vh, 1vh) * 70)', overflowY: 'auto', zIndex: 212, padding: 16, borderRadius: 12, ...GLASS_STYLE }}
+          onClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+          <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
+            <b style={{ flex: 1, fontSize: 16 }}>📝 Notes</b>
+            <button className="btn btn-sm" style={GLASS_STYLE} onClick={() => setNotesPanel(false)}>Close</button>
+          </div>
+          {/* general notes */}
+          <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', marginBottom: 6 }}>General notes for this video</div>
+          {videoNotes.map(n => (
+            <div key={n.id} style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(0,0,0,0.45)', marginBottom: 6 }}>
+              <div style={{ fontSize: 16, lineHeight: 1.35, whiteSpace: 'pre-wrap', userSelect: 'text', WebkitUserSelect: 'text' }}>{n.note_text}</div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                {isCoach && <button className="btn btn-sm" style={{ ...GLASS_STYLE, ...(n.visible_to_athlete ? { borderColor: '#1D9E75', color: '#5DD3A8' } : {}) }} onClick={() => toggleVideoNoteView(n)}>{n.visible_to_athlete ? '👁 Athlete can view' : '🔒 Coach only'}</button>}
+                <button className="btn btn-sm" style={GLASS_STYLE} onClick={() => navigator.clipboard?.writeText(n.note_text).then(() => { setNotesToast('📋 Copied'); setTimeout(() => setNotesToast(null), 1200) }, () => {})}>📋 Copy</button>
+                {canSend && <><button className="btn btn-sm" style={GLASS_STYLE} onClick={() => setSendIdx(i => (i + 1) % SEND_TARGETS.length)}>📤 {SEND_TARGETS[sendIdx].label} ⟳</button>
+                  <button className="btn btn-sm btn-primary" onClick={() => sendNoteTo(SEND_TARGETS[sendIdx], n.note_text)}>Send</button></>}
+                {(isCoach || n.created_by === noteMemberId) && <button className="btn btn-sm" style={{ ...GLASS_STYLE, color: '#E24B4A' }} onClick={() => deleteVideoNote(n)}>🗑️</button>}
+              </div>
+            </div>
+          ))}
+          {canNote && (
+            <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+              <textarea value={newVideoNote} onChange={e => setNewVideoNote(e.target.value)} placeholder="Add a general note…" rows={2} style={{ flex: 1, fontSize: 16, lineHeight: 1.35 }} />
+              <button className="btn btn-sm btn-primary" disabled={!newVideoNote.trim()} onClick={addVideoNote}>Add</button>
+            </div>
+          )}
+          {/* notes attached to this session */}
+          {sessionNotes.length > 0 && (
+            <>
+              <div style={{ fontSize: 12, color: '#E6B800', margin: '6px 0' }}>📎 Attached to this session</div>
+              {sessionNotes.map(n => (
+                <div key={n.id} style={{ padding: '8px 10px', borderRadius: 8, background: 'rgba(0,0,0,0.45)', border: '1px solid #E6B80066', marginBottom: 6, fontSize: 16, lineHeight: 1.35, whiteSpace: 'pre-wrap', userSelect: 'text', WebkitUserSelect: 'text' }}>
+                  {n.who ? <b style={{ color: '#E6B800' }}>{n.who}: </b> : null}{n.note_text}
+                </div>
+              ))}
+            </>
+          )}
+          {/* timed notes on the video */}
+          {markers.some(m => m.note_text) && (
+            <>
+              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)', margin: '8px 0 6px' }}>📍 Notes on the video (tap to jump)</div>
+              {markers.filter(m => m.note_text).map(m => (
+                <button key={m.id} type="button" onClick={() => { seekTo(m.start_seconds); setNotesPanel(false) }}
+                  style={{ display: 'flex', gap: 8, width: '100%', textAlign: 'left', padding: '8px 10px', borderRadius: 8, marginBottom: 6, cursor: 'pointer', color: '#fff', fontSize: 15,
+                    background: hexToRgba(m.highlight_color || '#000000', 0.45), border: '1px solid rgba(255,255,255,0.15)' }}>
+                  <span style={{ opacity: 0.8, flexShrink: 0 }}>{fmt(m.start_seconds)}</span><span style={{ whiteSpace: 'pre-wrap' }}>{m.note_text}</span>
+                  {isCoach && <span style={{ marginLeft: 'auto', flexShrink: 0 }}>{m.visible_to_athlete ? '👁' : '🔒'}</span>}
+                </button>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+
       {showMarkerChoice && (
         <div data-no-toggle style={{ position: 'fixed', bottom: 90, left: 12, right: 12, zIndex: 206, padding: '10px 16px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, borderRadius: 12, ...GLASS_STYLE }}>
           <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
             {fmt(Math.min(markerRangeStart, currentTime))} → {fmt(Math.max(markerRangeStart, currentTime))} ({Math.abs(currentTime - markerRangeStart).toFixed(1)}s)
           </span>
-          <input value={addingNoteText} onChange={e => setAddingNoteText(e.target.value)} placeholder="Add a note (optional)" style={{ width: '100%', maxWidth: 480, fontSize: 13 }} />
+          <input value={addingNoteText} onChange={e => setAddingNoteText(e.target.value)} placeholder="Add a note (optional)" style={{ width: '100%', maxWidth: 480, fontSize: 17 }} />
           <div style={{ display: 'flex', gap: 6 }}>
             {HIGHLIGHT_COLOURS.map(c => (
               <button key={c} title="Highlight colour" onClick={() => setSelectedColour(c)}
@@ -2202,7 +2358,8 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
           )}
 
           {/* Notes/colour now available for every marker type, photos included. */}
-          <textarea value={editingMarkerNoteText} onChange={e => setEditingMarkerNoteText(e.target.value)} placeholder="Note (optional)" style={{ width: '100%', fontSize: 13, minHeight: 60, marginBottom: 10 }} />
+          <textarea value={editingMarkerNoteText} onChange={e => setEditingMarkerNoteText(e.target.value)} placeholder="Note (optional)"
+            style={{ width: '100%', fontSize: 17, lineHeight: 1.35, minHeight: 84, marginBottom: 10, userSelect: 'text', WebkitUserSelect: 'text' }} />
           <div style={{ display: 'flex', gap: 8, justifyContent: 'center', marginBottom: 12 }}>
             {HIGHLIGHT_COLOURS.map(c => (
               <button key={c} onClick={() => setEditingMarkerColour(c)}
@@ -2226,6 +2383,22 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
             </button>
           )}
 
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center', marginBottom: 10 }}>
+            {isCoach && (
+              <button type="button" className="btn btn-sm" style={{ ...GLASS_STYLE, ...(editingMarkerVisible ? { borderColor: '#1D9E75', color: '#5DD3A8' } : {}) }}
+                title="Press to switch" onClick={() => setEditingMarkerVisible(v => !v)}>{editingMarkerVisible ? '👁 Athlete can view' : '🔒 Coach only'}</button>
+            )}
+            {editingMarkerNoteText.trim() && (
+              <button type="button" className="btn btn-sm" style={GLASS_STYLE}
+                onClick={() => navigator.clipboard?.writeText(editingMarkerNoteText).then(() => { setNotesToast('📋 Copied'); setTimeout(() => setNotesToast(null), 1200) }, () => {})}>📋 Copy</button>
+            )}
+            {canSend && (
+              <span style={{ display: 'inline-flex', gap: 4 }}>
+                <button type="button" className="btn btn-sm" style={GLASS_STYLE} title="Press to change where it goes" onClick={() => setSendIdx(i => (i + 1) % SEND_TARGETS.length)}>📤 {SEND_TARGETS[sendIdx].label} ⟳</button>
+                <button type="button" className="btn btn-sm btn-primary" onClick={() => sendNoteTo(SEND_TARGETS[sendIdx], editingMarkerNoteText, editStart)}>Send</button>
+              </span>
+            )}
+          </div>
           <button className="btn btn-sm btn-primary" style={{ width: '100%', justifyContent: 'center', marginBottom: 8 }} onClick={() => saveMarkerEdits(editingMarker, editingMarkerColour, editingMarkerSpeed)}>Save</button>
 
           <div style={{ display: 'flex', gap: 8 }}>

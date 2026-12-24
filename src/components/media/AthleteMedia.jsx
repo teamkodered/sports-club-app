@@ -128,7 +128,7 @@ function AthleteFolders({ student }) {
           </div>
         )) : <p style={{ fontSize: 12, color: 'var(--text-tertiary)', margin: 0 }}>Nothing uploaded yet.</p>}
       </Folder>
-      {playing && <FightFootagePlayer videoUrl={playing.url} title={playing.item.title} footageId={playing.item.id} storagePath={playing.item.storage_path} isCoach onClose={() => setPlaying(null)} />}
+      {playing && <FightFootagePlayer videoUrl={playing.url} title={playing.item.title} footageId={playing.item.id} storagePath={playing.item.storage_path} rotation={playing.item.rotation} noteStudentId={student?.id} isCoach onClose={() => setPlaying(null)} />}
       {viewer && <MediaViewer items={viewer.items} start={Math.max(0, viewer.index)} onClose={() => setViewer(null)} />}
     </div>
   )
@@ -281,7 +281,7 @@ export function FightFolders({ studentId }) {
           </a>
         ))}
       </Folder>
-      {playing && <FightFootagePlayer videoUrl={playing.url} title={playing.item.title} footageId={playing.item.id} storagePath={playing.item.storage_path} isCoach onClose={() => setPlaying(null)} />}
+      {playing && <FightFootagePlayer videoUrl={playing.url} title={playing.item.title} footageId={playing.item.id} storagePath={playing.item.storage_path} rotation={playing.item.rotation} noteStudentId={studentId} isCoach onClose={() => setPlaying(null)} />}
     </div>
   )
 }

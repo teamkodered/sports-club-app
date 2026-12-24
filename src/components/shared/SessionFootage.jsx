@@ -232,7 +232,7 @@ export default function SessionFootage({ studentId, days: daysDefault = 45, onCo
       </div>
       </div>
       {player && (
-        <FightFootagePlayer sessionNotes={player.notes || []} videoUrl={player.url} title={`${camLabel(player.clip.camera_name)} — ${wall(player.clip.recorded_at).toLocaleString('en-GB')}`}
+        <FightFootagePlayer noteStudentId={studentId || null} sessionNotes={player.notes || []} videoUrl={player.url} title={`${camLabel(player.clip.camera_name)} — ${wall(player.clip.recorded_at).toLocaleString('en-GB')}`}
           cctvClipId={player.clip.id} storagePath={player.clip.storage_path} isCoach startAt={player.startAt || 0} key={player.clip.id} onClipSwipe={clipSwipe} sidewaysCamera swipeHint={`${camLabel(player.clip.camera_name)} · swipe ← → for the other cameras (same moment), ↑ ↓ for the next file`} onClose={() => setPlayer(null)} />
       )}
     </div>

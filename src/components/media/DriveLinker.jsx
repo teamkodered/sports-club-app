@@ -58,7 +58,7 @@ export default function DriveLinker({ students: studentList, onChanged }) {
         const j = await call('list', { folder_id: f.id })
         for (const v of j.videos) all.push({ ...v, path: `${f.name}/${v.path}` })
       }
-      const { data: ff, error: fe } = await fetchAll(() => supabase.from('fight_footage').select('id, source_ref, access_mode, tags').eq('source', 'gdrive').order('id'))
+      const { data: ff, error: fe } = await fetchAll(() => supabase.from('fight_footage').select('id, source_ref, access_mode, tags, rotation').eq('source', 'gdrive').order('id'))
       if (fe) throw new Error(fe.message)
       setLinked(new Map((ff || []).map(r => [r.source_ref, r])))
       setVids(all)
@@ -119,7 +119,7 @@ export default function DriveLinker({ students: studentList, onChanged }) {
           tags: [TYPES[c.type].label, ...(c.event ? [c.event] : [])], uploaded_at: v.created || new Date().toISOString(),
           file_size_bytes: v.size || null,
         }
-        const { data, error } = await supabase.from('fight_footage').insert(row).select('id, source_ref, access_mode, tags')
+        const { data, error } = await supabase.from('fight_footage').insert(row).select('id, source_ref, access_mode, tags, rotation')
         if (error || !data?.length) throw new Error(/fight_footage_gdrive_uq/.test(error?.message || '') ? 'already added (refresh)' : error?.message || 'not saved')
         if (c.who.length) {
           const rows = c.who.map(student_id => ({ footage_id: data[0].id, student_id }))
@@ -179,7 +179,7 @@ export default function DriveLinker({ students: studentList, onChanged }) {
       const row = linked.get(v.id)
       const res = row ? await footageUrl({ id: row.id, source: 'gdrive' }) : await call('test_link', { file_id: v.id })
       if (res.error || !res.url) throw new Error(res.error || 'no link')
-      setPlaying({ url: res.url, title: stem(v.name), footageId: row?.id, vid: v.id })
+      setPlaying({ url: res.url, title: stem(v.name), footageId: row?.id, vid: v.id, rotation: row?.rotation || 0 })
     } catch (e) { alert("Couldn't open this video: " + e.message) }
   }
 
@@ -272,7 +272,7 @@ export default function DriveLinker({ students: studentList, onChanged }) {
       {playing && (() => {
         // ‹ › step through the list as shown (same filter / search)
         const list = shown.slice(0, limit), i = list.findIndex(x => x.id === playing.vid)
-        return <FightFootagePlayer key={playing.vid} videoUrl={playing.url} title={playing.title} footageId={playing.footageId} isCoach autoPlay onClose={() => setPlaying(null)}
+        return <FightFootagePlayer key={playing.vid} videoUrl={playing.url} title={playing.title} footageId={playing.footageId} rotation={playing.rotation} isCoach autoPlay onClose={() => setPlaying(null)}
           onPrev={i > 0 ? () => play(list[i - 1]) : undefined} onNext={i >= 0 && i < list.length - 1 ? () => play(list[i + 1]) : undefined} />
       })()}
     </div>
