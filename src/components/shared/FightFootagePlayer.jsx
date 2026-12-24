@@ -918,7 +918,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
       const accept = (mt) => {
         if (!scrubDragRef.current) return
         if (mt != null) {
-          if (Math.abs(mt - next) > 0.12) return
+          if (mt < next - 0.085 || mt > next + 0.02) return   // must be the frame AT this spot (≈2 frames' leeway)
           if (q.drawnT != null && dir * (mt - q.drawnT) < -0.005 && Math.abs(next - q.drawnT) < 0.5) return
         }
         if (drawScrubFrame()) { q.drawnT = mt ?? next; setScrubCanvasOn(true) }
@@ -927,7 +927,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
         let tries = 0
         const onFrame = (_now, meta) => {
           const mt = meta?.mediaTime
-          if (mt != null && Math.abs(mt - next) > 0.12 && ++tries < 6 && q.want == null) { v.requestVideoFrameCallback(onFrame); return }
+          if (mt != null && (mt < next - 0.085 || mt > next + 0.02) && ++tries < 6 && q.want == null) { v.requestVideoFrameCallback(onFrame); return }
           accept(mt)
         }
         v.requestVideoFrameCallback(onFrame)
