@@ -885,6 +885,21 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
   // and then jumps straight to the latest spot, so seeks never pile up (that pile-up is what made
   // the picture skip about). Playback pauses while dragging and carries on after.
   const scrubSeekRef = useRef({ busy: false, want: null })
+  // Phones (Android especially) briefly flash an older frame (the nearest key frame) while a seek is
+  // being worked out -- that's the "jumping back" while dragging. So during a drag we show a still
+  // copy of each frame only once its seek has fully landed, drawn on a canvas over the video.
+  const scrubCanvasRef = useRef(null)
+  const [scrubCanvasOn, setScrubCanvasOn] = useState(false)
+  function drawScrubFrame() {
+    const v = videoRef.current, c = scrubCanvasRef.current
+    if (!v || !c || !v.videoWidth) return false
+    try {
+      if (c.width !== v.videoWidth) c.width = v.videoWidth
+      if (c.height !== v.videoHeight) c.height = v.videoHeight
+      c.getContext('2d').drawImage(v, 0, 0, c.width, c.height)
+      return true
+    } catch { return false }
+  }
   function scrubSeek(t) {
     const v = videoRef.current
     if (!v) return
@@ -894,7 +909,10 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
     const go = () => {
       if (q.want == null) { q.busy = false; return }
       const next = q.want; q.want = null; q.busy = true
-      v.addEventListener('seeked', go, { once: true })
+      v.addEventListener('seeked', () => {
+        if (scrubDragRef.current && drawScrubFrame()) setScrubCanvasOn(true)
+        go()
+      }, { once: true })
       v.currentTime = next
     }
     go()
@@ -944,6 +962,7 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
     const pct = Math.max(0, Math.min(1, (e.clientX - d.left) / d.width))
     if (!d.moved) seekTo(snapToMarkerEdge(d.winStart + pct * d.winDuration))   // tap: jump there on the bar
     setFineScrub(null)
+    releaseScrubCanvas()
     if (d.wasPlaying) videoRef.current?.play().catch(() => {})
     handleScrubEnd()
   }
@@ -953,8 +972,19 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
     if (d?.id !== e.pointerId) return
     scrubDragRef.current = null
     setFineScrub(null)
+    releaseScrubCanvas()
     if (d.wasPlaying) videoRef.current?.play().catch(() => {})
     handleScrubEnd()
+  }
+  // keep the still up until the last seek has landed, then show the live video again
+  function releaseScrubCanvas() {
+    const v = videoRef.current
+    const off = () => setTimeout(() => setScrubCanvasOn(false), 60)
+    if (v && (v.seeking || scrubSeekRef.current.busy)) {
+      let done = false
+      const fin = () => { if (!done && !v.seeking && !scrubSeekRef.current.busy) { done = true; off() } else if (!done) setTimeout(fin, 50) }
+      setTimeout(fin, 50); setTimeout(() => { if (!done) { done = true; off() } }, 1500)
+    } else off()
   }
 
   // Generates a simple filmstrip once duration is known -- seeks a
@@ -1770,6 +1800,8 @@ export default function FightFootagePlayer({ videoUrl, title, footageId, cctvCli
             onPointerUp={handlePointerUp}
             onPointerLeave={() => { if (isHoldingRef.current) handlePointerUp({ clientX: 0 }) }}
           />
+          <canvas ref={scrubCanvasRef} aria-hidden="true"
+            style={{ position: 'absolute', top: 0, left: 0, ...videoStyle, objectFit: 'contain', pointerEvents: 'none', visibility: scrubCanvasOn ? 'visible' : 'hidden' }} />
           {cctvClipId && wmText && (
             <div aria-hidden="true" style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none', zIndex: 3 }}>
               <div style={{ position: 'absolute', left: `${wmPos[0]}%`, top: `${wmPos[1]}%`, transform: 'translate(-50%, -50%) rotate(-18deg)', whiteSpace: 'nowrap',
