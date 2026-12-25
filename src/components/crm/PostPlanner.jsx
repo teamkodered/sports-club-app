@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
-import { CLUBS, MONTHS, KEY_DATES, monthPlan, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
+import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThrowback, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
 import { BRANDS } from '../../lib/postIdeas.js'
 import { dbx } from './MediaLibrary.jsx'
 
@@ -24,7 +24,7 @@ export function stageOf(p) {
   return ['Choose a picture', '#EF9F27']
 }
 
-export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew }) {
+export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, onThenNow }) {
   const today = iso(new Date())
   // late in the month the next month is what needs planning
   const [ym, setYm] = useState(() => new Date().getDate() >= 20 ? shift(today.slice(0, 7), 1) : today.slice(0, 7))
@@ -147,6 +147,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew }
             {peek.s.note && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 8 }}>{peek.s.note}</div>}
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
               <button className="btn btn-sm btn-primary" disabled={busy} onClick={async () => { await add(peek.club, [peek.s]); setPeek(null) }}>Add to the calendar</button>
+              {isThrowback(peek.s.key) && <button className="btn btn-sm" onClick={onThenNow}>⏪ Choose who</button>}
               <button className="btn btn-sm" onClick={() => setPeek(null)}>Close</button>
             </div>
           </div>

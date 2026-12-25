@@ -4,6 +4,7 @@ import { postName } from '../../lib/postIdeas.js'
 import BoutsMatcher, { linkBout, linkOrAddBout, PickAthlete, buildMatcher, OpponentPicker } from './BoutsMatcher.jsx'
 import { scanBatch } from '../../lib/faceScan.js'
 import SortInbox from './SortInbox.jsx'
+import ZoomPhoto from './ZoomPhoto.jsx'
 import BoutResult, { saveResult, resultLabel } from './BoutResult.jsx'
 
 // 📚 Media library: the club's Dropbox photos and videos, browsed and checked here.
@@ -474,7 +475,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
             </div>
             {viewing.loadError ? <div style={{ padding: 20, color: '#E24B4A' }}>{viewing.loadError}</div>
               : viewing.kind === 'video' ? (viewing.video ? <video data-bout src={viewing.video} controls playsInline style={{ width: '100%', maxHeight: '60vh', borderRadius: 8, background: '#000' }} /> : <div style={{ padding: 40, textAlign: 'center' }}>Loading video…</div>)
-              : (viewing.big || thumbs[viewing.path]) ? <img src={viewing.big || thumbs[viewing.path]} alt="" style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: 8, background: '#000' }} />
+              : (viewing.big || thumbs[viewing.path]) ? <ZoomPhoto src={viewing.big || thumbs[viewing.path]} name={lastPart(viewing.path)} />
               : <div style={{ padding: 40, textAlign: 'center' }}>Loading…</div>}
             <div style={{ fontSize: 14, marginTop: 8 }}>
               {fmtDate(viewing.taken_at)} · {viewing.event_name || lastPart(folderOf(viewing.path))}

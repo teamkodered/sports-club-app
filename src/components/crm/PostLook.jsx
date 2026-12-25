@@ -4,6 +4,7 @@ import { postName } from '../../lib/postIdeas.js'
 import { suggestMedia } from '../../lib/postMedia.js'
 import { dbx, TagPeople } from './MediaLibrary.jsx'
 import BoutResult from './BoutResult.jsx'
+import ZoomPhoto from './ZoomPhoto.jsx'
 
 // The "look" of a calendar post: 2 Library options + a branded graphic. Admin picks one,
 // checks consent on it, then approves. The database refuses approval if the consent check fails.
@@ -138,7 +139,7 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
             </div>
             {viewing.loadError ? <div style={{ padding: 20, color: '#E24B4A' }}>{viewing.loadError}</div>
               : viewing.kind === 'video' ? (viewing.video ? <video data-bout src={viewing.video} controls muted playsInline style={{ width: '100%', maxHeight: '60vh', borderRadius: 8, background: '#000' }} /> : <div style={{ padding: 40, textAlign: 'center' }}>Loading video…</div>)
-              : (viewing.big || thumbs[viewing.path]) ? <img src={viewing.big || thumbs[viewing.path]} alt="" style={{ width: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: 8, background: '#000' }} />
+              : (viewing.big || thumbs[viewing.path]) ? <ZoomPhoto src={viewing.big || thumbs[viewing.path]} name={viewing.event_name || ''} />
               : <div style={{ padding: 40, textAlign: 'center' }}>Loading…</div>}
             <div style={{ fontSize: 14, marginTop: 8 }}>
               {viewing.status !== 'checked' ? <span style={{ color: '#EF9F27' }}>Consent not checked yet — say who’s in it, or that no one is recognisable.</span>

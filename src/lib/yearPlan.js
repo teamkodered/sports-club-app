@@ -50,6 +50,10 @@ export const KEY_DATES = {
   '2027-10': ['Half-term: [check dates]', 'Sun 31: Halloween'], '2027-11': ['Anti-Bullying Week: [check dates]', 'Fri 26: Black Friday'], '2027-12': ['Sun 12: End of Year Show'],
 }
 
+const PICK = 'Choose who, and their old and new pictures, with ⏪ Then and now (under 💡 Ideas).'
+// ⏪ Throwback Thursday: every week at 3 a week, once a month at 2 a week
+const THEN_NOW = { icon: '⏪', title: 'Throwback Thursday: then and now', caption: 'Then and now ⏪ [first name + initial], [year] to today. #Throwback', note: { PKA: PICK, KRBA: PICK, KR: PICK } }
+
 // The repeating month. day: 0 Mon, 1 Tue, 2 Wed, 3 Thu, 4 Fri. level: shown when a club posts this many times a week (or more).
 const SLOTS = [
   { w: 1, day: 0, level: 1, slug: 'advert', icon: '📣', advert: true },
@@ -59,7 +63,10 @@ const SLOTS = [
   { w: 1, day: 4, level: 2, slug: 'houses', icon: '🏠', only: ['PKA'], title: 'House winners: {last}', caption: '[House] win {last}! 🏆 Final points: [scores from House League]. Who’s taking {month}?' },
   { w: 1, day: 4, level: 2, slug: 'coming-up', icon: '📅', only: ['KRBA', 'KR'], title: 'Coming up in {month}', caption: 'Coming up in {month} 📅 [event, date]. Who’s coming to support?' },
   { w: 2, day: 0, level: 1, slug: 'tip', icon: '💡', title: 'Training tip', caption: 'Training tip 💡 [one tip, one sentence]. Try it in your next class.', by: { KRBA: 'Every punch finishes at your chin. Bring it back.' } },
-  { w: 2, day: 2, level: 3, slug: 'throwback', icon: '⏪', title: 'Throwback', caption: 'Throwback ⏪ [event, year]. Who do you recognise?' },
+  { w: 1, day: 3, level: 3, slug: 'throwback-1', ...THEN_NOW },
+  { w: 2, day: 3, level: 2, slug: 'throwback', ...THEN_NOW },
+  { w: 3, day: 3, level: 3, slug: 'throwback-3', ...THEN_NOW },
+  { w: 4, day: 3, level: 3, slug: 'throwback-4', ...THEN_NOW },
   { w: 2, day: 3, level: 3, slug: 'poll', icon: '📊', format: 'story', title: 'Story: poll', caption: '[Question] [answer 1] or [answer 2]?' },
   { w: 2, day: 4, level: 2, slug: 'spotlight', icon: '⭐', title: 'Spotlight: athlete or coach', caption: 'Meet [name] ⭐ “[one line from them]”' },
   { w: 3, day: 0, level: 2, slug: 'reminder', icon: '📣', advert: true, again: true },
@@ -115,4 +122,5 @@ export const iconFor = post => {
   const slug = post.idea_key?.startsWith('year:') ? post.idea_key.split(':')[3] : null
   return SLOTS.find(s => s.slug === slug)?.icon || (post.format === 'reel' ? '🎞' : post.format === 'story' ? '📱' : '📌')
 }
+export const isThrowback = key => /:throwback(-\d)?$/.test(key || '')
 export const needsFilling = post => /\[[^\]]+\]/.test(post.caption || '')

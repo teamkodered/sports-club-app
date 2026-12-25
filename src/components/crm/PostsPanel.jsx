@@ -8,6 +8,7 @@ import PostLook from './PostLook.jsx'
 import PostPreview from './PostPreview.jsx'
 import IdeaCard from './IdeaCard.jsx'
 import PostPlanner from './PostPlanner.jsx'
+import ThenNow from './ThenNow.jsx'
 import { CLUBS } from '../../lib/yearPlan.js'
 
 // 📸 Admin: post ideas from real club events, a content calendar, and photos coaches send in.
@@ -21,6 +22,7 @@ function copyText(t) {
   else prompt('Copy:', t)
 }
 
+const VIEWS = [['planner', '🗓 Planner'], ['ideas', '💡 Ideas'], ['calendar', '📅 Calendar'], ['moments', '📷 Moments'], ['library', '📚 Library']]
 export default function PostsPanel() {
   const [view, setView] = useState(() => /[?&](dropbox|media|folder)=/.test(window.location.search) ? 'library' : 'planner')
   // which club's posts are on screen (PKA first); remembered on this device
@@ -28,6 +30,7 @@ export default function PostsPanel() {
   const setClub = c => { setClubState(c); try { localStorage.setItem('kc_posts_club', c) } catch { /* fine */ } }
   const inClub = brand => club === 'ALL' || brand === club
   const [openPost, setOpenPost] = useState(null)
+  const [thenNow, setThenNow] = useState(false)          // come from a throwback in the planner
   const [missingSql, setMissingSql] = useState(false)
   const [days, setDays] = useState(30)
   const [ideas, setIdeas] = useState(null)
@@ -101,6 +104,12 @@ export default function PostsPanel() {
     if ((data || []).length < rows.length) loadPosts()
     else setPosts(p => [...p, ...data].sort((a, b) => a.post_date.localeCompare(b.post_date)))
   }
+  async function addThenNow(row) {
+    const { data, error } = await supabase.from('marketing_posts').insert(row).select()
+    if (error || !data?.length) { alert('Could not add: ' + (error?.message || 'no permission')); return false }
+    setPosts(p => [...p, data[0]].sort((a, b) => a.post_date.localeCompare(b.post_date))); setOpenPost(data[0].id)
+    return true
+  }
   async function newPost(brand, post_date) {
     const { data, error } = await supabase.from('marketing_posts').insert({ title: 'New post', post_date, brand }).select()
     if (error || !data?.length) return alert('Could not add: ' + (error?.message || 'no permission'))
@@ -173,7 +182,7 @@ export default function PostsPanel() {
       )}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
         <button className="btn btn-sm" onClick={() => setOpenCap(openCap === p.id ? null : p.id)}>{openCap === p.id ? 'Done' : '📝 Caption'}</button>
-        {p.caption && <button className="btn btn-sm" onClick={() => { copyText(p.caption); flash(p.id) }}>{copied === p.id ? '✓ Copied' : 'Copy caption'}</button>}
+        {openCap === p.id && p.caption && <button className="btn btn-sm" onClick={() => { copyText(p.caption); flash(p.id) }}>{copied === p.id ? '✓ Copied' : 'Copy caption'}</button>}
         <button className="btn btn-sm" onClick={() => setPreview({ ...p, headline: p.title, showNames: false })}>👁 Preview</button>
         <button className="btn btn-sm" onClick={() => setGraphic({ brand: p.brand || 'KR', headline: p.title, showNames: false })}>🎨 Graphic</button>
         {p.status !== 'posted' && <button className="btn btn-sm" onClick={() => updatePost(p.id, { status: p.status === 'skipped' ? 'planned' : 'skipped' })}>{p.status === 'skipped' ? 'Un-skip' : 'Skip'}</button>}
@@ -186,15 +195,18 @@ export default function PostsPanel() {
       )}
     </div>
   )
+  const at = Math.max(0, VIEWS.findIndex(v => v[0] === view)), nextView = VIEWS[(at + 1) % VIEWS.length]
   const opened = openPost && posts.find(p => p.id === openPost)
 
   return (
     <div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
         <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 8 }}>📸 Posts</div>
-        {[['planner', '🗓 Planner'], ['ideas', '💡 Ideas'], ['calendar', '📅 Calendar'], ['moments', `📷 Moments${newMoments ? ` (${newMoments})` : ''}`], ['library', '📚 Library']].map(([k, l]) => (
-          <button key={k} className={`btn btn-sm${view === k ? ' btn-primary' : ''}`} onClick={() => setView(k)}>{l}</button>
-        ))}
+        {/* one button: each press moves to the next page */}
+        <button className="btn btn-primary" onClick={() => { setThenNow(false); setView(nextView[0]) }} aria-label={`${VIEWS[at][1]}. Press for ${nextView[1]}`} style={{ minWidth: 150, justifyContent: 'space-between' }}>
+          <span>{VIEWS[at][1]}</span><span aria-hidden="true" style={{ fontSize: 12, opacity: 0.6, marginLeft: 10 }}>{at + 1}/{VIEWS.length} ▶</span>
+        </button>
+        {newMoments > 0 && view !== 'moments' && <button className="btn btn-sm" onClick={() => setView('moments')}>📷 {newMoments} new</button>}
         <div style={{ flex: 1 }} />
         <button className="btn btn-sm" onClick={() => setGraphic({})}>🎨 Blank graphic</button>
       </div>
@@ -208,10 +220,11 @@ export default function PostsPanel() {
         </div>
       )}
 
-      {view === 'planner' && <PostPlanner club={club} posts={posts} ideas={ideas} onAdd={addPlanned} onOpen={setOpenPost} onNew={newPost} />}
+      {view === 'planner' && <PostPlanner club={club} posts={posts} ideas={ideas} onAdd={addPlanned} onOpen={setOpenPost} onNew={newPost} onThenNow={() => { setThenNow(true); setView('ideas') }} />}
 
       {view === 'ideas' && (
         <div>
+          <ThenNow club={club} posts={posts} startOpen={thenNow} onAdd={addThenNow} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10, fontSize: 13 }}>
             From the last
             <select value={days} onChange={e => { const d = Number(e.target.value); setDays(d); loadIdeas(d) }} style={{ fontSize: 14 }}>

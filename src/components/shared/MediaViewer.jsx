@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 
 // In-app viewer for uploaded photos / videos: full screen, swipe left/right
 // between items, pinch-zoom on photos (browser native), video plays inline.
-export default function MediaViewer({ items = [], start = 0, onClose, onMeasure }) {
+export default function MediaViewer({ items = [], start = 0, onClose, onMeasure, z = 520 }) {
   const [i, setI] = useState(start)
   const swipe = useRef(null)
   const [zoom, setZoom] = useState({ s: 1, x: 0, y: 0 })
@@ -20,7 +20,7 @@ export default function MediaViewer({ items = [], start = 0, onClose, onMeasure 
   if (!item) return null
   const btn = { width: 44, height: 44, borderRadius: 22, border: 'none', background: 'rgba(255,255,255,0.12)', color: '#fff', fontSize: 20, cursor: 'pointer' }
   return (
-    <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: 520, background: '#000', display: 'flex', flexDirection: 'column' }}
+    <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, zIndex: z, background: '#000', display: 'flex', flexDirection: 'column' }}
       onTouchStart={e => {
         if (e.touches.length === 2 && isImage) { pinch.current = { d: dist(e.touches), s: zoom.s }; swipe.current = null; return }
         if (e.touches.length === 1) swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, zx: zoom.x, zy: zoom.y }
@@ -56,7 +56,7 @@ export default function MediaViewer({ items = [], start = 0, onClose, onMeasure 
         {items.length > 1 && i < items.length - 1 && <button type="button" onClick={() => go(1)} style={{ ...btn, position: 'absolute', right: 8 }} aria-label="Next">›</button>}
       </div>
       <div style={{ padding: '8px 12px calc(10px + env(safe-area-inset-bottom, 0px))', textAlign: 'center', color: 'rgba(255,255,255,0.5)', fontSize: 11 }}>
-        {isImage ? 'Pinch to zoom · swipe for next · swipe down to close' : 'Swipe down or ✕ to close'}
+        {isImage ? `Pinch to zoom · ${items.length > 1 ? 'swipe for next · ' : ''}swipe down to close` : 'Swipe down or ✕ to close'}
       </div>
     </div>
   )
