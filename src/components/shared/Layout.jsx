@@ -121,6 +121,7 @@ export default function Layout() {
     { to: '/media',          icon: '🎬', label: 'Media',              page: 'media' },
     ...(isAdmin ? [
       { section: 'Admin' },
+      { to: '/to-do', icon: '✅', label: 'To-do list' },
       { to: '/settings', icon: '⚙️', label: 'Settings' },
     ] : []),
   ]

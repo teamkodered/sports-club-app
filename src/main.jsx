@@ -64,6 +64,7 @@ const Profile = lazyPage(() => import('./pages/Profile.jsx'))
 const AdminImport = lazyPage(() => import('./pages/AdminImport.jsx'))
 const StudentDatabase = lazyPage(() => import('./pages/StudentDatabase.jsx'))
 const Settings = lazyPage(() => import('./pages/Settings.jsx'))
+const TodoList = lazyPage(() => import('./components/shared/TodoList.jsx'))
 const Registers = lazyPage(() => import('./pages/Registers.jsx'))
 const CctvViewer = lazyPage(() => import('./pages/CctvViewer.jsx'))
 const Media = lazyPage(() => import('./pages/Media.jsx'))
@@ -239,6 +240,7 @@ function App() {
             <Route path="view-it"         element={<Navigate to="/media" replace />} />
             <Route path="media"           element={<ProtectedRoute page="media"><Media /></ProtectedRoute>} />
             <Route path="import"          element={<ProtectedRoute adminOnly><AdminImport /></ProtectedRoute>} />
+            <Route path="to-do"           element={<ProtectedRoute adminOnly><TodoList page /></ProtectedRoute>} />
             <Route path="settings"        element={<ProtectedRoute adminOnly><Settings /></ProtectedRoute>} />
           </Route>
         </Routes>
