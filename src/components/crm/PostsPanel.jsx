@@ -200,16 +200,16 @@ export default function PostsPanel() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-        <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 8 }}>📸 Posts</div>
+      {/* always one line: Blank graphic stays on the right whichever page is showing */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
+        <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 4, whiteSpace: 'nowrap', flexShrink: 0 }}>📸 Posts</div>
         {/* one button: each press moves to the next page */}
-        <button className="btn btn-primary" onClick={() => { setThenNow(false); setView(nextView[0]) }} aria-label={`${VIEWS[at][1]}. Press for ${nextView[1]}`} style={{ minWidth: 150, justifyContent: 'space-between' }}>
-          <span>{VIEWS[at][1]}</span><span aria-hidden="true" style={{ fontSize: 12, opacity: 0.6, marginLeft: 10 }}>{at + 1}/{VIEWS.length} ▶</span>
+        <button className="btn btn-primary" onClick={() => { setThenNow(false); setView(nextView[0]) }} aria-label={`${VIEWS[at][1]}. Press for ${nextView[1]}`} style={{ flex: '0 1 190px', minWidth: 0, padding: '7px 8px', justifyContent: 'space-between', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+          <span>{VIEWS[at][1]}</span><span aria-hidden="true" style={{ fontSize: 12, opacity: 0.6, marginLeft: 3 }}>▶</span>
         </button>
-        {newMoments > 0 && view !== 'moments' && <button className="btn btn-sm" onClick={() => setView('moments')}>📷 {newMoments} new</button>}
-        <div style={{ flex: 1 }} />
-        <button className="btn btn-sm" onClick={() => setGraphic({})}>🎨 Blank graphic</button>
+        <button className="btn btn-sm" style={{ whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 'auto' }} onClick={() => setGraphic({})}>🎨 Blank graphic</button>
       </div>
+      {newMoments > 0 && view !== 'moments' && <button className="btn btn-sm" style={{ marginBottom: 12 }} onClick={() => setView('moments')}>📷 {newMoments} new from coaches</button>}
 
       {['planner', 'ideas', 'calendar'].includes(view) && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
