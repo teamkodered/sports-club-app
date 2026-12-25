@@ -120,10 +120,13 @@ export default function PostsPanel() {
   async function updatePost(id, patch) {
     setPosts(p => p.map(x => x.id === id ? { ...x, ...patch } : x))
     const { data, error } = await supabase.from('marketing_posts').update(patch).eq('id', id).select()
-    if (error || !data?.length) { alert('Not saved: ' + (error?.message || 'no permission')); loadPosts() }
+    if (error || !data?.length) { alert('Not saved: ' + (error?.message || 'no permission')); return loadPosts() }
+    // the database can take an approval off or ask for a re-check
+    const { look_status, finished_files, finished_checked, finished_people, finished_bout, use_finished } = data[0]
+    if (finished_files) setPosts(p => p.map(x => x.id === id ? { ...x, look_status, finished_files, finished_checked, finished_people, finished_bout, use_finished } : x))
   }
   async function deletePost(p) {
-    if (!confirm(`Delete "${p.title}" from the calendar?`)) return
+    if (!confirm(`Delete "${p.title}" from the calendar?${p.finished_files?.length ? '\n\nIt has a finished picture on it, which will no longer show in the app. Press Cancel and use Skip to keep it.' : ''}`)) return
     setPosts(list => list.filter(x => x.id !== p.id))
     const { error } = await supabase.from('marketing_posts').delete().eq('id', p.id)
     if (error) { alert('Could not delete: ' + error.message); loadPosts() }
@@ -185,14 +188,14 @@ export default function PostsPanel() {
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
         <button className="btn btn-sm" onClick={() => setOpenCap(openCap === p.id ? null : p.id)}>{openCap === p.id ? 'Done' : '📝 Caption'}</button>
         {openCap === p.id && p.caption && <button className="btn btn-sm" onClick={() => { copyText(p.caption); flash(p.id) }}>{copied === p.id ? '✓ Copied' : 'Copy caption'}</button>}
-        <button className="btn btn-sm" onClick={() => setPreview({ ...p, headline: p.title, showNames: false })}>👁 Preview</button>
+        {!p.use_finished && <button className="btn btn-sm" onClick={() => setPreview({ ...p, headline: p.title, showNames: false })}>👁 Preview</button>}
         <button className="btn btn-sm" onClick={() => setGraphic({ brand: p.brand || 'KR', headline: p.title, showNames: false })}>🎨 Graphic</button>
         {p.status !== 'posted' && <button className="btn btn-sm" onClick={() => updatePost(p.id, { status: p.status === 'skipped' ? 'planned' : 'skipped' })}>{p.status === 'skipped' ? 'Un-skip' : 'Skip'}</button>}
         <button className="btn btn-sm btn-danger" onClick={() => deletePost(p)}>Delete</button>
       </div>
       {p.notes && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 6, whiteSpace: 'pre-wrap' }}>{p.notes}</div>}
       {p.status !== 'skipped' && 'look_status' in p && (
-        <PostLook post={p} students={students} onPatch={patch => updatePost(p.id, patch)}
+        <PostLook post={p} students={students} onPatch={patch => updatePost(p.id, patch)} captionOpen={openCap === p.id} onCopy={copyText}
           onGraphic={() => setGraphic({ brand: p.brand || 'KR', headline: p.title, showNames: false })} />
       )}
     </div>

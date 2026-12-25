@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase.js'
 import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThenNow, isDated, dayTaken, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
 import { BRANDS } from '../../lib/postIdeas.js'
 import { dbx } from './MediaLibrary.jsx'
+import { finishedUrls, liveFiles } from './FinishedPicture.jsx'
 
 // 🗓 Month planner: one section per club. Dashed cards are suggestions from the year plan;
 // nothing is saved until they're added. Solid cards are real calendar posts.
@@ -69,6 +70,12 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
     return () => { on = false }
   }, [wanted.join(',')])
 
+  // …and the finished pictures
+  const [done, setDone] = useState({})
+  const firstDone = p => p.use_finished ? liveFiles(p).find(f => f.kind === 'photo')?.path : null
+  const donePaths = monthPosts.map(firstDone).filter(Boolean)
+  useEffect(() => { let on = true; if (donePaths.length) finishedUrls(donePaths).then(m => on && setDone(m)); return () => { on = false } }, [donePaths.join(',')])
+
   const taken = useMemo(() => new Set(posts.map(p => p.idea_key).filter(Boolean)), [posts])
   const suggestionsFor = c => monthPlan(ym, c, perWeek[c] ?? 1, ideas || []).filter(s => !taken.has(s.key) && s.date >= today && !(isDated(s.key) && dayTaken(posts, c, s.date)))
   const row = (c, s) => ({ title: s.title, caption: s.caption, brand: c, idea_key: s.key, post_date: s.date, format: s.format, notes: s.note || null })
@@ -116,7 +123,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
                 <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', margin: '2px 0 5px' }}>Week of {short(wk)}</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(155px, 1fr))', gap: 8 }}>
                   {list.map(({ post, sug: s }) => {
-                    const x = post || s, pic = post && thumbs[post.media_item_ids?.[0]]
+                    const x = post || s, pic = post && (post.use_finished ? done[firstDone(post)] : thumbs[post.media_item_ids?.[0]])
                     const [st, sc] = post ? stageOf(post) : ['Suggested', 'var(--text-tertiary)']
                     return (
                       <button key={post?.id || s.key} onClick={() => post ? onOpen(post.id) : setPeek({ club: c, s })}

@@ -5,6 +5,7 @@ import { suggestMedia } from '../../lib/postMedia.js'
 import { dbx, TagPeople } from './MediaLibrary.jsx'
 import BoutResult from './BoutResult.jsx'
 import ZoomPhoto from './ZoomPhoto.jsx'
+import FinishedPicture, { AddFinished } from './FinishedPicture.jsx'
 
 // The "look" of a calendar post: 2 Library options + a branded graphic. Admin picks one,
 // checks consent on it, then approves. The database refuses approval if the consent check fails.
@@ -12,7 +13,11 @@ import ZoomPhoto from './ZoomPhoto.jsx'
 const thumbCache = {}
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '')
 
-export default function PostLook({ post, students, onPatch, onGraphic }) {
+export default function PostLook(props) {
+  return props.post.use_finished ? <FinishedPicture {...props} /> : <LibraryLook {...props} />
+}
+
+function LibraryLook({ post, students, onPatch, onGraphic }) {
   const [items, setItems] = useState({})       // id -> media_items row
   const [thumbs, setThumbs] = useState({})     // path -> dataUrl
   const [busy, setBusy] = useState(false)
@@ -118,6 +123,8 @@ export default function PostLook({ post, students, onPatch, onGraphic }) {
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
         {!approved && <button className="btn btn-sm" disabled={busy} onClick={() => more()}>🔄 New options</button>}
+        {!approved && 'finished_files' in post && <AddFinished post={post} onPatch={onPatch} />}
+        {!approved && post.finished_files?.length > 0 && <button className="btn btn-sm" onClick={() => onPatch({ use_finished: true, use_graphic: false, look_status: 'chosen' })}>🖼 Back to the finished picture</button>}
         {!approved && !post.use_graphic && <button className="btn btn-sm" onClick={chooseGraphic}>Use the graphic</button>}
         {post.look_status === 'chosen' && (
           <button className="btn btn-sm btn-primary" disabled={!chosenOk} title={chosenOk ? '' : 'Check consent on the chosen media first'}
