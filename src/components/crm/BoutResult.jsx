@@ -13,7 +13,7 @@ export async function saveResult(ids, patch) {
   return data || []
 }
 
-export default function BoutResult({ item, onSaved }) {
+export default function BoutResult({ item, onSaved, compact }) {      // compact = in the Library's list, without the video tools
   const [busy, setBusy] = useState(false)
   if (item.kind !== 'video' || item.category !== 'fight') return null
   const save = async patch => {
@@ -24,14 +24,14 @@ export default function BoutResult({ item, onSaved }) {
   }
   const video = () => document.querySelector('video[data-bout]')
   return (
-    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
-      <span style={{ fontSize: 13, fontWeight: 700 }}>Our result:</span>
+    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: compact ? 6 : 10 }}>
+      {!compact && <span style={{ fontSize: 13, fontWeight: 700 }}>Our result:</span>}
       {RESULTS.map(([k, l, c]) => {
         const on = item.bout_result === k
         return <button key={k} className="btn btn-sm" disabled={busy} onClick={() => save(on ? { bout_result: null, win_at: null } : { bout_result: k, ...(k === 'win' ? {} : { win_at: null }) })}
           style={on ? { background: c, borderColor: c, color: '#fff' } : undefined}>{on ? '✓ ' : ''}{l}</button>
       })}
-      {item.bout_result === 'win' && <>
+      {!compact && item.bout_result === 'win' && <>
         <button className="btn btn-sm" disabled={busy} title="Pause where the hand is raised, then press this"
           onClick={() => { const v = video(); if (!v) return alert('Wait for the video to load first.'); save({ win_at: Math.round(v.currentTime * 10) / 10 }) }}>✋ Hand goes up here</button>
         {item.win_at != null && <button className="btn btn-sm" onClick={() => { const v = video(); if (v) { v.currentTime = Math.max(0, Number(item.win_at) - 1); v.play().catch(() => {}) } }}>▶ {mmss(Number(item.win_at))}</button>}

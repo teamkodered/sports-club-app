@@ -59,6 +59,9 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
   const [anchor, setAnchor] = useState(null)        // last ticked: Shift+click (or Range on phones) ticks everything between
   const [rangeMode, setRangeMode] = useState(false)
   // 🔗 /crm?folder=<path> opens a folder; &hidden=1 shows its binned files
+  // ▦ pictures or ☰ list with file names; remembered on this device
+  const [layout, setLayoutState] = useState(() => { try { return localStorage.getItem('kc_library_view') || 'grid' } catch { return 'grid' } })
+  const setLayout = v => { setLayoutState(v); try { localStorage.setItem('kc_library_view', v) } catch { /* fine */ } }
   const [showBin, setShowBin] = useState(() => new URLSearchParams(window.location.search).get('hidden') === '1')
   const [folderView, setFolderView] = useState(() => new URLSearchParams(window.location.search).get('folder') || null) // a folder opened from its 📁 heading: every file in it
   const press = useRef(null)
@@ -125,7 +128,9 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
     const words = search.replace(/[^\p{L}\p{N} .&'’+-]/gu, ' ').replace(/\s+/g, ' ').trim()
     if (words) {
       const who = words.length < 3 ? [] : Object.values(students).filter(s => `${s.members?.first_name || ''} ${s.members?.last_name || ''}`.toLowerCase().includes(words.toLowerCase())).map(s => s.id).slice(0, 40)
-      q = q.or([`path.ilike."%${words}%"`, `event_name.ilike."%${words}%"`, ...(who.length ? [`student_ids.ov."{${who.join(',')}}"`] : [])].join(','))
+      // spaces don't matter: "grandslam" finds "Grand Slam" and the other way round
+      const loose = [...words.replace(/ /g, '')].map(c => /[\p{L}\p{N}]/u.test(c) ? c : '.').join('[ _-]*')
+      q = q.or([`path.imatch."${loose}"`, `event_name.imatch."${loose}"`, ...(who.length ? [`student_ids.ov."{${who.join(',')}}"`] : [])].join(','))
     }
     if (folderView) q = q.like('path', `${folderView.replace(/([\\%_])/g, '\\$1')}/%`)
     if (picked.length) q = q.in('id', picked)
@@ -328,6 +333,9 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
         <input value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { setPage(0); loadItems(0) } }}
           placeholder="Search a person, event or file name…" style={{ fontSize: 14, padding: '6px 8px', minWidth: 170, flex: 1 }} />
         <button className="btn btn-sm" onClick={() => { setPage(0); loadItems(0) }}>Search</button>
+        {!['dupes', 'events', 'inbox', 'bouts'].includes(filter) && (
+          <button className="btn btn-sm" onClick={() => setLayout(layout === 'list' ? 'grid' : 'list')}>{layout === 'list' ? '▦ Pictures' : '☰ List'}</button>
+        )}
       </div>
       {picked.length > 0 && (
         <div className="card" style={{ padding: 10, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -390,7 +398,30 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                 onClick={() => { if (!folderView) { setPicked([]); setFolderView(folderOf(list[0].path)); window.scrollTo(0, 0) } }}>📁 {name}{!folderView && <span style={{ color: 'var(--text-tertiary)' }}> ›</span>} <span style={{ fontWeight: 400, color: 'var(--text-tertiary)', fontSize: 12 }}>{fmtDate(list[0].taken_at)}</span></div>
               <button className="btn btn-sm" onClick={() => setSelected(s => { const n = new Set(s); const all = list.every(i => n.has(i.id)); list.forEach(i => all ? n.delete(i.id) : n.add(i.id)); return n })}>Tick all {list.length}</button>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 6 }}>
+            {layout === 'list' && list.map(it => {
+              const on = selected.has(it.id), who = (it.student_ids || []).map(id => students[id]).filter(Boolean).map(postName)
+              return (
+                <div key={it.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 0', borderBottom: '1px solid var(--border)', background: on ? 'rgba(236,72,153,0.12)' : 'transparent' }}>
+                  <button aria-label={on ? 'Untick' : 'Tick'} onClick={e => tick(it, e.shiftKey || rangeMode)}
+                    style={{ width: 28, height: 28, marginTop: 14, flexShrink: 0, borderRadius: 14, border: '2px solid var(--border-strong)', background: on ? '#EC4899' : 'transparent', color: '#fff', fontSize: 14, padding: 0 }}>{on ? '✓' : ''}</button>
+                  <div onClick={() => openItem(it)} style={{ position: 'relative', width: 84, height: 60, flexShrink: 0, borderRadius: 6, overflow: 'hidden', background: 'var(--bg-secondary)', cursor: 'pointer' }}>
+                    {thumbs[it.path] ? <img src={thumbs[it.path]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 22 }}>{it.kind === 'video' ? '🎬' : '🖼'}</div>}
+                    {it.kind === 'video' && <span style={{ position: 'absolute', bottom: 2, left: 3, fontSize: 12 }}>▶️</span>}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div onClick={() => openItem(it)} style={{ fontSize: 14, fontWeight: 600, overflowWrap: 'anywhere', cursor: 'pointer' }}>{lastPart(it.path)}</div>
+                    <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                      {[fmtDate(it.taken_at), it.discipline === 'KR' ? 'TKR' : it.discipline, CATEGORIES.find(c => c[0] === it.category)?.[1], it.size ? `${Math.max(1, Math.round(it.size / 1e6))} MB` : null].filter(Boolean).join(' · ')}
+                      {it.no_socials && ' · 🚫 Not for socials'}
+                    </div>
+                    {who.length > 0 && <div style={{ fontSize: 12, marginTop: 2 }}>👤 {who.join(', ')}</div>}
+                    <BoutResult item={it} compact onSaved={row => gotResult([row])} />
+                  </div>
+                </div>
+              )
+            })}
+            {layout !== 'list' && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))', gap: 6 }}>
               {list.map(it => {
                 const on = selected.has(it.id), ok = cleared(it)
                 return (
@@ -414,7 +445,7 @@ export default function MediaLibrary({ students, onUseInGraphic }) {
                   </div>
                 )
               })}
-            </div>
+            </div>}
           </div>
         ))}
 
