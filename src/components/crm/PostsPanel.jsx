@@ -9,7 +9,7 @@ import PostPreview from './PostPreview.jsx'
 import IdeaCard from './IdeaCard.jsx'
 import PostPlanner from './PostPlanner.jsx'
 import ThenNow from './ThenNow.jsx'
-import { CLUBS } from '../../lib/yearPlan.js'
+import { CLUBS, nextSlot, throwbackDay } from '../../lib/yearPlan.js'
 
 // 📸 Admin: post ideas from real club events, a content calendar, and photos coaches send in.
 const CHANNELS = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['website', 'Website'], ['tiktok', 'TikTok']]
@@ -84,12 +84,14 @@ export default function PostsPanel() {
 
   // ── calendar actions (all show on screen straight away) ──
   async function planIdea(idea, mediaIds = []) {
-    const row = { title: idea.title, caption: idea.caption, brand: idea.brand, idea_key: idea.key, post_date: iso(new Date()), notes: idea.note || null,
+    const row = { title: idea.title, caption: idea.caption, brand: idea.brand, idea_key: idea.key,
+      post_date: idea.slug === 'throwback' ? throwbackDay(posts, idea.brand) : idea.slug === 'progression' ? nextSlot(posts, idea.brand, 'then-now')?.date || iso(new Date()) : iso(new Date()), notes: idea.note || null,
       ...(mediaIds.length ? { media_item_ids: mediaIds, media_options: mediaIds, look_status: 'chosen' } : {}) }
     const { data, error } = await supabase.from('marketing_posts').insert(row).select()
     if (error || !data?.length) return alert('Could not add to the calendar: ' + (error?.message || 'no permission'))
     setPosts(p => [...p, data[0]].sort((a, b) => a.post_date.localeCompare(b.post_date)))
     setIdeas(list => list.map(i => i.key === idea.key ? { ...i, planned: true } : i))
+    if (['throwback', 'progression'].includes(idea.slug)) alert(`Added for ${fmt(data[0].post_date)}.`)
   }
   async function addPost(extra = {}) {
     const { data, error } = await supabase.from('marketing_posts').insert({ title: 'New post', post_date: iso(new Date()), brand: club === 'ALL' ? 'KR' : club, ...extra }).select()

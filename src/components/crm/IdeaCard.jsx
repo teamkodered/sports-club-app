@@ -102,7 +102,7 @@ export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphi
   const [cap, setCap] = useState(false)
   const [chosen, setChosen] = useState([])
   const count = i.people?.length || 0
-  const summary = [count ? `${count} ${count === 1 ? 'person' : 'people'}` : '', i.hidden ? `${i.hidden} named only` : '', i.mix || ''].filter(Boolean).join(' · ')
+  const summary = [count ? `${count} ${count === 1 ? 'person' : 'people'}` : '', i.hidden ? `${i.hidden} named only` : '', i.mix || '', i.when || ''].filter(Boolean).join(' · ')
   return (
     <div className="card" style={{ padding: 14, marginBottom: 10, opacity: i.planned || i.freq === 'off' ? 0.55 : 1, borderLeft: `4px solid ${BRANDS[i.brand]?.colour || '#888'}` }}>
       <div onClick={() => setOpen(o => !o)} style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap', cursor: 'pointer' }}>

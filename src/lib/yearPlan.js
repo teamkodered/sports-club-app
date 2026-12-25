@@ -51,8 +51,19 @@ export const KEY_DATES = {
 }
 
 const PICK = 'Choose who, and their old and new pictures, with ⏪ Then and now (under 💡 Ideas).'
-// ⏪ Throwback Thursday: every week at 3 a week, once a month at 2 a week
-const THEN_NOW = { icon: '⏪', title: 'Throwback Thursday: then and now', caption: 'Then and now ⏪ [first name + initial], [year] to today. #Throwback', note: { PKA: PICK, KRBA: PICK, KR: PICK } }
+// ⏪ Throwback Thursdays: Then and now in week 1, a Throwback two weeks later, so they're spread out
+const THEN_NOW = { icon: '⏪', title: 'Then and now', caption: 'Then and now ⏪ [first name + initial], [year] to today. #Throwback', note: { PKA: PICK, KRBA: PICK, KR: PICK } }
+const THROWBACK = { icon: '📼', title: 'Throwback', caption: 'Throwback 📼 [event, year]. Who do you recognise? #Throwback' }
+
+// 🎄 The same dates every year, for every club
+const ANNUAL = [
+  { month: 12, date: 25, slug: 'christmas', icon: '🎄', title: 'Merry Christmas',
+    caption: 'Merry Christmas from all of us at {club} 🎄 Thank you for training with us this year. See you in January!' },
+  { month: 12, date: 31, slug: 'look-back', icon: '🎆', title: 'Looking back at {year}',
+    caption: 'What a year! 🎆 {year} in numbers: [x] new starters, [x] belts, [x] medals. Thank you to every student, parent and coach. What was your best moment? 👇',
+    note: 'Fill in the year’s numbers.' },
+]
+const CLUB_NAME = { PKA: 'Derby PKA', KRBA: 'KRBA', KR: 'Team Kode Red' }
 
 // The repeating month. day: 0 Mon, 1 Tue, 2 Wed, 3 Thu, 4 Fri. level: shown when a club posts this many times a week (or more).
 const SLOTS = [
@@ -63,10 +74,8 @@ const SLOTS = [
   { w: 1, day: 4, level: 2, slug: 'houses', icon: '🏠', only: ['PKA'], title: 'House winners: {last}', caption: '[House] win {last}! 🏆 Final points: [scores from House League]. Who’s taking {month}?' },
   { w: 1, day: 4, level: 2, slug: 'coming-up', icon: '📅', only: ['KRBA', 'KR'], title: 'Coming up in {month}', caption: 'Coming up in {month} 📅 [event, date]. Who’s coming to support?' },
   { w: 2, day: 0, level: 1, slug: 'tip', icon: '💡', title: 'Training tip', caption: 'Training tip 💡 [one tip, one sentence]. Try it in your next class.', by: { KRBA: 'Every punch finishes at your chin. Bring it back.' } },
-  { w: 1, day: 3, level: 3, slug: 'throwback-1', ...THEN_NOW },
-  { w: 2, day: 3, level: 2, slug: 'throwback', ...THEN_NOW },
-  { w: 3, day: 3, level: 3, slug: 'throwback-3', ...THEN_NOW },
-  { w: 4, day: 3, level: 3, slug: 'throwback-4', ...THEN_NOW },
+  { w: 1, day: 3, level: 2, slug: 'then-now', ...THEN_NOW },
+  { w: 3, day: 3, level: 2, slug: 'throwback', ...THROWBACK },
   { w: 2, day: 3, level: 3, slug: 'poll', icon: '📊', format: 'story', title: 'Story: poll', caption: '[Question] [answer 1] or [answer 2]?' },
   { w: 2, day: 4, level: 2, slug: 'spotlight', icon: '⭐', title: 'Spotlight: athlete or coach', caption: 'Meet [name] ⭐ “[one line from them]”' },
   { w: 3, day: 0, level: 2, slug: 'reminder', icon: '📣', advert: true, again: true },
@@ -98,7 +107,11 @@ export function monthPlan(ym, club, perWeek = 3, ideas = []) {
   const lastYm = m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`
   const fm = firstMonday(ym), days = new Date(y, m, 0).getDate()
   const fill = s => s.replaceAll('{month}', monthName(m)).replaceAll('{last}', monthName(last)).replaceAll('{nextAdvert}', MONTHS[next][club][0])
-  return SLOTS.filter(s => s.level <= perWeek && (!s.only || s.only.includes(club))).map(s => {
+  const annual = ANNUAL.filter(s => s.month === m).map(s => {
+    const f = x => x.replaceAll('{year}', y).replaceAll('{club}', CLUB_NAME[club])
+    return { key: planKey(ym, club, s.slug), date: `${ym}-${pad(s.date)}`, icon: s.icon, format: 'post', title: f(s.title), caption: `${f(s.caption)}\n\n${TAG[club]}`, note: s.note || null }
+  })
+  const month = SLOTS.filter(s => s.level <= perWeek && (!s.only || s.only.includes(club))).map(s => {
     // a late first Monday can push the last few past the month's end: bring them back in
     const mon = fm + (s.w - 1) * 7, want = mon + s.day
     const date = `${ym}-${pad(want <= days ? want : Math.min(s.slug === 'roundup' ? mon + 1 : days, days))}`
@@ -116,11 +129,37 @@ export function monthPlan(ym, club, perWeek = 3, ideas = []) {
       title = fill(s.title); caption = fill(s.by?.[club] || s.caption)
     }
     return { key: planKey(ym, club, s.slug), date, week: s.w, icon: s.icon, format: s.format || 'post', title, caption: `${caption}\n\n${TAG[club]}`, note }
-  }).sort((a, b) => a.date.localeCompare(b.date))
+  })
+  // a yearly post takes its day
+  return [...month.filter(s => s.format !== 'post' || !annual.some(a => a.date === s.date)), ...annual].sort((a, b) => a.date.localeCompare(b.date))
+}
+const busyDay = (posts, brand, date) => posts.some(p => p.brand === brand && p.post_date === date && (p.format || 'post') === 'post' && p.status !== 'skipped')
+export const dayTaken = busyDay
+const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+// the next free day the plan has for one kind of post ('then-now' or 'throwback'), looking up to a year and a half ahead
+export function nextSlot(posts, club, slug, from = new Date()) {
+  const today = isoOf(from)
+  for (let i = 0; i < 18; i++) {
+    const ym = isoOf(new Date(from.getFullYear(), from.getMonth() + i, 1, 12)).slice(0, 7)
+    const s = monthPlan(ym, club, 3).find(x => x.key === planKey(ym, club, slug))
+    if (s && s.date >= today && !busyDay(posts, club, s.date)) return { date: s.date, key: posts.some(p => p.idea_key === s.key) ? null : s.key }
+  }
+  return null
+}
+// a throwback goes two weeks after the latest Then and now; with none planned, on the plan's own day
+export function throwbackDay(posts, club, from = new Date()) {
+  const last = posts.filter(p => p.brand === club && p.status !== 'skipped' && (isThenNow(p.idea_key) || /^plan:progression:/.test(p.idea_key || '') || /^then and now/i.test(p.title || ''))).map(p => p.post_date).sort().pop()
+  if (last) {
+    const d = new Date(last + 'T12:00:00'); d.setDate(d.getDate() + 14)
+    if (isoOf(d) >= isoOf(from) && !busyDay(posts, club, isoOf(d))) return isoOf(d)
+  }
+  return nextSlot(posts, club, 'throwback', from)?.date || isoOf(from)
 }
 export const iconFor = post => {
   const slug = post.idea_key?.startsWith('year:') ? post.idea_key.split(':')[3] : null
-  return SLOTS.find(s => s.slug === slug)?.icon || (post.format === 'reel' ? '🎞' : post.format === 'story' ? '📱' : '📌')
+  return [...SLOTS, ...ANNUAL].find(s => s.slug === slug)?.icon || (post.format === 'reel' ? '🎞' : post.format === 'story' ? '📱' : '📌')
 }
-export const isThrowback = key => /:throwback(-\d)?$/.test(key || '')
+export const isThenNow = key => /:then-now$/.test(key || '')
+const DATED = /:(christmas|look-back|then-now|throwback)$/          // hidden once that day already has a post
+export const isDated = key => DATED.test(key || '')
 export const needsFilling = post => /\[[^\]]+\]/.test(post.caption || '')

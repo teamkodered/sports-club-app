@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
-import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThrowback, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
+import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThenNow, isDated, dayTaken, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
 import { BRANDS } from '../../lib/postIdeas.js'
 import { dbx } from './MediaLibrary.jsx'
 
@@ -70,7 +70,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
   }, [wanted.join(',')])
 
   const taken = useMemo(() => new Set(posts.map(p => p.idea_key).filter(Boolean)), [posts])
-  const suggestionsFor = c => monthPlan(ym, c, perWeek[c] ?? 1, ideas || []).filter(s => !taken.has(s.key) && s.date >= today)
+  const suggestionsFor = c => monthPlan(ym, c, perWeek[c] ?? 1, ideas || []).filter(s => !taken.has(s.key) && s.date >= today && !(isDated(s.key) && dayTaken(posts, c, s.date)))
   const row = (c, s) => ({ title: s.title, caption: s.caption, brand: c, idea_key: s.key, post_date: s.date, format: s.format, notes: s.note || null })
   async function add(c, list) { setBusy(true); await onAdd(list.map(s => row(c, s))); setBusy(false) }
 
@@ -147,7 +147,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
             {peek.s.note && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 8 }}>{peek.s.note}</div>}
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
               <button className="btn btn-sm btn-primary" disabled={busy} onClick={async () => { await add(peek.club, [peek.s]); setPeek(null) }}>Add to the calendar</button>
-              {isThrowback(peek.s.key) && <button className="btn btn-sm" onClick={onThenNow}>⏪ Choose who</button>}
+              {isThenNow(peek.s.key) && <button className="btn btn-sm" onClick={onThenNow}>⏪ Choose who</button>}
               <button className="btn btn-sm" onClick={() => setPeek(null)}>Close</button>
             </div>
           </div>

@@ -1,15 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
-import { monthPlan, isThrowback, CLUBS } from '../../lib/yearPlan.js'
+import { nextSlot, CLUBS } from '../../lib/yearPlan.js'
 import { dbx } from './MediaLibrary.jsx'
 import ZoomPhoto from './ZoomPhoto.jsx'
 
 // ⏪ Then and now: students in order of how long they've trained. Open one to look through club pictures
 // from when they started and from now, say which ones they're in, and add the pair to a Thursday.
 // The app never recognises faces: it only offers pictures from the right time, and the admin says who it is.
-const pad = n => String(n).padStart(2, '0')
-const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const fmt = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 const WHY = ['✓ Tagged', 'Name in the file', 'Day they won the belt', null]
 const PAGE = 24
@@ -20,19 +18,6 @@ export function trainedFor(joined, now = new Date()) {
   return [yr ? `${yr} year${yr === 1 ? '' : 's'}` : null, mo ? `${mo} month${mo === 1 ? '' : 's'}` : null].filter(Boolean).join(' ') || 'Just started'
 }
 const brandOf = s => s.discipline === 'KRBA' ? 'KRBA' : s.is_kr ? 'KR' : 'PKA'
-// the next Thursday this club has nothing planned (a reel or story doesn't count), and the plan's own slot for it if it's free
-export function nextThursday(posts, brand, from = new Date()) {
-  const d = new Date(from); d.setHours(12, 0, 0, 0)
-  d.setDate(d.getDate() + ((4 - d.getDay() + 7) % 7))
-  for (let i = 0; i < 60; i++, d.setDate(d.getDate() + 7)) {
-    const date = iso(d)
-    if (posts.some(p => p.brand === brand && p.post_date === date && (p.format || 'post') === 'post' && p.status !== 'skipped')) continue
-    const slot = monthPlan(date.slice(0, 7), brand, 3).find(s => s.date === date && isThrowback(s.key))
-    return { date, key: slot && !posts.some(p => p.idea_key === slot.key) ? slot.key : null }
-  }
-  return null
-}
-
 function Pictures({ student, part, chosen, onChoose }) {
   const [items, setItems] = useState(null)
   const [thumbs, setThumbs] = useState({})
@@ -134,7 +119,7 @@ export default function ThenNow({ club, posts, startOpen = false, onAdd }) {
   const noDate = mine.filter(s => s.consent === 'Yes' && !s.joined_date), noConsent = mine.filter(s => s.consent !== 'Yes').length
   const label = s => postName({ members: s })
   const pick = s => { setWho(s); setThen(null); setNow(null) }
-  const slot = who && nextThursday(posts, brandOf(who))
+  const slot = who && nextSlot(posts, brandOf(who), 'then-now')
   async function add() {
     setBusy(true)
     const name = label(who), brand = brandOf(who), ids = [then.id, now.id]
