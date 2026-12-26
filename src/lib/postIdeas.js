@@ -238,7 +238,8 @@ export async function loadPostIdeas(days = 30) {
   // ✨ your own ideas, and what's been hidden or uploaded on any idea
   const [events, { data: own }, { data: st }] = await Promise.all([loadClubEvents().catch(() => []), supabase.from('post_ideas').select('*').order('created_at', { ascending: false }), supabase.from('post_idea_state').select('*')])
   const state = Object.fromEntries((st || []).map(r => [r.idea_key, r]))
-  const mine = (own || []).map(r => ({ slug: `own-${r.id}`, id: r.id, own: true, icon: '✨', brand: r.brand, title: r.title, headline: r.title, subline: '', freq: r.freq, link: r.link,
+  // (a copy of the blank belt-winners post isn't shown: the real blank is under Class Champs)
+  const mine = (own || []).filter(r => !(/^Class Champ belt winners/.test(r.title) && /\[winners/i.test(r.caption || ''))).map(r => ({ slug: `own-${r.id}`, id: r.id, own: true, icon: '✨', brand: r.brand, title: r.title, headline: r.title, subline: '', freq: r.freq, link: r.link,
     ownNote: r.note, ownCaption: r.caption, note: r.note, caption: r.caption || '' }))
   const withState = i => { const stateKey = i.stateKey ? i.stateKey : i.slug ? `plan:${i.slug}` : i.key; return { ...i, stateKey, trashed: !!state[stateKey]?.hidden, files: state[stateKey]?.files || [], savedCaption: state[stateKey]?.caption || null, savedMedia: state[stateKey]?.media_ids || [] } }
   const tagsFor = c => ({ PKA: '#DerbyPKA #Kickboxing #Derby', KRBA: '#KRBA #Boxing #Derby', KR: '#TeamKodeRed #Kickboxing #Derby' }[c])

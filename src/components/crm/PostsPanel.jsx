@@ -193,6 +193,7 @@ export default function PostsPanel() {
   async function backToIdeas(p) {
     const files = (p.finished_files || []).map(({ used, ...f }) => f), media = p.media_item_ids || []
     if (p.title === 'New post' && !p.caption && !files.length && !media.length) return true        // an empty one
+    if (/:belts$/.test(p.idea_key || '') && /\[winners/i.test(p.caption || '') && !files.length && !media.length) return true   // the blank belt-winners post is always under Class Champs
     const slug = p.idea_key?.startsWith('plan:') ? p.idea_key.split(':')[1] : null
     const idea = (ideas || []).find(i => i.key === p.idea_key || (slug && i.slug === slug))
     let key = idea?.stateKey, before = idea?.files || []
@@ -241,7 +242,6 @@ export default function PostsPanel() {
   const newMoments = moments.filter(m => m.status === 'new').length
   const hiddenIdeas = (ideas || []).filter(i => i.trashed && inClub(i.brand)).length
   const shownIdeas = (ideas || []).filter(i => (showHidden || !i.trashed) && (showPlanned || !i.planned) && inClub(i.brand))
-  const otherIdeas = (ideas || []).filter(i => !i.trashed && (showPlanned || !i.planned) && !inClub(i.brand)).length
   const ideaCard = i => (
     <IdeaCard key={i.key} i={i} students={students} onFreq={() => cycleFreq(i)} copied={copied === i.key}
       onPlan={(ids, caption) => chooseDay(i, ids, caption)} onFiles={files => saveIdeaState(i, { files })} onHide={() => saveIdeaState(i, { hidden: !i.trashed })} onEdit={i.own ? () => setAdding({ idea: i }) : null}
@@ -356,24 +356,23 @@ export default function PostsPanel() {
 
       {view === 'ideas' && (
         <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12, fontSize: 13 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 0', minWidth: 130 }}><input type="checkbox" checked={showPlanned} onChange={e => setShowPlanned(e.target.checked)} /> Show ones already in the calendar</label>
+            <button className="btn btn-primary" style={{ whiteSpace: 'nowrap', order: 1 }} onClick={() => setAdding({})}>+ Add idea</button>
+            <Help label="About ideas">{'Tap an idea to open it, or press + to choose its week. Aim for ⅓ promote, ⅓ interact and ⅓ share.\n\nPhotos and videos only ever show people with media consent. Anyone without it is named as first name + initial only, and under-18s always are. Ages, venues and schools are never added to posts about people.'}</Help>
+          </div>
           <ThenNow club={club} posts={posts} startOpen={thenNow} onAdd={addThenNow} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10, fontSize: 13 }}>
-            From the last
-            <select value={days} onChange={e => { const d = Number(e.target.value); setDays(d); loadIdeas(d) }} style={{ fontSize: 14 }}>
-              <option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option>
-            </select>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}><input type="checkbox" checked={showPlanned} onChange={e => setShowPlanned(e.target.checked)} /> Show ones already in the calendar</label>
-            <Help label="About ideas">{'Tap an idea to open it, or press + to choose its day. Aim for ⅓ promote, ⅓ interact and ⅓ share.\n\nPhotos and videos only ever show people with media consent. Anyone without it is named as first name + initial only, and under-18s always are. Ages, venues and schools are never added to posts about people.'}</Help>
-          </div>
           {ideas === null && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Finding things to post…</div>}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-            {otherIdeas > 0 && <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{otherIdeas} more under the other clubs. <button className="btn btn-sm" onClick={() => setClub('ALL')}>Show all clubs</button></span>}
-            <button className="btn btn-primary" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => setAdding({})}>+ Add idea</button>
-          </div>
-          {ideas && shownIdeas.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing new in this period. Try a longer period, or add your own post in the Calendar.</div>}
           {shownIdeas.some(i => i.own) && <div style={{ fontSize: 15, fontWeight: 700, margin: '6px 0 6px' }}>✨ Your ideas</div>}
           {shownIdeas.filter(i => i.own).map(ideaCard)}
-          {shownIdeas.some(i => i.own) && shownIdeas.some(i => i.type !== 'plan' && !i.event) && <div style={{ fontSize: 15, fontWeight: 700, margin: '18px 0 6px' }}>🏅 From the club</div>}
+          {ideas && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '18px 0 8px' }}>
+            <span style={{ fontSize: 15, fontWeight: 700, flex: 1 }}>🏅 Club news</span>
+            <select aria-label="How far back to look for club news" value={days} onChange={e => { const d = Number(e.target.value); setDays(d); loadIdeas(d) }} style={{ fontSize: 14 }}>
+              <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option>
+            </select>
+            <Help label="About club news">{'How far back the app looks for things worth posting: Class Champ belts, gradings, awards, wins, PBs, session milestones and new adult members. Birthdays are always the week ahead.\n\nIt doesn’t change your ideas, the calendar or anything else on this page.'}</Help>
+          </div>}
+          {ideas && !shownIdeas.some(i => i.type !== 'plan' && !i.event) && <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 10 }}>Nothing new in this time. Try looking further back.</div>}
           {shownIdeas.some(i => i.type === 'champs') && (
             <div className="card" style={{ padding: 0, marginBottom: 10, borderLeft: `4px solid ${BRANDS.PKA.colour}` }}>
               <button type="button" aria-expanded={showChamps} onClick={() => setShowChamps(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: 14, border: 0, background: 'none', color: 'var(--text)', font: 'inherit', fontSize: 16, fontWeight: 700, textAlign: 'left', cursor: 'pointer' }}>
