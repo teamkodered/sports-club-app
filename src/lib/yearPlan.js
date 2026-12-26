@@ -167,7 +167,7 @@ export function clubPushes(ym, club, textFor) {
   }).filter(s => s.date.startsWith(ym))
 }
 // 📣 the middle column of the planner
-export const isAdvert = (key, title) => /:(advert|reminder)$/.test(key || '') || /^plan:(new-starters|train-as-family|ladies-only|self-defence|quality-kickboxing|parking-times|giveaway):/.test(key || '') || /^(advert|reminder)\b/i.test(title || '')
+export const isAdvert = (key, title) => /:(advert|reminder)$/.test(key || '') || /^plan:(new-starters|train-as-family|ladies-only|self-defence|quality-kickboxing|parking-times|giveaway):/.test(key || '') || (/^(advert|reminder)\b|free first class|first class (is )?free/i.test(title || '') && !/christmas/i.test(title))
 export const iconFor = post => {
   if (/:club-\d$/.test(post.idea_key || '')) return '📣'
   if (post.idea_key?.startsWith('event:')) return '📅'

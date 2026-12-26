@@ -101,7 +101,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
 
   const taken = useMemo(() => new Set(posts.map(p => p.idea_key).filter(Boolean)), [posts])
   const events = useMemo(() => (ideas || []).filter(i => i.event && !i.trashed).map(i => i.event), [ideas])
-  const planFor = c => [...eventPosts(events, ym, c, TAGS[c]), ...monthPlan(ym, c, perWeek[c] ?? 1, ideas || [])].filter(s => !taken.has(s.key) && !(s.event && s.key.endsWith(':28') && taken.has(s.key.slice(0, -3))) && s.date >= today && !(isDated(s.key) && dayTaken(posts, c, s.date)))
+  const planFor = c => [...eventPosts(events, ym, c, TAGS[c]), ...monthPlan(ym, c, perWeek[c] ?? 1, ideas || [])].filter(s => !taken.has(s.key) && !(s.event && s.key.endsWith(':28') && taken.has(s.key.slice(0, -3))) && s.date >= today && !(/:advert$/.test(s.key) && monthPosts.some(p => p.brand === c && p.post_date === s.date && isAdvert(p.idea_key, p.title))) && !(isDated(s.key) && dayTaken(posts, c, s.date)))
   // every week has something for the Club column: a grading, course or show if there is one, otherwise a push to share
   const suggestionsFor = c => {
     const list = planFor(c), week = d => mondayOf(d)
@@ -140,9 +140,9 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
       {focus?.day && <div role="status" style={{ fontSize: 14, fontWeight: 600, color: '#1D9E75', marginBottom: 10 }}>✓ Added to {day(focus.day)} {short(focus.day).split(' ')[1]}. Press it to finish the picture and caption.</div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <button className="btn btn-sm" aria-label="Month before" onClick={() => setYm(shift(ym, -1))}>◀</button>
-        <div style={{ fontSize: 18, fontWeight: 800, minWidth: 150, textAlign: 'center' }}>{label}</div>
+        <div style={{ fontSize: 17, fontWeight: 800, minWidth: 134, textAlign: 'center', whiteSpace: 'nowrap' }}>{label}</div>
         <button className="btn btn-sm" aria-label="Month after" onClick={() => setYm(shift(ym, 1))}>▶</button>
-        <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Theme: <b style={{ color: 'var(--text)' }}>{MONTHS[m].theme}</b></span>
+        <div style={{ flex: '1 1 60px', minWidth: 0, fontSize: 13, lineHeight: 1.25 }}><span style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)' }}>Theme</span><b>{MONTHS[m].theme}</b></div>
         <Help label="About the planner">{'Dashed cards are suggestions: tap one to read it and add it. Normal posts are on the left, adverts in the middle, and things to push in the club on the right (slide across).\n\nNothing goes on social media from here.'}</Help>
       </div>
       {dates.length > 0 && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>📅 {dates.join(' · ')}</div>}
@@ -158,9 +158,8 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
         return (
           <section key={c} style={{ marginBottom: 26 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', borderBottom: `3px solid ${colour}`, paddingBottom: 6, marginBottom: 8 }}>
-              <span style={{ fontSize: 17, fontWeight: 800 }}>{name}</span>
-              <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{real.length} in the calendar{sug.length ? ` · ${sug.length} suggested` : ''}</span>
-              <div style={{ flex: 1 }} />
+              {/* the club's name only when more than one is showing */}
+              {clubs.length > 1 && <span style={{ fontSize: 17, fontWeight: 800, flexBasis: '100%' }}>{name}</span>}
               <select aria-label={`${name} posts a week`} value={perWeek[c] ?? 1} onChange={e => changePerWeek(c, Number(e.target.value))} style={{ fontSize: 14 }}>
                 <option value={1}>About 1 a week</option><option value={2}>About 2 a week</option><option value={3}>3 a week + stories</option>
               </select>
