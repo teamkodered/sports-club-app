@@ -134,7 +134,7 @@ export function monthPlan(ym, club, perWeek = 3, ideas = []) {
   return [...month.filter(s => s.format !== 'post' || !annual.some(a => a.date === s.date)), ...annual].sort((a, b) => a.date.localeCompare(b.date))
 }
 // 📣 pushed inside the club (notices, gradings, courses): kept in their own column, so they never use up a posting day
-export const isClubPush = (key, channels) => !!key?.startsWith('event:') || (channels?.length === 1 && channels[0] === 'club')
+export const isClubPush = (key, channels) => !!key?.startsWith('event:') || /:club-\d$/.test(key || '') || (channels?.length === 1 && channels[0] === 'club')
 const busyDay = (posts, brand, date) => posts.some(p => p.brand === brand && p.post_date === date && !isClubPush(p.idea_key, p.channels) && (p.format || 'post') === 'post' && p.status !== 'skipped')
 export const dayTaken = busyDay
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -157,7 +157,19 @@ export function throwbackDay(posts, club, from = new Date()) {
   }
   return nextSlot(posts, club, 'throwback', from)?.date || isoOf(from)
 }
+// 📣 something to share in the club each week, for weeks without a grading, course or show to push
+const CLUB_PUSH = ['Bring a friend', 'Follow us and tag us', 'Leave us a review', 'What’s on in {next}', 'Practise at home']
+export function clubPushes(ym, club, textFor) {
+  const m = Number(ym.slice(5)), next = monthName(m === 12 ? 1 : m + 1)
+  return weeksOf(ym).map(w => {
+    const key = planKey(ym, club, `club-${w.n}`), title = CLUB_PUSH[w.n - 1].replace('{next}', next), date = addDays(w.from, 1)
+    return { key, date, icon: '📣', format: 'post', filler: true, title, caption: textFor({ idea_key: key, brand: club, title, post_date: date }), note: 'For inside the club: open the post and press Club for the share options.' }
+  }).filter(s => s.date.startsWith(ym))
+}
+// 📣 the middle column of the planner
+export const isAdvert = (key, title) => /:(advert|reminder)$/.test(key || '') || /^plan:(new-starters|train-as-family|ladies-only|self-defence|quality-kickboxing|parking-times|giveaway):/.test(key || '') || /^(advert|reminder)\b/i.test(title || '')
 export const iconFor = post => {
+  if (/:club-\d$/.test(post.idea_key || '')) return '📣'
   if (post.idea_key?.startsWith('event:')) return '📅'
   const slug = post.idea_key?.startsWith('year:') ? post.idea_key.split(':')[3] : null
   return [...SLOTS, ...ANNUAL].find(s => s.slug === slug)?.icon || (post.format === 'reel' ? '🎞' : post.format === 'story' ? '📱' : '📌')

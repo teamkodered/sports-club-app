@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
-import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThenNow, isDated, isClubPush, dayTaken, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
+import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThenNow, isDated, isClubPush, isAdvert, clubPushes, dayTaken, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
 import { BRANDS } from '../../lib/postIdeas.js'
 import { eventPosts } from '../../lib/clubEvents.js'
-import { TAGS } from '../../lib/captions.js'
+import { TAGS, captionsFor } from '../../lib/captions.js'
+import Help from '../shared/Help.jsx'
 import CaptionPicker from './CaptionPicker.jsx'
 import { dbx } from './MediaLibrary.jsx'
 import { finishedUrls, liveFiles } from './FinishedPicture.jsx'
@@ -23,15 +24,17 @@ const weekLabel = (ym, wk) => {
 }
 const FORMAT = { story: 'Story', reel: 'Reel' }
 const cache = {}
+let held = []          // holidays, fetched when Posts opens so the planner doesn't move as it loads
+export async function warmPlanner() {
+  const { data } = await supabase.from('holidays').select('name, start_date, end_date').is('student_id', null).is('class_id', null)
+  if (data) held = data
+  return held
+}
 
 const PLAN_CSS = `
 .plan-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.plan-cols { display: grid; grid-template-columns: calc(100% - 34px) minmax(170px, 48%); column-gap: 10px; }
-.plan-club { background: var(--bg-secondary); border-left: 3px solid #EC4899; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 8px; }
-.plan-club > button { background: var(--bg) !important; }
-.plan-club-top { font-size: 13px; font-weight: 700; padding: 6px 8px 0; z-index: 1; background: none; border-left-color: transparent; align-self: start; border-radius: 10px 0 0 0; }
-.plan-club-end { border-radius: 0 0 10px 0; }
-@media (min-width: 900px) { .plan-cols { grid-template-columns: minmax(0, 1fr) 240px; } }
+.plan-cols { --w: calc((100% - 38px) / 2); display: grid; grid-template-columns: var(--w) var(--w) var(--w); gap: 8px; padding-bottom: 6px; }
+@media (min-width: 900px) { .plan-cols { --w: calc((100% - 16px) / 3); } }
 `
 
 export function stageOf(p) {
@@ -43,14 +46,14 @@ export function stageOf(p) {
   return ['Choose a picture', '#EF9F27']
 }
 
-export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, onThenNow, focus }) {
+export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, onThenNow, focus, toolbar }) {
   const today = iso(new Date())
   // late in the month the next month is what needs planning
   const [ym, setYm] = useState(() => focus?.ym || (new Date().getDate() >= 20 ? shift(today.slice(0, 7), 1) : today.slice(0, 7)))
   const added = useRef(null)                         // the post just put in: outlined, and scrolled to
   useEffect(() => { added.current?.scrollIntoView({ block: 'center' }) }, [])
   const [perWeek, setPerWeek] = useState(defaultPerWeek)
-  const [holidays, setHolidays] = useState([])
+  const [holidays, setHolidays] = useState(held)
   const [thumbs, setThumbs] = useState({ ...cache })      // media id -> picture
   const [peek, setPeek] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -61,7 +64,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
   useEffect(() => {
     supabase.from('settings').select('value').eq('key', 'club_post_plan').maybeSingle()
       .then(({ data }) => data?.value?.per_week && setPerWeek({ ...defaultPerWeek, ...data.value.per_week }))
-    supabase.from('holidays').select('name, start_date, end_date').is('student_id', null).is('class_id', null).then(({ data }) => setHolidays(data || []))
+    warmPlanner().then(setHolidays)
   }, [])
   async function changePerWeek(c, n) {
     const before = perWeek, next = { ...perWeek, [c]: n }
@@ -98,7 +101,13 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
 
   const taken = useMemo(() => new Set(posts.map(p => p.idea_key).filter(Boolean)), [posts])
   const events = useMemo(() => (ideas || []).filter(i => i.event && !i.trashed).map(i => i.event), [ideas])
-  const suggestionsFor = c => [...eventPosts(events, ym, c, TAGS[c]), ...monthPlan(ym, c, perWeek[c] ?? 1, ideas || [])].filter(s => !taken.has(s.key) && !(s.event && s.key.endsWith(':28') && taken.has(s.key.slice(0, -3))) && s.date >= today && !(isDated(s.key) && dayTaken(posts, c, s.date)))
+  const planFor = c => [...eventPosts(events, ym, c, TAGS[c]), ...monthPlan(ym, c, perWeek[c] ?? 1, ideas || [])].filter(s => !taken.has(s.key) && !(s.event && s.key.endsWith(':28') && taken.has(s.key.slice(0, -3))) && s.date >= today && !(isDated(s.key) && dayTaken(posts, c, s.date)))
+  // every week has something for the Club column: a grading, course or show if there is one, otherwise a push to share
+  const suggestionsFor = c => {
+    const list = planFor(c), week = d => mondayOf(d)
+    const pushed = new Set([...list.filter(s => isClubPush(s.key)).map(s => week(s.date)), ...monthPosts.filter(p => p.brand === c && isClubPush(p.idea_key, p.channels)).map(p => week(p.post_date))])
+    return [...list, ...clubPushes(ym, c, x => captionsFor(x).styles[1]?.[1] || '').filter(s => s.date >= today && !taken.has(s.key) && !pushed.has(week(s.date)))]
+  }
   const row = (c, s) => ({ title: s.title, caption: s.caption, brand: c, idea_key: s.key, post_date: s.date, format: s.format, notes: s.note || null })
   async function add(c, list) { setBusy(true); await onAdd(list.map(s => row(c, s))); setBusy(false) }
 
@@ -134,15 +143,16 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
         <div style={{ fontSize: 18, fontWeight: 800, minWidth: 150, textAlign: 'center' }}>{label}</div>
         <button className="btn btn-sm" aria-label="Month after" onClick={() => setYm(shift(ym, 1))}>▶</button>
         <span style={{ fontSize: 14, color: 'var(--text-secondary)' }}>Theme: <b style={{ color: 'var(--text)' }}>{MONTHS[m].theme}</b></span>
+        <Help label="About the planner">{'Dashed cards are suggestions: tap one to read it and add it. Normal posts are on the left, adverts in the middle, and things to push in the club on the right (slide across).\n\nNothing goes on social media from here.'}</Help>
       </div>
       {dates.length > 0 && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>📅 {dates.join(' · ')}</div>}
-      <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginBottom: 12 }}>Dashed cards are suggestions: tap one to read it and add it. Nothing goes on social media from here.</div>
+      {toolbar}
 
       {clubs.map(([c, name]) => {
         const colour = BRANDS[c].colour
         const sug = suggestionsFor(c)
         const real = monthPosts.filter(p => p.brand === c)
-        const free = sug.filter(s => !real.some(p => p.post_date === s.date && isClubPush(p.idea_key, p.channels) === isClubPush(s.key) && (p.format || 'post') === s.format))   // 'Add all' leaves days that already have a post
+        const free = sug.filter(s => !s.filler && !real.some(p => p.post_date === s.date && isClubPush(p.idea_key, p.channels) === isClubPush(s.key) && (p.format || 'post') === s.format))   // 'Add all' leaves days that already have a post
         const cards = [...real.map(p => ({ date: p.post_date, post: p })), ...sug.map(s => ({ date: s.date, sug: s }))].sort((a, b) => a.date.localeCompare(b.date))
         const weeks = Object.entries(cards.reduce((g, x) => { (g[mondayOf(x.date)] ||= []).push(x); return g }, {}))
         return (
@@ -158,19 +168,15 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
               {free.length > 0 && <button className="btn btn-sm btn-primary" disabled={busy} title="Skips days that already have a post" onClick={() => add(c, free)}>{busy ? 'Adding…' : `Add ${free.length} to free days`}</button>}
             </div>
             {weeks.length === 0 && <div style={{ fontSize: 14, color: 'var(--text-secondary)', padding: '8px 0' }}>Nothing planned for this month.</div>}
-            {/* two columns of posts, then a third for club pushes: its edge shows on a phone so you know to slide */}
+            {/* posts | adverts | club. On a phone the club cards' edges show, so you know to slide */}
             {weeks.length > 0 && <div className="plan-scroll">
               <div className="plan-cols">
-                <div style={{ gridColumn: 2, gridRow: 1 }} className="plan-club plan-club-top">📣 Club</div>
-                {weeks.map(([wk, list], n) => {
-                  const inClub = list.filter(x => isClubPush(x.post?.idea_key || x.sug?.key, x.post?.channels)), rest = list.filter(x => !inClub.includes(x))
+                {['Posts', 'Adverts', 'Club'].map(h => <div key={h} style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{h}</div>)}
+                {weeks.map(([wk, list]) => {
+                  const col = x => isClubPush(x.post?.idea_key || x.sug?.key, x.post?.channels) ? 2 : isAdvert(x.post?.idea_key || x.sug?.key, (x.post || x.sug).title) ? 1 : 0
                   return <Fragment key={wk}>
-                    <div style={{ gridColumn: 1, gridRow: n + 1, paddingBottom: 10, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)', margin: '2px 0 6px' }}>{weekLabel(ym, wk)}</div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 8 }}>{rest.map(x => card(c, x))}</div>
-                      {rest.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Only club pushes this week.</div>}
-                    </div>
-                    <div className={`plan-club${n === weeks.length - 1 ? ' plan-club-end' : ''}`} style={{ gridColumn: 2, gridRow: n + 1, paddingTop: n ? 26 : 32 }}>{inClub.map(x => card(c, x))}</div>
+                    <div style={{ gridColumn: '1 / -1', fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)', marginTop: 4 }}>{weekLabel(ym, wk)}</div>
+                    {[0, 1, 2].map(n => <div key={n} style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>{list.filter(x => col(x) === n).map(x => card(c, x))}</div>)}
                   </Fragment>
                 })}
               </div>

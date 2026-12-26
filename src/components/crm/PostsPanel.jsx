@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { fetchAll } from '../../lib/fetchAll.js'
 import { loadPostIdeas, postName, consentOk, BRANDS, FREQS } from '../../lib/postIdeas.js'
@@ -7,7 +7,7 @@ import MediaLibrary, { libPerson } from './MediaLibrary.jsx'
 import PostLook from './PostLook.jsx'
 import PostPreview from './PostPreview.jsx'
 import IdeaCard from './IdeaCard.jsx'
-import PostPlanner from './PostPlanner.jsx'
+import PostPlanner, { warmPlanner } from './PostPlanner.jsx'
 import ThenNow from './ThenNow.jsx'
 import AddIdea from './AddIdea.jsx'
 import ClubShare from './ClubShare.jsx'
@@ -38,7 +38,13 @@ export default function PostsPanel() {
     return 'calendar'
   })
   // opens on the page used last, on this device
-  const setView = v => { setViewState(v); setPlacing(null); setFocus(null); setDayOpen(false); try { localStorage.setItem('kc_posts_view', v) } catch { /* fine */ } }
+  // the page button sits in a different place on each page, so the page is scrolled to keep it under your finger
+  const toggle = useRef(null), wasAt = useRef(null), touch = useRef(null)
+  useLayoutEffect(() => {
+    if (wasAt.current != null && toggle.current) window.scrollBy(0, toggle.current.getBoundingClientRect().top - wasAt.current)
+    wasAt.current = null
+  }, [view])
+  const setView = v => { if (v !== view) wasAt.current = toggle.current?.getBoundingClientRect().top ?? null; setViewState(v); setPlacing(null); setFocus(null); setDayOpen(false); try { localStorage.setItem('kc_posts_view', v) } catch { /* fine */ } }
   const [placing, setPlacing] = useState(null)           // an idea waiting for its day: { idea, ids, day, ym }
   const [adding, setAdding] = useState(null)             // { idea } while your own idea's form is open
   const root = useRef(null)
@@ -103,7 +109,7 @@ export default function PostsPanel() {
     try { setIdeas(await loadPostIdeas(d)) } catch (e) { console.error(e); setIdeas([]) }
   }
   useEffect(() => {
-    loadPosts(); loadMoments(); loadIdeas()
+    loadPosts(); loadMoments(); loadIdeas(); warmPlanner()
     fetchAll(() => supabase.from('students').select('id, media_restriction, members(first_name, last_name, date_of_birth)').order('id'))
       .then(async ({ data }) => {
         // coaches without a student record and past fighters can be tagged in the Library too (lib: true = not a student)
@@ -297,18 +303,42 @@ export default function PostsPanel() {
   const at = Math.max(0, VIEWS.findIndex(v => v[0] === view)), nextView = VIEWS[(at + 1) % VIEWS.length]
   const opened = openPost && posts.find(p => p.id === openPost)
 
+  const step = n => { setThenNow(false); setView(VIEWS[(at + n + VIEWS.length) % VIEWS.length][0]) }
+  // 👆 swipe left / right for the next / previous page. Not while something is open, or when the swipe is sliding a row of pictures or the planner.
+  function swipeStart(e) {
+    const t = e.touches[0]
+    touch.current = null
+    if (e.touches.length > 1 || openPost || dayOpen || graphic || preview || adding || placing || t.clientX < 44 || t.clientX > innerWidth - 28) return
+    if (e.target.closest('input, select, textarea, video, [role=dialog]')) return
+    let box = null
+    for (let n = e.target; n && n !== root.current; n = n.parentElement) {
+      const c = getComputedStyle(n)
+      if (c.position === 'fixed') return
+      if (!box && n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(c.overflowX)) box = n
+    }
+    touch.current = { x: t.clientX, y: t.clientY, at: Date.now(), left: !box || box.scrollLeft <= 2, right: !box || box.scrollLeft + box.clientWidth >= box.scrollWidth - 2 }
+  }
+  function swipeEnd(e) {
+    const s = touch.current, t = e.changedTouches[0]
+    touch.current = null
+    if (!s || !t || Date.now() - s.at > 700) return
+    const dx = t.clientX - s.x, dy = t.clientY - s.y
+    if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return
+    if (dx < 0 ? s.right : s.left) step(dx < 0 ? 1 : -1)
+  }
+  // the page button and Blank graphic, just above what they change
+  const toolbar = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+      <button ref={toggle} className="btn btn-primary" onClick={() => step(1)} aria-label={`${VIEWS[at][1]}. Press for ${nextView[1]}`} style={{ flex: 1, minWidth: 0, minHeight: 42, padding: '7px 14px', justifyContent: 'space-between', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+        <span>{VIEWS[at][1]}</span><span aria-hidden="true" style={{ fontSize: 12, opacity: 0.6, marginLeft: 3 }}>▶</span>
+      </button>
+      <button className="btn" style={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: 42 }} onClick={() => setGraphic({})}>🎨 Blank graphic</button>
+    </div>
+  )
+
   return (
     // always a full screen tall, so going to a shorter page doesn't make the phone jump
-    <div ref={root} style={{ minHeight: '100vh', scrollMarginTop: 70 }}>
-      {/* always one line: Blank graphic stays on the right whichever page is showing */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
-        <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 4, whiteSpace: 'nowrap', flexShrink: 0 }}>📸 Posts</div>
-        {/* one button: each press moves to the next page */}
-        <button className="btn btn-primary" onClick={() => { setThenNow(false); setView(nextView[0]) }} aria-label={`${VIEWS[at][1]}. Press for ${nextView[1]}`} style={{ flex: '0 1 190px', minWidth: 0, padding: '7px 8px', justifyContent: 'space-between', whiteSpace: 'nowrap', overflow: 'hidden' }}>
-          <span>{VIEWS[at][1]}</span><span aria-hidden="true" style={{ fontSize: 12, opacity: 0.6, marginLeft: 3 }}>▶</span>
-        </button>
-        <button className="btn btn-sm" style={{ whiteSpace: 'nowrap', flexShrink: 0, marginLeft: 'auto' }} onClick={() => setGraphic({})}>🎨 Blank graphic</button>
-      </div>
+    <div ref={root} onTouchStart={swipeStart} onTouchEnd={swipeEnd} onTouchCancel={() => { touch.current = null }} style={{ minHeight: '100vh', scrollMarginTop: 70 }}>
       {newMoments > 0 && view !== 'moments' && <button className="btn btn-sm" style={{ marginBottom: 12 }} onClick={() => setView('moments')}>📷 {newMoments} new from coaches</button>}
 
       {['planner', 'ideas', 'calendar'].includes(view) && (
@@ -320,8 +350,9 @@ export default function PostsPanel() {
         </div>
       )}
 
+      {(view !== 'planner' || placing) && toolbar}
       {view === 'planner' && placing && <WeekPicker idea={placing.idea} posts={posts} onAdd={day => planIdea({ ...placing, day })} onCancel={() => setView('ideas')} />}
-      {view === 'planner' && !placing && <PostPlanner focus={focus} club={club} posts={posts} ideas={ideas} onAdd={addPlanned} onOpen={setOpenPost} onNew={newPost} onThenNow={() => { setThenNow(true); setView('ideas') }} />}
+      {view === 'planner' && !placing && <PostPlanner toolbar={toolbar} focus={focus} club={club} posts={posts} ideas={ideas} onAdd={addPlanned} onOpen={setOpenPost} onNew={newPost} onThenNow={() => { setThenNow(true); setView('ideas') }} />}
 
       {view === 'ideas' && (
         <div>
