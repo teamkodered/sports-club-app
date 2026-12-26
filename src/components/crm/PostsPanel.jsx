@@ -9,22 +9,34 @@ import PostPreview from './PostPreview.jsx'
 import IdeaCard from './IdeaCard.jsx'
 import PostPlanner from './PostPlanner.jsx'
 import ThenNow from './ThenNow.jsx'
-import { CLUBS, nextSlot, throwbackDay } from '../../lib/yearPlan.js'
+import AddIdea from './AddIdea.jsx'
+import PostMonth from './PostMonth.jsx'
+import { CLUBS, dayForIdea } from '../../lib/yearPlan.js'
 
 // 📸 Admin: post ideas from real club events, a content calendar, and photos coaches send in.
 const CHANNELS = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['website', 'Website'], ['tiktok', 'TikTok']]
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const fmt = d => (d ? new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) : '')
-const mondayOf = d => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return iso(x) }
 
 function copyText(t) {
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(t).then(() => {}, () => prompt('Copy:', t))
   else prompt('Copy:', t)
 }
 
-const VIEWS = [['planner', '🗓 Planner'], ['ideas', '💡 Ideas'], ['calendar', '📅 Calendar'], ['moments', '📷 Moments'], ['library', '📚 Library']]
+const VIEWS = [['ideas', '💡 Ideas'], ['planner', '🗓 Planner'], ['calendar', '📅 Calendar'], ['moments', '📷 Moments'], ['library', '📚 Library']]
 export default function PostsPanel() {
-  const [view, setView] = useState(() => /[?&](dropbox|media|folder)=/.test(window.location.search) ? 'library' : 'planner')
+  const [view, setViewState] = useState(() => {
+    if (/[?&](dropbox|media|folder)=/.test(window.location.search)) return 'library'
+    try { const v = localStorage.getItem('kc_posts_view'); if (VIEWS.some(x => x[0] === v)) return v } catch { /* fine */ }
+    return 'calendar'
+  })
+  // opens on the page used last, on this device
+  const setView = v => { setViewState(v); setPlacing(null); try { localStorage.setItem('kc_posts_view', v) } catch { /* fine */ } }
+  const [placing, setPlacing] = useState(null)           // an idea waiting for its day: { idea, ids, day, ym }
+  const [adding, setAdding] = useState(null)             // { idea } while your own idea's form is open
+  const [showHidden, setShowHidden] = useState(false)
+  const [calDay, setCalDay] = useState(null)
+  const [calYm, setCalYm] = useState(null)
   // which club's posts are on screen (PKA first); remembered on this device
   const [club, setClubState] = useState(() => { try { return localStorage.getItem('kc_posts_club') || 'PKA' } catch { return 'PKA' } })
   const setClub = c => { setClubState(c); try { localStorage.setItem('kc_posts_club', c) } catch { /* fine */ } }
@@ -36,6 +48,13 @@ export default function PostsPanel() {
   const [ideas, setIdeas] = useState(null)
   // 📋 content-plan idea frequency: press to go weekly → every 2 weeks → monthly → every 3 months → off
   async function cycleFreq(idea) {
+    if (idea.own) {
+      const all = ['once', ...FREQS], to = all[(all.indexOf(idea.freq) + 1) % all.length]
+      const { data, error } = await supabase.from('post_ideas').update({ freq: to }).eq('id', idea.id).select('id')
+      if (error || !data?.length) return alert('Not saved: ' + (error?.message || 'no permission'))
+      try { setIdeas(await loadPostIdeas(days)) } catch { /* keep the list */ }
+      return
+    }
     const next = FREQS[(FREQS.indexOf(idea.freq || 'monthly') + 1) % FREQS.length]
     const { data: cur } = await supabase.from('settings').select('value').eq('key', 'plan_frequency').maybeSingle()
     const value = { ...(cur?.value || {}), [idea.slug]: next }
@@ -83,22 +102,35 @@ export default function PostsPanel() {
   const flash = k => { setCopied(k); setTimeout(() => setCopied(''), 1500) }
 
   // ── calendar actions (all show on screen straight away) ──
-  async function planIdea(idea, mediaIds = []) {
-    const row = { title: idea.title, caption: idea.caption, brand: idea.brand, idea_key: idea.key,
-      post_date: idea.slug === 'throwback' ? throwbackDay(posts, idea.brand) : idea.slug === 'progression' ? nextSlot(posts, idea.brand, 'then-now')?.date || iso(new Date()) : iso(new Date()), notes: idea.note || null,
-      ...(mediaIds.length ? { media_item_ids: mediaIds, media_options: mediaIds, look_status: 'chosen' } : {}) }
+  function chooseDay(idea, ids = []) {
+    const day = dayForIdea(idea, posts)
+    setView('planner'); setPlacing({ idea, ids, day, ym: day.slice(0, 7) }); window.scrollTo?.(0, 0)
+  }
+  async function planIdea({ idea, ids, day }) {
+    const files = (idea.files || []).filter(f => !f.removed && !f.used)
+    const row = { title: idea.title, caption: idea.caption, brand: idea.brand, idea_key: idea.key, post_date: day, notes: [idea.note, idea.link].filter(Boolean).join('\n') || null,
+      ...(ids.length ? { media_item_ids: ids, media_options: ids, look_status: 'chosen' } : {}),
+      ...(files.length ? { finished_files: files, use_finished: true, look_status: 'chosen' } : {}) }
     const { data, error } = await supabase.from('marketing_posts').insert(row).select()
     if (error || !data?.length) return alert('Could not add to the calendar: ' + (error?.message || 'no permission'))
     setPosts(p => [...p, data[0]].sort((a, b) => a.post_date.localeCompare(b.post_date)))
     setIdeas(list => list.map(i => i.key === idea.key ? { ...i, planned: true } : i))
-    if (['throwback', 'progression'].includes(idea.slug)) alert(`Added for ${fmt(data[0].post_date)}.`)
+    if (files.length) saveIdeaState(idea, { files: idea.files.map(f => files.includes(f) ? { ...f, used: true } : f) })
+    setPlacing(null); setOpenPost(data[0].id)
+  }
+  // hide / put back, and graphics uploaded to an idea
+  async function saveIdeaState(idea, patch) {
+    const { data, error } = await supabase.from('post_idea_state').upsert({ idea_key: idea.stateKey, hidden: idea.trashed, files: idea.files || [], ...patch, updated_at: new Date().toISOString() }, { onConflict: 'idea_key' }).select()
+    if (error || !data?.length) return alert('Not saved: ' + (error?.message || 'no permission'))
+    setIdeas(list => list?.map(i => i.stateKey === idea.stateKey ? { ...i, trashed: data[0].hidden, files: data[0].files } : i))
   }
   async function addPost(extra = {}) {
     const { data, error } = await supabase.from('marketing_posts').insert({ title: 'New post', post_date: iso(new Date()), brand: club === 'ALL' ? 'KR' : club, ...extra }).select()
     if (error || !data?.length) return alert('Could not add: ' + (error?.message || 'no permission'))
     setPosts(p => [...p, data[0]].sort((a, b) => a.post_date.localeCompare(b.post_date)))
-    setView('calendar'); setOpenCap(data[0].id)
+    setView('calendar'); showDay(data[0].post_date); setOpenCap(data[0].id)
   }
+  function showDay(d) { setCalDay(d); setCalYm(d.slice(0, 7)) }
   // suggestions from the year plan; ones already there are left alone
   async function addPlanned(rows) {
     const { data, error } = await supabase.from('marketing_posts').upsert(rows, { onConflict: 'idea_key', ignoreDuplicates: true }).select()
@@ -142,13 +174,12 @@ export default function PostsPanel() {
     if (error || !data?.length) { alert('Not saved: ' + (error?.message || 'no permission')); loadMoments() }
   }
 
-  const weeks = useMemo(() => {
-    const cutoff = iso(new Date(Date.now() - 28 * 864e5))
-    const g = {}
-    posts.filter(p => p.post_date >= cutoff && inClub(p.brand)).forEach(p => { (g[mondayOf(p.post_date)] ||= []).push(p) })
-    return Object.entries(g).sort(([a], [b]) => a.localeCompare(b))
-  }, [posts, club])
-  const thisMonday = mondayOf(iso(new Date()))
+  // 📅 the calendar opens on today, or the next day with something still to go out
+  const clubPosts = useMemo(() => posts.filter(p => inClub(p.brand)), [posts, club])
+  const today = iso(new Date())
+  const nextDue = clubPosts.find(p => p.post_date >= today && !['posted', 'skipped'].includes(p.status))?.post_date || today
+  const day = calDay || nextDue, ym = calYm || day.slice(0, 7)
+  const overdue = clubPosts.filter(p => p.post_date < today && p.status === 'planned')
 
   if (missingSql) return (
     <div className="card" style={{ padding: 16 }}>
@@ -158,8 +189,16 @@ export default function PostsPanel() {
   )
 
   const newMoments = moments.filter(m => m.status === 'new').length
-  const shownIdeas = (ideas || []).filter(i => (showPlanned || !i.planned) && inClub(i.brand))
-  const otherIdeas = (ideas || []).filter(i => (showPlanned || !i.planned) && !inClub(i.brand)).length
+  const hiddenIdeas = (ideas || []).filter(i => i.trashed && inClub(i.brand)).length
+  const shownIdeas = (ideas || []).filter(i => (showHidden || !i.trashed) && (showPlanned || !i.planned) && inClub(i.brand))
+  const otherIdeas = (ideas || []).filter(i => !i.trashed && (showPlanned || !i.planned) && !inClub(i.brand)).length
+  const ideaCard = i => (
+    <IdeaCard key={i.key} i={i} students={students} onFreq={() => cycleFreq(i)} copied={copied === i.key}
+      onPlan={ids => chooseDay(i, ids)} onFiles={files => saveIdeaState(i, { files })} onHide={() => saveIdeaState(i, { hidden: !i.trashed })} onEdit={i.own ? () => setAdding({ idea: i }) : null}
+      onCopy={() => { copyText(i.caption); flash(i.key) }}
+      onPreview={ids => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: ids, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
+      onGraphic={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })} />
+  )
 
   const postCard = p => (
     <div key={p.id} className="card" style={{ padding: 12, marginBottom: 8, borderLeft: `4px solid ${BRANDS[p.brand]?.colour || '#888'}`, opacity: p.status === 'skipped' ? 0.5 : 1 }}>
@@ -167,7 +206,7 @@ export default function PostsPanel() {
         <select aria-label="Type of post" value={p.format || 'post'} onChange={e => updatePost(p.id, { format: e.target.value })} style={{ fontSize: 14 }}>
           <option value="post">Post</option><option value="story">Story</option><option value="reel">Reel</option>
         </select>
-        <input type="date" value={p.post_date} onChange={e => e.target.value && updatePost(p.id, { post_date: e.target.value })} style={{ fontSize: 14 }} />
+        <input type="date" value={p.post_date} onChange={e => { if (e.target.value) { updatePost(p.id, { post_date: e.target.value }); if (view === 'calendar') showDay(e.target.value) } }} style={{ fontSize: 14 }} />
         <input value={p.title} onChange={e => setPosts(l => l.map(x => x.id === p.id ? { ...x, title: e.target.value } : x))}
           onBlur={e => updatePost(p.id, { title: e.target.value.trim() || 'Post' })} style={{ flex: 1, minWidth: 160, fontSize: 15, fontWeight: 600 }} />
         <span className={`badge ${p.status === 'posted' ? 'badge-green' : p.status === 'skipped' ? 'badge-gray' : 'badge-amber'}`} style={{ fontSize: 11 }}>
@@ -195,8 +234,7 @@ export default function PostsPanel() {
       </div>
       {p.notes && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 6, whiteSpace: 'pre-wrap' }}>{p.notes}</div>}
       {p.status !== 'skipped' && 'look_status' in p && (
-        <PostLook post={p} students={students} onPatch={patch => updatePost(p.id, patch)} captionOpen={openCap === p.id} onCopy={copyText}
-          onGraphic={() => setGraphic({ brand: p.brand || 'KR', headline: p.title, showNames: false })} />
+        <PostLook post={p} students={students} onPatch={patch => updatePost(p.id, patch)} captionOpen={openCap === p.id} onCopy={copyText} />
       )}
     </div>
   )
@@ -225,7 +263,21 @@ export default function PostsPanel() {
         </div>
       )}
 
-      {view === 'planner' && <PostPlanner club={club} posts={posts} ideas={ideas} onAdd={addPlanned} onOpen={setOpenPost} onNew={newPost} onThenNow={() => { setThenNow(true); setView('ideas') }} />}
+      {view === 'planner' && placing && (
+        <div>
+          <div className="card" style={{ padding: 12, marginBottom: 12, borderLeft: `4px solid ${BRANDS[placing.idea.brand]?.colour || '#888'}` }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Choose a day for</div>
+            <div style={{ fontSize: 16, fontWeight: 700 }}>{placing.idea.icon} {placing.idea.title}</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+              <button className="btn btn-primary" onClick={() => planIdea(placing)}>Add to {fmt(placing.day)}</button>
+              <button className="btn" onClick={() => setView('ideas')}>Cancel</button>
+            </div>
+            {posts.some(p => p.brand === placing.idea.brand && p.post_date === placing.day && p.status !== 'skipped') && <div style={{ fontSize: 13, color: '#EF9F27', marginTop: 8 }}>That day already has: {posts.filter(p => p.brand === placing.idea.brand && p.post_date === placing.day && p.status !== 'skipped').map(p => p.title).join(', ')}</div>}
+          </div>
+          <PostMonth ym={placing.ym} onMonth={m => setPlacing(p => ({ ...p, ym: m }))} posts={posts.filter(p => p.brand === placing.idea.brand)} day={placing.day} from={today} free onDay={d => setPlacing(p => ({ ...p, day: d }))} />
+        </div>
+      )}
+      {view === 'planner' && !placing && <PostPlanner club={club} posts={posts} ideas={ideas} onAdd={addPlanned} onOpen={setOpenPost} onNew={newPost} onThenNow={() => { setThenNow(true); setView('ideas') }} />}
 
       {view === 'ideas' && (
         <div>
@@ -241,45 +293,36 @@ export default function PostsPanel() {
             Photos and videos only ever show people with media consent. Anyone without it is named as first name + initial only; under-18s always first name + initial. Ages, venues and schools are never added. Tap an idea to open it.
           </div>
           {ideas === null && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Finding things to post…</div>}
-          {otherIdeas > 0 && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 10 }}>{otherIdeas} more under the other clubs. <button className="btn btn-sm" onClick={() => setClub('ALL')}>Show all clubs</button></div>}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+            {otherIdeas > 0 && <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{otherIdeas} more under the other clubs. <button className="btn btn-sm" onClick={() => setClub('ALL')}>Show all clubs</button></span>}
+            <button className="btn btn-primary" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => setAdding({})}>+ Add idea</button>
+          </div>
           {ideas && shownIdeas.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing new in this period. Try a longer period, or add your own post in the Calendar.</div>}
-          {shownIdeas.filter(i => i.type !== 'plan').map(i => (
-            <IdeaCard key={i.key} i={i} students={students} onFreq={() => cycleFreq(i)} copied={copied === i.key}
-              onPlan={ids => planIdea(i, ids)}
-              onCopy={() => { copyText(i.caption); flash(i.key) }}
-              onPreview={ids => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: ids, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
-              onGraphic={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })} />
-          ))}
-          {shownIdeas.some(i => i.type === 'plan') && (
+          {shownIdeas.some(i => i.own) && <div style={{ fontSize: 15, fontWeight: 700, margin: '6px 0 6px' }}>✨ Your ideas</div>}
+          {shownIdeas.filter(i => i.own).map(ideaCard)}
+          {shownIdeas.some(i => i.own) && shownIdeas.some(i => i.type !== 'plan') && <div style={{ fontSize: 15, fontWeight: 700, margin: '18px 0 6px' }}>🏅 From the club</div>}
+          {shownIdeas.filter(i => i.type !== 'plan').map(ideaCard)}
+          {shownIdeas.some(i => i.type === 'plan' && !i.own) && (
             <div style={{ fontSize: 15, fontWeight: 700, margin: '18px 0 4px' }}>📋 From the content plan
               <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--text-tertiary)', marginLeft: 8 }}>Aim for ⅓ promote · ⅓ interact · ⅓ share</span>
             </div>
           )}
-          {shownIdeas.filter(i => i.type === 'plan').map(i => (
-            <IdeaCard key={i.key} i={i} students={students} onFreq={() => cycleFreq(i)} copied={copied === i.key}
-              onPlan={ids => planIdea(i, ids)}
-              onCopy={() => { copyText(i.caption); flash(i.key) }}
-              onPreview={ids => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: ids, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
-              onGraphic={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })} />
-          ))}
+          {shownIdeas.filter(i => i.type === 'plan' && !i.own).map(ideaCard)}
+          {hiddenIdeas > 0 && <button className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setShowHidden(v => !v)}>{showHidden ? 'Hide them again' : `🗑 Show ${hiddenIdeas} hidden ${hiddenIdeas === 1 ? 'idea' : 'ideas'}`}</button>}
         </div>
       )}
 
       {view === 'calendar' && (
         <div>
-          <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-            <button className="btn btn-sm btn-primary" onClick={() => addPost()}>+ Add post</button>
-            <span style={{ fontSize: 12, color: 'var(--text-tertiary)', alignSelf: 'center' }}>Tick where it's gone out — it then shows as Posted.</span>
+          <PostMonth ym={ym} onMonth={setCalYm} posts={clubPosts} day={day} onDay={showDay} />
+          {overdue.length > 0 && !overdue.some(p => p.post_date === day) && <button className="btn btn-sm" style={{ marginBottom: 12 }} onClick={() => showDay(overdue.at(-1).post_date)}>⏰ {overdue.length} past {overdue.length === 1 ? 'post isn’t' : 'posts aren’t'} ticked as posted</button>}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>{new Date(day + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+            <button className="btn btn-sm btn-primary" onClick={() => addPost({ post_date: day })}>+ Add post</button>
           </div>
-          {weeks.length === 0 && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Nothing planned yet. Add ideas from 💡 Ideas, or press + Add post.</div>}
-          {weeks.map(([wk, list]) => (
-            <div key={wk} style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: wk === thisMonday ? '#EC4899' : 'var(--text-secondary)', margin: '4px 0 6px' }}>
-                {wk === thisMonday ? 'This week' : `Week of ${fmt(wk)}`}
-              </div>
-              {list.map(postCard)}
-            </div>
-          ))}
+          {!clubPosts.some(p => p.post_date === day) && <div style={{ fontSize: 14, color: 'var(--text-secondary)', padding: '4px 0 12px' }}>Nothing on this day.</div>}
+          {clubPosts.filter(p => p.post_date === day).map(postCard)}
+          <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Tick where it's gone out, and it shows as Posted. The app doesn't post for you.</div>
         </div>
       )}
 
@@ -332,6 +375,7 @@ export default function PostsPanel() {
           </div>
         </div>
       )}
+      {adding && <AddIdea club={club} idea={adding.idea} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); loadIdeas() }} />}
       {preview && <PostPreview post={preview} onClose={() => setPreview(null)} />}
       {graphic && <PostGraphic initial={graphic} moments={usableMoments} onClose={() => setGraphic(null)} />}
     </div>

@@ -233,19 +233,26 @@ export async function loadPostIdeas(days = 30) {
   // 📋 content-plan ideas come back on their own frequency (weekly / fortnightly / monthly / quarterly / off)
   const { data: fq } = await supabase.from('settings').select('value').eq('key', 'plan_frequency').maybeSingle()
   const freqs = fq?.value || {}
-  return [...ideas, ...PLAN_IDEAS.map(i => {
+  // ✨ your own ideas, and what's been hidden or uploaded on any idea
+  const [{ data: own }, { data: st }] = await Promise.all([supabase.from('post_ideas').select('*').order('created_at', { ascending: false }), supabase.from('post_idea_state').select('*')])
+  const state = Object.fromEntries((st || []).map(r => [r.idea_key, r]))
+  const mine = (own || []).map(r => ({ slug: `own-${r.id}`, id: r.id, own: true, icon: '✨', brand: r.brand, title: r.title, headline: r.title, subline: '', freq: r.freq, link: r.link,
+    ownNote: r.note, ownCaption: r.caption, note: r.note, caption: r.caption || '' }))
+  const withState = i => { const stateKey = i.slug ? `plan:${i.slug}` : i.key; return { ...i, stateKey, trashed: !!state[stateKey]?.hidden, files: state[stateKey]?.files || [] } }
+  return [...ideas, ...[...mine, ...PLAN_IDEAS].map(i => {
     const freq = freqs[i.slug] || i.freq || 'monthly'
     const key = `plan:${i.slug}:${periodKey(freq, today)}`
     return { ...i, key, freq, type: 'plan', date: todayIso, people: [], hidden: 0, allowEmpty: true,
-      caption: `${i.caption}\n\n${TAGS}`, planned: plannedKeys.has(key) }
-  }).sort((a, b) => (a.freq === 'off') - (b.freq === 'off'))]
+      caption: i.own ? i.caption : `${i.caption}\n\n${TAGS}`, planned: plannedKeys.has(key) }
+  }).sort((a, b) => (a.freq === 'off') - (b.freq === 'off'))].map(withState)
 }
 
 export const FREQS = ['weekly', 'fortnightly', 'monthly', 'quarterly', 'off']
-export const FREQ_LABEL = { weekly: '🔁 Weekly', fortnightly: '🔁 Every 2 weeks', monthly: '🔁 Monthly', quarterly: '🔁 Every 3 months', off: '⏸ Off' }
+export const FREQ_LABEL = { once: '1️⃣ Once', weekly: '🔁 Weekly', fortnightly: '🔁 Every 2 weeks', monthly: '🔁 Monthly', quarterly: '🔁 Every 3 months', off: '⏸ Off' }
 function periodKey(freq, d) {
   const monday = new Date(d); monday.setDate(d.getDate() - ((d.getDay() + 6) % 7))
   const wk = Math.floor(monday.getTime() / (7 * 864e5))
+  if (freq === 'once') return 'once'
   if (freq === 'weekly') return isoDay(monday)
   if (freq === 'fortnightly') return `f${Math.floor(wk / 2)}`
   if (freq === 'quarterly') return `${d.getFullYear()}-Q${Math.floor(d.getMonth() / 3) + 1}`

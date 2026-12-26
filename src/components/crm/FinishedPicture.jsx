@@ -20,7 +20,7 @@ export async function finishedUrls(paths) {
   return Object.fromEntries(paths.filter(p => urls[p]).map(p => [p, urls[p].url]))
 }
 
-export function AddFinished({ post, onPatch, label = '➕ Add finished picture', primary }) {
+export function UploadButton({ folder, onAdded, label, primary, tile }) {
   const input = useRef(null)
   const [busy, setBusy] = useState(false)
   async function pick(e) {
@@ -33,18 +33,23 @@ export function AddFinished({ post, onPatch, label = '➕ Add finished picture',
     setBusy(true)
     const added = []
     for (const f of files) {
-      const path = `${post.id}/${Date.now()}-${added.length}.${TYPES[f.type]}`
+      const path = `${folder}/${Date.now()}-${added.length}.${TYPES[f.type]}`
       const { error } = await supabase.storage.from(BUCKET).upload(path, f, { contentType: f.type })
       if (error) { alert(`“${f.name}” wasn’t added: ${error.message}`); break }
       added.push({ path, name: f.name, kind: f.type.startsWith('video') ? 'video' : 'photo' })
     }
-    if (added.length) await onPatch({ finished_files: [...(post.finished_files || []), ...added], use_finished: true, use_graphic: false, finished_checked: false, finished_bout: null, look_status: 'chosen' })
+    if (added.length) await onAdded(added)
     setBusy(false)
   }
   return <>
-    <input ref={input} type="file" multiple accept={Object.keys(TYPES).join(',')} onChange={pick} style={{ display: 'none' }} aria-label="Finished picture file" />
-    <button className={`btn btn-sm${primary ? ' btn-primary' : ''}`} disabled={busy} onClick={() => input.current.click()}>{busy ? 'Adding…' : label}</button>
+    <input ref={input} type="file" multiple accept={Object.keys(TYPES).join(',')} onChange={pick} style={{ display: 'none' }} aria-label="Graphic to upload" />
+    {tile ? <button type="button" disabled={busy} onClick={() => input.current.click()} style={{ width: tile, height: tile, flexShrink: 0, font: 'inherit', fontSize: 13, color: 'var(--text)', borderRadius: 8, cursor: 'pointer', border: '1.5px dashed var(--border-strong)', background: 'var(--bg-secondary)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, padding: 4 }}>
+        <span style={{ fontSize: 24 }} aria-hidden="true">{busy ? '⏳' : '⬆️'}</span>{busy ? 'Adding…' : label}</button>
+      : <button className={`btn btn-sm${primary ? ' btn-primary' : ''}`} disabled={busy} onClick={() => input.current.click()}>{busy ? 'Adding…' : label}</button>}
   </>
+}
+export function AddFinished({ post, onPatch, label = '➕ Add finished picture', tile }) {
+  return <UploadButton folder={post.id} label={label} tile={tile} onAdded={added => onPatch({ finished_files: [...(post.finished_files || []), ...added], use_finished: true, use_graphic: false, finished_checked: false, finished_bout: null, look_status: 'chosen' })} />
 }
 
 export default function FinishedPicture({ post, students, onPatch, captionOpen, onCopy }) {
@@ -99,7 +104,7 @@ export default function FinishedPicture({ post, students, onPatch, captionOpen, 
   return (
     <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--border)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 13, fontWeight: 700 }}>Finished picture</span>
+        <span style={{ fontSize: 13, fontWeight: 700 }}>Your graphic</span>
         <span className={`badge ${approved ? 'badge-green' : 'badge-blue'}`} style={{ fontSize: 11 }}>{approved ? '✓ Approved' : 'Needs approval'}</span>
       </div>
       {files.map(f => (
@@ -142,7 +147,7 @@ export default function FinishedPicture({ post, students, onPatch, captionOpen, 
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
         {approved ? <button className="btn btn-sm" onClick={() => onPatch({ look_status: 'chosen' })}>Undo approval</button>
           : <button className="btn btn-sm btn-primary" disabled={!!why} onClick={() => onPatch({ look_status: 'approved' })}>✓ Approve</button>}
-        <AddFinished post={post} onPatch={onPatch} label={files.length ? '➕ Add another' : '➕ Add finished picture'} />
+        <AddFinished post={post} onPatch={onPatch} label={files.length ? '➕ Add another' : '⬆ Upload a graphic'} />
         <button className="btn btn-sm" onClick={() => onPatch({ use_finished: false, look_status: post.media_item_ids?.length ? 'chosen' : 'options' })}>Use Library pictures instead</button>
         {!approved && why && <span style={{ fontSize: 12, color: '#EF9F27' }}>{why}</span>}
       </div>

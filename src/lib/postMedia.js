@@ -16,11 +16,11 @@ export function postMediaHints(post) {
   return { discipline, category, kind }
 }
 
-export async function suggestMedia(supabase, post, exclude = []) {
-  const h = postMediaHints(post)
+export async function suggestMedia(supabase, post, exclude = [], { limit = 2, kind } = {}) {
+  const h = { ...postMediaHints(post), ...(kind ? { kind } : {}) }
   const { data, error } = await supabase.rpc('kc_media_suggest', {
     p_post: post.id, p_discipline: h.discipline, p_category: h.category, p_kind: h.kind,
-    p_exclude: exclude, p_seed: Math.floor(Math.random() * 1e6), p_limit: 2,
+    p_exclude: exclude, p_seed: Math.floor(Math.random() * 1e6), p_limit: limit,
   })
   if (error) throw error
   return (data || []).map(r => (typeof r === 'string' ? r : r.kc_media_suggest))
@@ -81,4 +81,24 @@ export async function suggestForIdea(supabase, idea, max = 8) {
     }
   } catch { /* suggestions are optional */ }
   return out
+}
+
+// 🎨 With a graphic uploaded: Library photos for the same kind of post, closest to it in colour and layout first
+export async function similarFor(supabase, post, wanted, thumbsFor, { exclude = [], count = 2, idea = false } = {}) {
+  let rows
+  if (idea) {
+    const h = postMediaHints(post)
+    const { data, error } = await base(supabase).eq('discipline', h.discipline).eq('category', h.category).eq('kind', 'photo').order('taken_at', { ascending: false, nullsFirst: false }).limit(120)
+    if (error) throw error
+    rows = data || []
+  } else {
+    const ids = await suggestMedia(supabase, post, exclude, { limit: 40, kind: 'photo' })
+    if (!ids.length) return []
+    const { data, error } = await supabase.from('media_items').select('id, path, kind, status, consent_ok, student_ids, taken_at').in('id', ids)
+    if (error) throw error
+    rows = data || []
+  }
+  rows = rows.filter(r => r.kind === 'photo' && !exclude.includes(r.id)).sort(() => Math.random() - 0.5).slice(0, 40)
+  const { closestFirst } = await import('./similar.js')
+  return (await closestFirst(rows, await thumbsFor(rows.map(r => r.path)), wanted)).slice(0, count)
 }

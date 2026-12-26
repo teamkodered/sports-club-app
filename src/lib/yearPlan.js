@@ -163,3 +163,18 @@ export const isThenNow = key => /:then-now$/.test(key || '')
 const DATED = /:(christmas|look-back|then-now|throwback)$/          // hidden once that day already has a post
 export const isDated = key => DATED.test(key || '')
 export const needsFilling = post => /\[[^\]]+\]/.test(post.caption || '')
+
+export const localIso = isoOf
+export const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); return isoOf(new Date(y, m - 1 + n, 1, 12)).slice(0, 7) }
+export const monthLabel = ym => new Date(ym + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+// the next Monday, Wednesday or Friday without a post for this club (never on a yearly post's day)
+export function nextFreeDay(posts, club, from = new Date()) {
+  for (let i = 1; i < 400; i++) {
+    const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i, 12), day = isoOf(d)
+    if ([1, 3, 5].includes(d.getDay()) && !busyDay(posts, club, day) && !ANNUAL.some(a => day.endsWith(`-${pad(a.month)}-${pad(a.date)}`))) return day
+  }
+  return isoOf(from)
+}
+// the day an idea would go on: throwbacks and Then and now have their own, everything else takes the next free day
+export const dayForIdea = (idea, posts) => idea.slug === 'throwback' ? throwbackDay(posts, idea.brand)
+  : (idea.slug === 'progression' && nextSlot(posts, idea.brand, 'then-now')?.date) || nextFreeDay(posts, idea.brand)

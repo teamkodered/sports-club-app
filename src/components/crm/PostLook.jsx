@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
-import { suggestMedia } from '../../lib/postMedia.js'
+import { suggestMedia, similarFor } from '../../lib/postMedia.js'
 import { dbx, TagPeople } from './MediaLibrary.jsx'
 import BoutResult from './BoutResult.jsx'
 import ZoomPhoto from './ZoomPhoto.jsx'
-import FinishedPicture, { AddFinished } from './FinishedPicture.jsx'
+import FinishedPicture, { AddFinished, finishedUrls, liveFiles } from './FinishedPicture.jsx'
 
 // The "look" of a calendar post: 2 Library options + a branded graphic. Admin picks one,
 // checks consent on it, then approves. The database refuses approval if the consent check fails.
@@ -13,17 +13,16 @@ import FinishedPicture, { AddFinished } from './FinishedPicture.jsx'
 const thumbCache = {}
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '')
 
-export default function PostLook(props) {
-  return props.post.use_finished ? <FinishedPicture {...props} /> : <LibraryLook {...props} />
-}
-
-function LibraryLook({ post, students, onPatch, onGraphic }) {
+export default function PostLook({ post, students, onPatch, captionOpen, onCopy }) {
   const [items, setItems] = useState({})       // id -> media_items row
   const [thumbs, setThumbs] = useState({})     // path -> dataUrl
   const [busy, setBusy] = useState(false)
   const [viewing, setViewing] = useState(null)
   const [tagFor, setTagFor] = useState(null)
 
+  const mine = liveFiles(post)                  // graphics you've uploaded to this post
+  const [mineSrc, setMineSrc] = useState({})
+  useEffect(() => { let on = true; if (mine.length) finishedUrls(mine.map(f => f.path)).then(m => on && setMineSrc(m)); return () => { on = false } }, [mine.map(f => f.path).join(',')])
   const options = post.media_options || []
   const chosen = post.media_item_ids || []
   const ids = [...new Set([...options, ...chosen])]
@@ -49,13 +48,21 @@ function LibraryLook({ post, students, onPatch, onGraphic }) {
 
   // A post with no options yet gets them automatically.
   useEffect(() => {
-    if (!options.length && post.look_status === 'options' && !post.use_graphic) more([])
+    if (!options.length && (post.use_finished || post.look_status === 'options') && !post.use_graphic) more([])
   }, [post.id])
 
+  async function thumbsFor(paths) {
+    const need = paths.filter(p => !thumbCache[p])
+    for (let i = 0; i < need.length; i += 20) { try { Object.assign(thumbCache, (await dbx('thumbs', { paths: need.slice(i, i + 20) })).thumbs) } catch { /* compare the rest */ } }
+    return thumbCache
+  }
   async function more(exclude = options) {
     setBusy(true)
     try {
-      const next = await suggestMedia(supabase, post, [...exclude, ...chosen])
+      const pics = mine.filter(f => f.kind === 'photo').map(f => f.path)
+      const wanted = exclude.length && pics.length ? Object.values(await finishedUrls(pics)) : []
+      const next = wanted.length ? (await similarFor(supabase, post, wanted, thumbsFor, { exclude: [...exclude, ...chosen] })).map(x => x.id)
+        : await suggestMedia(supabase, post, [...exclude, ...chosen])
       if (next.length) await onPatch({ media_options: next })
       else if (exclude.length) alert('No more matching files in the Library for this post.')
     } catch (e) { alert('Could not get options: ' + e.message) }
@@ -64,9 +71,9 @@ function LibraryLook({ post, students, onPatch, onGraphic }) {
   // several pictures per post: tap "Add to post" on each; "Remove from post" takes one off
   const choose = id => {
     const next = chosen.includes(id) ? chosen.filter(x => x !== id) : [...chosen, id]
-    return onPatch({ media_item_ids: next, use_graphic: false, look_status: next.length ? 'chosen' : 'options' })
+    return onPatch({ media_item_ids: next, use_graphic: false, use_finished: !next.length && !!post.use_finished, look_status: next.length || post.use_finished ? 'chosen' : 'options' })
   }
-  const chooseGraphic = () => onPatch({ media_item_ids: [], use_graphic: true, look_status: 'chosen' })
+  const chooseGraphic = () => onPatch({ media_item_ids: [], use_graphic: true, use_finished: false, look_status: 'chosen' })
 
   async function open(it) {
     setViewing({ ...it, big: null, video: null })
@@ -83,7 +90,7 @@ function LibraryLook({ post, students, onPatch, onGraphic }) {
   }
 
   const Tile = ({ id, label }) => {
-    const it = items[id], on = chosen.includes(id)
+    const it = items[id], on = !post.use_finished && chosen.includes(id)
     return (
       <div style={{ width: 104, flexShrink: 0 }}>
         <div onClick={() => it && open(it)} style={{ position: 'relative', width: 104, height: 104, borderRadius: 8, overflow: 'hidden', background: 'var(--bg-secondary)', cursor: 'pointer', outline: on ? '3px solid #1D9E75' : 'none' }}>
@@ -106,36 +113,45 @@ function LibraryLook({ post, students, onPatch, onGraphic }) {
     <div style={{ marginTop: 10, paddingTop: 8, borderTop: '1px dashed var(--border)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
         <span style={{ fontSize: 13, fontWeight: 700 }}>Look</span>
-        <span className={`badge ${approved ? 'badge-green' : post.look_status === 'chosen' ? 'badge-blue' : 'badge-gray'}`} style={{ fontSize: 11 }}>
+        {!post.use_finished && <span className={`badge ${approved ? 'badge-green' : post.look_status === 'chosen' ? 'badge-blue' : 'badge-gray'}`} style={{ fontSize: 11 }}>
           {approved ? '✓ Approved' : post.look_status === 'chosen' ? 'Chosen — needs approval' : 'Options ready — add one or more'}
-        </span>
+        </span>}
         {busy && <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Finding options…</span>}
       </div>
-      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+      <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '4px 4px 4px' }}>
         {chosen.filter(id => !options.includes(id)).map(id => <Tile key={id} id={id} label="Chosen" />)}
         {options.filter(id => !items[id]?.no_socials || chosen.includes(id)).map((id, n) => <Tile key={id} id={id} label={`Option ${n + 1}`} />)}
-        <div style={{ width: 104, flexShrink: 0 }}>
-          <div onClick={() => onGraphic()} style={{ width: 104, height: 104, borderRadius: 8, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, background: 'var(--bg-secondary)', outline: post.use_graphic ? '3px solid #1D9E75' : 'none', fontSize: 13, textAlign: 'center' }}>
-            <span style={{ fontSize: 26 }}>🎨</span>Branded graphic
+        {post.use_graphic && <div style={{ width: 104, flexShrink: 0 }}>
+          <div style={{ width: 104, height: 104, borderRadius: 8, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 13, textAlign: 'center', background: 'var(--bg-secondary)', outline: '3px solid #1D9E75' }}><span style={{ fontSize: 26 }}>🎨</span>Branded graphic</div>
+          <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>Chosen · no people</div>
+        </div>}
+        {/* what you've uploaded sits next to the Library options, so no choice is lost */}
+        {mine.map(f => (
+          <div key={f.path} style={{ width: 104, flexShrink: 0 }}>
+            <button type="button" disabled={approved} aria-pressed={!!post.use_finished} aria-label={`Use your graphic ${f.name}`} onClick={() => !post.use_finished && onPatch({ use_finished: true, use_graphic: false, look_status: 'chosen' })}
+              style={{ width: 104, height: 104, padding: 0, border: 0, borderRadius: 8, overflow: 'hidden', cursor: 'pointer', background: 'var(--bg-secondary)', outline: post.use_finished ? '3px solid #1D9E75' : 'none' }}>
+              {f.kind === 'photo' && mineSrc[f.path] ? <img src={mineSrc[f.path]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <span style={{ fontSize: 24 }}>{f.kind === 'video' ? '🎬' : '🖼'}</span>}
+            </button>
+            <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>Your graphic</div>
           </div>
-          <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>Option {options.length + 1} · no people</div>
-        </div>
+        ))}
+        {!approved && <AddFinished post={post} onPatch={onPatch} label="Upload graphic" tile={104} />}
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-        {!approved && <button className="btn btn-sm" disabled={busy} onClick={() => more()}>🔄 New options</button>}
-        {!approved && 'finished_files' in post && <AddFinished post={post} onPatch={onPatch} />}
-        {!approved && post.finished_files?.length > 0 && <button className="btn btn-sm" onClick={() => onPatch({ use_finished: true, use_graphic: false, look_status: 'chosen' })}>🖼 Back to the finished picture</button>}
+        {!approved && <button className="btn btn-sm" disabled={busy} onClick={() => more()}>🔄 {mine.some(f => f.kind === 'photo') ? 'Find similar' : 'New options'}</button>}
         {!approved && !post.use_graphic && <button className="btn btn-sm" onClick={chooseGraphic}>Use the graphic</button>}
-        {post.look_status === 'chosen' && (
+        {!post.use_finished && post.look_status === 'chosen' && (
           <button className="btn btn-sm btn-primary" disabled={!chosenOk} title={chosenOk ? '' : 'Check consent on the chosen media first'}
             onClick={() => onPatch({ look_status: 'approved' })}>✓ Approve look</button>
         )}
-        {post.look_status === 'chosen' && !chosenOk && <span style={{ fontSize: 12, color: '#EF9F27', alignSelf: 'center' }}>{chosen.some(id => cleared(items[id]) && boutStop(items[id])) ? 'A bout in this reel isn’t marked as won yet. Open it to mark it.' : 'Open the chosen media and check who’s in it before approving.'}</span>}
-        {approved && <button className="btn btn-sm" onClick={() => onPatch({ look_status: 'chosen' })}>Undo approval</button>}
-        {approved && chosen.map(id => items[id] && (
+        {!post.use_finished && post.look_status === 'chosen' && !chosenOk && <span style={{ fontSize: 12, color: '#EF9F27', alignSelf: 'center' }}>{chosen.some(id => cleared(items[id]) && boutStop(items[id])) ? 'A bout in this reel isn’t marked as won yet. Open it to mark it.' : 'Open the chosen media and check who’s in it before approving.'}</span>}
+        {!post.use_finished && approved && <button className="btn btn-sm" onClick={() => onPatch({ look_status: 'chosen' })}>Undo approval</button>}
+        {!post.use_finished && approved && chosen.map(id => items[id] && (
           <button key={id} className="btn btn-sm" onClick={async () => { try { window.open((await dbx('link', { path: items[id].path })).url, '_blank') } catch (e) { alert(e.message) } }}>⬇ Download</button>
         ))}
       </div>
+
+      {post.use_finished && <FinishedPicture post={post} students={students} onPatch={onPatch} captionOpen={captionOpen} onCopy={onCopy} />}
 
       {viewing && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.85)', overflowY: 'auto', padding: 12 }} onClick={e => { if (e.target === e.currentTarget) setViewing(null) }}>
