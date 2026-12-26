@@ -110,10 +110,50 @@ async function footageLink(event, footageId) {
   return { url: playLink(row.source_ref) }
 }
 
+
+// 🤖 Claude review key (Dec 2026): READ-ONLY list of Drive videos not linked to an athlete yet
+// (the same "waiting" list as the weekly check), so Claude can suggest athlete/type before an admin
+// adds them in Media › Google Drive. Checked against Settings "claude_review_key" ({hash, enabled}).
+// Adds nothing, changes nothing. thumbs: [file ids] (max 25, waiting videos only) -> small previews.
+async function reviewWaiting(event, body) {
+  const e = env()
+  const key = event.headers['x-review-key'] || event.headers['X-Review-Key']
+  if (!key) return [401, { error: 'No review key' }]
+  const H = { apikey: e.service, Authorization: `Bearer ${e.service}` }
+  const get = async path => { const r = await fetch(`${e.url}/rest/v1/${path}`, { headers: H }); if (!r.ok) throw new Error(path.split('?')[0] + ': ' + r.status); return r.json() }
+  const cfg = (await get('settings?key=eq.claude_review_key&select=value'))?.[0]?.value
+  const hash = crypto.createHash('sha256').update(String(key)).digest('hex')
+  if (!cfg?.enabled || !cfg.hash || cfg.hash !== hash) return [403, { error: 'Review key not accepted' }]
+  const folders = await listAll(`sharedWithMe and mimeType = '${FOLDER}' and trashed = false`, 'id,name')
+  const vids = []
+  for (const f of folders) vids.push(...(await videosUnder(f.id, `${f.name}/`)))
+  const usable = vids.filter(v => !/^pka/i.test(v.path.split('/')[1] || ''))
+  const linked = new Set()
+  for (let from = 0; ; from += 1000) {
+    const r = await fetch(`${e.url}/rest/v1/fight_footage?select=source_ref&source=eq.gdrive`, { headers: { ...H, Range: `${from}-${from + 999}` } })
+    const rows = await r.json(); rows.forEach(x => linked.add(x.source_ref)); if (rows.length < 1000) break
+  }
+  const waiting = usable.filter(v => !linked.has(v.id))
+  if (Array.isArray(body.thumbs)) {
+    const want = new Map(waiting.map(v => [v.id, v]))
+    const out = {}
+    const tok = await googleToken()
+    for (const id of body.thumbs.slice(0, 25)) {
+      const v = want.get(id)
+      if (!v?.thumb) { out[id] = null; continue }
+      const r = await fetch(v.thumb.replace(/=s\d+$/, '') + '=s480', { headers: { Authorization: `Bearer ${tok}` } })
+      out[id] = r.ok ? Buffer.from(await r.arrayBuffer()).toString('base64') : null
+    }
+    return [200, { thumbs: out }]
+  }
+  return [200, { count: waiting.length, videos: waiting.map(({ thumb, ...v }) => ({ ...v, has_thumb: !!thumb })) }]
+}
+
 exports.handler = async event => {
   try {
     if (event.httpMethod !== 'POST') return json(405, { error: 'POST only' })
     const body = JSON.parse(event.body || '{}')
+    if (body.action === 'review_waiting') return json(...(await reviewWaiting(event, body)))
     if (body.action === 'footage_link') return json(200, await footageLink(event, body.footage_id))
     if (!(await isAdmin(event))) return json(403, { error: 'Admins only' })
     switch (body.action) {
