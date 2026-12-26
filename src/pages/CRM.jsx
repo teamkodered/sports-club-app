@@ -20,6 +20,7 @@ import StockPanel from '../components/crm/StockPanel.jsx'
 import LevelUpPanel from '../components/crm/LevelUpPanel.jsx'
 import CampaignsPanel from '../components/crm/CampaignsPanel.jsx'
 import PostsPanel from '../components/crm/PostsPanel.jsx'
+import SponsorshipPanel from '../components/crm/SponsorshipPanel.jsx'
 import WinBackPanel from '../components/crm/WinBackPanel.jsx'
 import { WelcomePacksPanel } from '../components/shared/WelcomePack.jsx'
 import { RenewalsPanel, useRenewalCount } from '../components/shared/Renewals.jsx'
@@ -297,7 +298,7 @@ export default function CRM() {
   const [msgList, setMsgList] = useSyncedPreference('crm_messages_list', 'all')
   const [shopView, setShopView] = useSyncedPreference('crm_shop_view', 'sell')
   // combined tabs: the tab in the bar -> the views inside it; each remembers its last view
-  const CRM_GROUPS = { enquiries: ['enquiries', 'missed_training', 'winback', 'welcome_packs'], grading_requests: ['grading_requests', 'awards', 'level_up', 'renewals'], marketing: ['marketing', 'posts'], messages: ['messages', 'email', 'parent_requests'], courses: ['courses', 'shows'], trackers: ['trackers', 'student_reports'] }
+  const CRM_GROUPS = { enquiries: ['enquiries', 'missed_training', 'winback', 'welcome_packs'], grading_requests: ['grading_requests', 'awards', 'level_up', 'renewals'], marketing: ['marketing', 'posts', 'sponsorship'], messages: ['messages', 'email', 'parent_requests'], courses: ['courses', 'shows'], trackers: ['trackers', 'student_reports'] }
   const [groupViews, setGroupViews] = useSyncedPreference('crm_group_views', {})
   // switching views: keep the pill where it was on the screen (no jumping up or down)
   const viewPillRef = useRef(null)
@@ -3509,6 +3510,7 @@ export default function CRM() {
           shows: { label: '🎭 Shows', colour: '#FF5A57', onSelect: () => setTab('shows') },
           marketing: { label: '📣 Marketing', colour: '#EC4899', onSelect: () => goView(groupViews?.marketing || 'marketing') },
           posts: { label: '📸 Posts', colour: '#A855F7', onSelect: () => setTab('posts') },
+          sponsorship: { label: '🤝 Sponsorship', colour: '#EF9F27', onSelect: () => setTab('sponsorship') },
           winback: { label: '🔁 Win back', colour: '#F97316', onSelect: () => setTab('winback') },
           welcome_packs: { label: '🎁 Welcome packs', colour: '#EF9F27', onSelect: () => setTab('welcome_packs') },
           renewals: { label: '🔁 Renewals', colour: '#EF9F27', onSelect: () => setTab('renewals') },
@@ -3572,7 +3574,7 @@ export default function CRM() {
               if (key === 'mreport') return null   // now the top of 📊 Reports
               if (key === 'birthdays') return null   // now a list inside Messages
               if (key === 'sales' || key === 'stock') return null   // inside Shop now
-              if (['awards', 'level_up', 'posts', 'email', 'parent_requests', 'missed_training', 'winback', 'welcome_packs', 'renewals'].includes(key)) return null   // inside Gradings & Awards / Marketing / Messages
+              if (['awards', 'level_up', 'posts', 'sponsorship', 'email', 'parent_requests', 'missed_training', 'winback', 'welcome_packs', 'renewals'].includes(key)) return null   // inside Gradings & Awards / Marketing / Messages
               if (key === 'stopped_training' && isAdmin) return null   // admins: it's Win back → Stopped now (coaches without Win back keep it)
               if (key === 'shows') return null   // inside Notices & shows
               if (key === 'student_reports') return null   // inside Reports
@@ -3611,7 +3613,7 @@ export default function CRM() {
           trackers: [['trackers', 'Club reports', 'chart', '#06B6D4'], ...(isAdmin ? [['student_reports', 'Student reports', 'note', '#E24B4A']] : [])],
           courses: [['courses', 'Notices', 'calendar', '#64748B'], ...(isAdmin ? [['shows', 'Shows', 'star', '#FF5A57']] : [])],
           grading_requests: [['grading_requests', 'Gradings', 'medal', '#8B5CF6'], ['awards', 'Awards', 'medal', '#EF9F27'], ['level_up', 'Level Up', 'refresh', '#E24B4A'], ...(isAdmin ? [['renewals', `Renewals${renewalCount ? ` · ${renewalCount}` : ''}`, 'refresh', '#EF9F27']] : [])],
-          marketing: [['marketing', 'Campaigns', 'chat', '#EC4899'], ['posts', 'Posts', 'share', '#A855F7']],
+          marketing: [['marketing', 'Campaigns', 'chat', '#EC4899'], ['posts', 'Posts', 'share', '#A855F7'], ['sponsorship', 'Sponsorship', 'star', '#EF9F27']],
           messages: [['messages:all', 'All students', 'users', '#6366F1'], ['messages:birthdays', `Birthdays (next 4 weeks)${birthdays.length ? ` · ${birthdays.length}` : ''}`, 'cake', '#378ADD'],
             ['email', 'Email', 'mail', '#14B8A6'], ['parent_requests', `Parent requests${parentReqCount ? ` · ${parentReqCount}` : ''}`, 'inbox', '#E24B4A']],
         }[g]
@@ -3650,6 +3652,7 @@ export default function CRM() {
       {tab === 'awards' && isAdmin && <AwardsPanel />}
       {tab === 'marketing' && isAdmin && <CampaignsPanel />}
       {tab === 'posts' && isAdmin && <PostsPanel />}
+      {tab === 'sponsorship' && isAdmin && <SponsorshipPanel />}
       {tab === 'winback' && isAdmin && <WinBackPanel sendRealEmail={sendRealEmail} />}
       {tab === 'welcome_packs' && isAdmin && <WelcomePacksPanel />}
       {tab === 'renewals' && isAdmin && <RenewalsPanel />}
