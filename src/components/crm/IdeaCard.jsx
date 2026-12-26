@@ -52,7 +52,7 @@ function IdeaMedia({ idea, chosen, setChosen, students, onFiles }) {
     const pics = mine.filter(f => f.kind === 'photo').map(f => f.path)
     if (again && pics.length) {
       try {
-        const near = await similarFor(supabase, idea, Object.values(await finishedUrls(pics)), thumbsFor, { idea: true, exclude: [...chosen, ...before.slice(0, 2).map(r => r.id)] })
+        const near = await similarFor(supabase, idea, Object.values(await finishedUrls(pics)), thumbsFor, { exclude: [...chosen, ...before.slice(0, 2).map(r => r.id)] })
         list = [...near, ...list.filter(r => !near.some(n => n.id === r.id))]
       } catch { /* the usual suggestions */ }
     }

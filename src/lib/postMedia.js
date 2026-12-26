@@ -16,11 +16,11 @@ export function postMediaHints(post) {
   return { discipline, category, kind }
 }
 
-export async function suggestMedia(supabase, post, exclude = [], { limit = 2, kind } = {}) {
-  const h = { ...postMediaHints(post), ...(kind ? { kind } : {}) }
+export async function suggestMedia(supabase, post, exclude = []) {
+  const h = postMediaHints(post)
   const { data, error } = await supabase.rpc('kc_media_suggest', {
     p_post: post.id, p_discipline: h.discipline, p_category: h.category, p_kind: h.kind,
-    p_exclude: exclude, p_seed: Math.floor(Math.random() * 1e6), p_limit: limit,
+    p_exclude: exclude, p_seed: Math.floor(Math.random() * 1e6), p_limit: 2,
   })
   if (error) throw error
   return (data || []).map(r => (typeof r === 'string' ? r : r.kc_media_suggest))
@@ -84,21 +84,22 @@ export async function suggestForIdea(supabase, idea, max = 8) {
 }
 
 // 🎨 With a graphic uploaded: Library photos for the same kind of post, closest to it in colour and layout first
-export async function similarFor(supabase, post, wanted, thumbsFor, { exclude = [], count = 2, idea = false } = {}) {
-  let rows
-  if (idea) {
-    const h = postMediaHints(post)
-    const { data, error } = await base(supabase).eq('discipline', h.discipline).eq('category', h.category).eq('kind', 'photo').order('taken_at', { ascending: false, nullsFirst: false }).limit(120)
+export async function similarFor(supabase, post, wanted, thumbsFor, { exclude = [], count = 2 } = {}) {
+  const h = postMediaHints(post)
+  const photos = async (category, n) => {
+    const q = () => { let x = base(supabase).eq('discipline', h.discipline).eq('kind', 'photo'); return category ? x.eq('category', category) : x.not('category', 'is', null) }
+    // a different slice of the Library each time, so pressing it again finds others
+    const { count } = await supabase.from('media_items').select('id', { count: 'exact', head: true }).eq('discipline', h.discipline).eq('kind', 'photo')[category ? 'eq' : 'neq']('category', category || '')
+    const from = Math.max(0, Math.floor(Math.random() * ((count || 0) * 0.7 - n)))
+    let { data, error } = await q().order('id').range(from, from + n - 1)
+    if (error || !data?.length) ({ data, error } = await q().order('id').limit(n))
     if (error) throw error
-    rows = data || []
-  } else {
-    const ids = await suggestMedia(supabase, post, exclude, { limit: 40, kind: 'photo' })
-    if (!ids.length) return []
-    const { data, error } = await supabase.from('media_items').select('id, path, kind, status, consent_ok, student_ids, taken_at').in('id', ids)
-    if (error) throw error
-    rows = data || []
+    return data || []
   }
-  rows = rows.filter(r => r.kind === 'photo' && !exclude.includes(r.id)).sort(() => Math.random() - 0.5).slice(0, 40)
+  // the right kind of photo first, then others from the same club, so there's enough to compare
+  let rows = await photos(h.category, 40)
+  if (rows.length < 40) rows = [...rows, ...(await photos(null, 60)).filter(r => !rows.some(x => x.id === r.id))]
+  rows = rows.filter(r => !exclude.includes(r.id)).slice(0, 60)
   const { closestFirst } = await import('./similar.js')
   return (await closestFirst(rows, await thumbsFor(rows.map(r => r.path)), wanted)).slice(0, count)
 }
