@@ -46,7 +46,7 @@ export function stageOf(p) {
   return ['Choose a picture', '#EF9F27']
 }
 
-export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, onThenNow, focus, toolbar }) {
+export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, onThenNow, focus }) {
   const today = iso(new Date())
   // late in the month the next month is what needs planning
   const [ym, setYm] = useState(() => focus?.ym || (new Date().getDate() >= 20 ? shift(today.slice(0, 7), 1) : today.slice(0, 7)))
@@ -146,7 +146,6 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
         <Help label="About the planner">{'Dashed cards are suggestions: tap one to read it and add it. Normal posts are on the left, adverts in the middle, and things to push in the club on the right (slide across).\n\nNothing goes on social media from here.'}</Help>
       </div>
       {dates.length > 0 && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>📅 {dates.join(' · ')}</div>}
-      {toolbar}
 
       {clubs.map(([c, name]) => {
         const colour = BRANDS[c].colour

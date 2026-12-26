@@ -350,9 +350,9 @@ export default function PostsPanel() {
         </div>
       )}
 
-      {(view !== 'planner' || placing) && toolbar}
+      {toolbar}
       {view === 'planner' && placing && <WeekPicker idea={placing.idea} posts={posts} onAdd={day => planIdea({ ...placing, day })} onCancel={() => setView('ideas')} />}
-      {view === 'planner' && !placing && <PostPlanner toolbar={toolbar} focus={focus} club={club} posts={posts} ideas={ideas} onAdd={addPlanned} onOpen={setOpenPost} onNew={newPost} onThenNow={() => { setThenNow(true); setView('ideas') }} />}
+      {view === 'planner' && !placing && <PostPlanner focus={focus} club={club} posts={posts} ideas={ideas} onAdd={addPlanned} onOpen={setOpenPost} onNew={newPost} onThenNow={() => { setThenNow(true); setView('ideas') }} />}
 
       {view === 'ideas' && (
         <div>
