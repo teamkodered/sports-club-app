@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { fetchAll } from '../../lib/fetchAll.js'
 import { loadPostIdeas, postName, consentOk, BRANDS, FREQS } from '../../lib/postIdeas.js'
@@ -38,6 +38,7 @@ export default function PostsPanel() {
   const setView = v => { setViewState(v); setPlacing(null); try { localStorage.setItem('kc_posts_view', v) } catch { /* fine */ } }
   const [placing, setPlacing] = useState(null)           // an idea waiting for its day: { idea, ids, day, ym }
   const [adding, setAdding] = useState(null)             // { idea } while your own idea's form is open
+  const root = useRef(null)
   const [showHidden, setShowHidden] = useState(false)
   const [calDay, setCalDay] = useState(null)
   const [calYm, setCalYm] = useState(null)
@@ -111,7 +112,7 @@ export default function PostsPanel() {
   // ── calendar actions (all show on screen straight away) ──
   function chooseDay(idea, ids = [], caption = idea.caption) {
     const day = dayForIdea(idea, posts)
-    setView('planner'); setPlacing({ idea, ids, caption, day, ym: day.slice(0, 7) }); window.scrollTo?.(0, 0)
+    setView('planner'); setPlacing({ idea, ids, caption, day, ym: day.slice(0, 7) }); requestAnimationFrame(() => root.current?.scrollIntoView({ block: 'start' }))
   }
   async function planIdea({ idea, ids, day, caption }) {
     const files = (idea.files || []).filter(f => !f.removed && !f.used)
@@ -272,7 +273,8 @@ export default function PostsPanel() {
   const opened = openPost && posts.find(p => p.id === openPost)
 
   return (
-    <div>
+    // always a full screen tall, so going to a shorter page doesn't make the phone jump
+    <div ref={root} style={{ minHeight: '100vh', scrollMarginTop: 70 }}>
       {/* always one line: Blank graphic stays on the right whichever page is showing */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 12 }}>
         <div style={{ fontSize: 18, fontWeight: 800, fontStyle: 'italic', marginRight: 4, whiteSpace: 'nowrap', flexShrink: 0 }}>📸 Posts</div>
