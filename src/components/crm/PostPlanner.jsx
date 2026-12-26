@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThenNow, isDated, dayTaken, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
 import { BRANDS } from '../../lib/postIdeas.js'
+import { eventPosts } from '../../lib/clubEvents.js'
+import { TAGS } from '../../lib/captions.js'
 import CaptionPicker from './CaptionPicker.jsx'
 import { dbx } from './MediaLibrary.jsx'
 import { finishedUrls, liveFiles } from './FinishedPicture.jsx'
@@ -14,6 +16,11 @@ const mondayOf = d => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate
 const shift = (ym, n) => { const [y, m] = ym.split('-').map(Number); return iso(new Date(y, m - 1 + n, 1, 12)).slice(0, 7) }
 const day = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' })
 const short = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+// week 1 is the one with the month's first Monday, the same as the plan
+const weekLabel = (ym, wk) => {
+  const n = Math.round((new Date(wk + 'T12:00:00') - new Date(`${ym}-${pad(firstMonday(ym))}T12:00:00`)) / 6048e5) + 1
+  return n < 1 ? `Start of the month · week of ${short(wk)}` : `Week ${n} · ${short(wk)}`
+}
 const FORMAT = { story: 'Story', reel: 'Reel' }
 const cache = {}
 
@@ -78,7 +85,8 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
   useEffect(() => { let on = true; if (donePaths.length) finishedUrls(donePaths).then(m => on && setDone(m)); return () => { on = false } }, [donePaths.join(',')])
 
   const taken = useMemo(() => new Set(posts.map(p => p.idea_key).filter(Boolean)), [posts])
-  const suggestionsFor = c => monthPlan(ym, c, perWeek[c] ?? 1, ideas || []).filter(s => !taken.has(s.key) && s.date >= today && !(isDated(s.key) && dayTaken(posts, c, s.date)))
+  const events = useMemo(() => (ideas || []).filter(i => i.event && !i.trashed).map(i => i.event), [ideas])
+  const suggestionsFor = c => [...eventPosts(events, ym, c, TAGS[c]), ...monthPlan(ym, c, perWeek[c] ?? 1, ideas || [])].filter(s => !taken.has(s.key) && !(s.event && s.key.endsWith(':28') && taken.has(s.key.slice(0, -3))) && s.date >= today && !(isDated(s.key) && dayTaken(posts, c, s.date)))
   const row = (c, s) => ({ title: s.title, caption: s.caption, brand: c, idea_key: s.key, post_date: s.date, format: s.format, notes: s.note || null })
   async function add(c, list) { setBusy(true); await onAdd(list.map(s => row(c, s))); setBusy(false) }
 
@@ -121,7 +129,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
             {weeks.length === 0 && <div style={{ fontSize: 14, color: 'var(--text-secondary)', padding: '8px 0' }}>Nothing planned for this month.</div>}
             {weeks.map(([wk, list]) => (
               <div key={wk} style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', margin: '2px 0 5px' }}>Week of {short(wk)}</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', margin: '2px 0 5px' }}>{weekLabel(ym, wk)}</div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(155px, 1fr))', gap: 8 }}>
                   {list.map(({ post, sug: s }) => {
                     const x = post || s, pic = post && (post.use_finished ? done[firstDone(post)] : thumbs[post.media_item_ids?.[0]])
@@ -152,7 +160,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{CLUBS.find(c => c[0] === peek.club)[1]} · {day(peek.s.date)} {label}{FORMAT[peek.s.format] ? ` · ${FORMAT[peek.s.format]}` : ''}</div>
             <div style={{ fontSize: 17, fontWeight: 700, margin: '4px 0 10px' }}>{peek.s.icon} {peek.s.title}</div>
             <div style={{ fontSize: 14, whiteSpace: 'pre-wrap', background: 'var(--bg-secondary)', borderRadius: 8, padding: 10 }}>{peek.s.caption}</div>
-            <CaptionPicker key={peek.s.key} post={{ idea_key: peek.s.key, brand: peek.club, title: peek.s.title, post_date: peek.s.date }} value={peek.s.caption} original={peek.first ?? peek.s.caption} onPick={c => setPeek(p => ({ ...p, first: p.first ?? p.s.caption, s: { ...p.s, caption: c } }))} />
+            <CaptionPicker key={peek.s.key} post={{ idea_key: peek.s.key, brand: peek.club, title: peek.s.title, post_date: peek.s.date }} event={peek.s.event} value={peek.s.caption} original={peek.first ?? peek.s.caption} onPick={c => setPeek(p => ({ ...p, first: p.first ?? p.s.caption, s: { ...p.s, caption: c } }))} />
             {peek.s.note && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 8 }}>{peek.s.note}</div>}
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
               <button className="btn btn-sm btn-primary" disabled={busy} onClick={async () => { await add(peek.club, [peek.s]); setPeek(null) }}>Add to the calendar</button>

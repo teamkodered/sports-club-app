@@ -18,7 +18,7 @@ const XLSX = XLSXModule.utils ? XLSXModule : XLSXModule.default
 // holds its own interactive state (search text, selected checkboxes)
 // that must survive CRM re-rendering, which happens often given how
 // large that component is.
-function NoticeTargetedSend({ notice, students, sendRealEmail, studentFullName }) {
+export function NoticeTargetedSend({ notice, students, sendRealEmail, studentFullName, nowOnly }) {
   const [open, setOpen] = useState(false)
   const [method, setMethod] = useState('email')
   const [search, setSearch] = useState('')
@@ -39,6 +39,7 @@ function NoticeTargetedSend({ notice, students, sendRealEmail, studentFullName }
   async function handleSend() {
     const ids = [...selectedIds]
     if (ids.length === 0) { alert('Select at least one student first.'); return }
+    if (nowOnly && !confirm(`Email this to ${ids.length} ${ids.length === 1 ? 'person' : 'people'} now?`)) return
     setSending(true)
     setResult(null)
 
@@ -110,7 +111,7 @@ function NoticeTargetedSend({ notice, students, sendRealEmail, studentFullName }
 
       <label style={{ fontSize: 11, fontWeight: 600, display: 'block', marginBottom: 4 }}>When</label>
       <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-        {[['now', 'Send now'], ['schedule', 'Schedule'], ['recurring', 'Repeat to this list']].map(([val, label]) => (
+        {(nowOnly ? [['now', 'Send now']] : [['now', 'Send now'], ['schedule', 'Schedule'], ['recurring', 'Repeat to this list']]).map(([val, label]) => (
           <button key={val} className={sendMode === val ? 'btn btn-sm btn-primary' : 'btn btn-sm'} onClick={() => setSendMode(val)}>{label}</button>
         ))}
       </div>

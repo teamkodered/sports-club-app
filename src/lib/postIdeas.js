@@ -1,5 +1,6 @@
 import { supabase } from './supabase.js'
 import { fetchAll } from './fetchAll.js'
+import { loadClubEvents, eventIdeas } from './clubEvents.js'
 
 // 📸 Post ideas built from what's already in the app.
 // SAFEGUARDING: a person only ever appears if their student record says media consent = 'Yes'
@@ -234,12 +235,14 @@ export async function loadPostIdeas(days = 30) {
   const { data: fq } = await supabase.from('settings').select('value').eq('key', 'plan_frequency').maybeSingle()
   const freqs = fq?.value || {}
   // ✨ your own ideas, and what's been hidden or uploaded on any idea
-  const [{ data: own }, { data: st }] = await Promise.all([supabase.from('post_ideas').select('*').order('created_at', { ascending: false }), supabase.from('post_idea_state').select('*')])
+  const [events, { data: own }, { data: st }] = await Promise.all([loadClubEvents().catch(() => []), supabase.from('post_ideas').select('*').order('created_at', { ascending: false }), supabase.from('post_idea_state').select('*')])
   const state = Object.fromEntries((st || []).map(r => [r.idea_key, r]))
   const mine = (own || []).map(r => ({ slug: `own-${r.id}`, id: r.id, own: true, icon: '✨', brand: r.brand, title: r.title, headline: r.title, subline: '', freq: r.freq, link: r.link,
     ownNote: r.note, ownCaption: r.caption, note: r.note, caption: r.caption || '' }))
-  const withState = i => { const stateKey = i.slug ? `plan:${i.slug}` : i.key; return { ...i, stateKey, trashed: !!state[stateKey]?.hidden, files: state[stateKey]?.files || [] } }
-  return [...ideas, ...[...mine, ...PLAN_IDEAS].map(i => {
+  const withState = i => { const stateKey = i.slug ? `plan:${i.slug}` : i.key; return { ...i, stateKey, trashed: !!state[stateKey]?.hidden, files: state[stateKey]?.files || [], savedCaption: state[stateKey]?.caption || null, savedMedia: state[stateKey]?.media_ids || [] } }
+  const tagsFor = c => ({ PKA: '#DerbyPKA #Kickboxing #Derby', KRBA: '#KRBA #Boxing #Derby', KR: '#TeamKodeRed #Kickboxing #Derby' }[c])
+  const dated = eventIdeas(events, tagsFor).map(i => ({ ...i, planned: plannedKeys.has(i.key) || plannedKeys.has(`${i.key}:28`) }))
+  return [...ideas, ...dated, ...[...mine, ...PLAN_IDEAS].map(i => {
     const freq = freqs[i.slug] || i.freq || 'monthly'
     const key = `plan:${i.slug}:${periodKey(freq, today)}`
     return { ...i, key, freq, type: 'plan', date: todayIso, people: [], hidden: 0, allowEmpty: true,

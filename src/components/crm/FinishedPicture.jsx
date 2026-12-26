@@ -48,6 +48,28 @@ export function UploadButton({ folder, onAdded, label, primary, tile }) {
       : <button className={`btn btn-sm${primary ? ' btn-primary' : ''}`} disabled={busy} onClick={() => input.current.click()}>{busy ? 'Adding…' : label}</button>}
   </>
 }
+// a notice's poster, copied into the posts' own storage so it can be used like any other graphic
+export async function copyPoster(poster, folder, title) {
+  try {
+    const blob = await (await fetch(poster)).blob()
+    if (!TYPES[blob.type]) throw new Error('it isn’t a JPG, PNG or WebP')
+    const path = `${folder}/${Date.now()}-poster.${TYPES[blob.type]}`
+    const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: blob.type })
+    if (error) throw error
+    return [{ path, name: `${title} poster.${TYPES[blob.type]}`, kind: 'photo', poster }]
+  } catch (e) { alert('The poster wasn’t added: ' + e.message); return [] }
+}
+export function PosterTile({ event, folder, files, size, onAdded }) {
+  const [busy, setBusy] = useState(false)
+  if (!event?.poster || (files || []).some(f => f.poster === event.poster && !f.removed)) return null
+  return (
+    <button type="button" disabled={busy} aria-label="Use the notice poster" onClick={async () => { setBusy(true); const a = await copyPoster(event.poster, folder, event.title); if (a.length) await onAdded(a); setBusy(false) }}
+      style={{ position: 'relative', width: size, height: size, flexShrink: 0, padding: 0, border: 0, borderRadius: 8, overflow: 'hidden', cursor: 'pointer', background: 'var(--bg-secondary)', font: 'inherit' }}>
+      <img src={event.poster} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+      <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, fontSize: 11, padding: '3px 2px', background: 'rgba(0,0,0,0.75)', color: '#fff' }}>{busy ? 'Adding…' : event.posterFrom ? 'Old poster' : 'Use poster'}</span>
+    </button>
+  )
+}
 export function AddFinished({ post, onPatch, label = '➕ Add finished picture', tile }) {
   return <UploadButton folder={post.id} label={label} tile={tile} onAdded={added => onPatch({ finished_files: [...(post.finished_files || []), ...added], use_finished: true, use_graphic: false, finished_checked: false, finished_bout: null, look_status: 'chosen' })} />
 }

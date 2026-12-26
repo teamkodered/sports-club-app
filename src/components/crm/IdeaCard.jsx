@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { BRANDS, FREQ_LABEL } from '../../lib/postIdeas.js'
 import { suggestForIdea, similarFor } from '../../lib/postMedia.js'
-import { UploadButton, finishedUrls } from './FinishedPicture.jsx'
+import Help from '../shared/Help.jsx'
+import { UploadButton, PosterTile, finishedUrls } from './FinishedPicture.jsx'
 import CaptionPicker from './CaptionPicker.jsx'
 import { dbx, TagPeople } from './MediaLibrary.jsx'
 import { postName } from '../../lib/postIdeas.js'
@@ -59,6 +60,9 @@ function IdeaMedia({ idea, chosen, setChosen, students, onFiles }) {
     }
     if (again && chosen.length) { const keep = before.filter(r => chosen.includes(r.id)); list = [...keep, ...list.filter(r => !keep.some(k => k.id === r.id))] }
     setItems(list)
+    // pictures from a post that came back to Ideas are still here
+    const lost = chosen.filter(id => !list.some(r => r.id === id))
+    if (lost.length) { const { data } = await supabase.from('media_items').select('id, path, kind, status, consent_ok, student_ids, taken_at').in('id', lost); list = [...(data || []), ...list] }
     const need = list.map(r => r.path).filter(p => !thumbCache[p])
     if (need.length) { try { Object.assign(thumbCache, (await dbx('thumbs', { paths: need })).thumbs) } catch { /* no previews */ } }
     setThumbs({ ...thumbCache })
@@ -67,8 +71,9 @@ function IdeaMedia({ idea, chosen, setChosen, students, onFiles }) {
   const ok = r => r.status === 'checked' && r.consent_ok
   return (
     <div style={{ marginTop: 10 }}>
-      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>🖼 Suggested pictures <span style={{ fontWeight: 400, color: 'var(--text-tertiary)' }}>— tap to add (you can pick several; tap again to see its consent, a third time to remove). None = the club graphic</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', fontSize: 13, fontWeight: 700, marginBottom: 6 }}>🖼 Suggested pictures
         <button className="btn btn-sm" style={{ marginLeft: 6, fontSize: 11, padding: '1px 6px' }} aria-label="Refresh the suggestions" onClick={() => load(true)}>🔄{mine.some(f => f.kind === 'photo') ? ' Find similar' : ''}</button>
+        <Help label="About these pictures">{[idea.note && !idea.own ? idea.note : '', 'Tap a picture to add it, and you can pick several. Tap it again to see its consent, and a third time to take it off. With none picked, the club graphic is used.'].filter(Boolean).join('\n\n')}</Help>
       </div>
       {items === null ? <div style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>Looking in the Library…</div>
         : <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 4 }}>
@@ -88,6 +93,7 @@ function IdeaMedia({ idea, chosen, setChosen, students, onFiles }) {
               <button type="button" aria-label={`Take off ${f.name}`} onClick={() => onFiles(idea.files.map(x => x.path === f.path ? { ...x, removed: true } : x))} style={{ position: 'absolute', top: 2, right: 2, width: 28, height: 28, borderRadius: 14, border: 0, background: 'rgba(0,0,0,0.7)', color: '#fff', cursor: 'pointer' }}>✕</button>
             </div>
           ))}
+          <PosterTile event={idea.event} folder={`ideas/${idea.stateKey.replace(/[^a-z0-9-]+/gi, '_')}`} files={idea.files} size={92} onAdded={a => onFiles([...(idea.files || []), ...a])} />
           <UploadButton folder={`ideas/${idea.stateKey.replace(/[^a-z0-9-]+/gi, '_')}`} tile={92} label="Upload graphic" onAdded={a => onFiles([...(idea.files || []), ...a])} />
         </div>}
       {(idea.files || []).some(f => f.removed && !f.used) && <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
@@ -128,9 +134,9 @@ function IdeaMedia({ idea, chosen, setChosen, students, onFiles }) {
 export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphic, onCopy, copied, onFreq, onFiles, onHide, onEdit }) {
   const [open, setOpen] = useState(false)
   const [cap, setCap] = useState(false)
-  const [picked, setPicked] = useState(null)         // one of the ready-made captions, carried onto the post
+  const [picked, setPicked] = useState(i.savedCaption)   // one of the ready-made captions, carried onto the post
   const caption = picked ?? i.caption
-  const [chosen, setChosen] = useState([])
+  const [chosen, setChosen] = useState(i.savedMedia || [])
   const count = i.people?.length || 0
   const summary = [count ? `${count} ${count === 1 ? 'person' : 'people'}` : '', i.hidden ? `${i.hidden} named only` : '', i.mix || '', i.when || ''].filter(Boolean).join(' · ')
   return (
@@ -139,11 +145,13 @@ export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphi
         <span style={{ fontSize: 13, color: 'var(--text-tertiary)', width: 12 }}>{open ? '▾' : '▸'}</span>
         <div style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>{i.icon} {i.title}</div>
         {i.planned && <span style={{ fontSize: 12, color: '#1D9E75' }}>✓ In calendar</span>}
-        {i.type === 'plan' && onFreq && <button className="btn btn-sm" title="How often this idea comes back — press to change" onClick={e => { e.stopPropagation(); onFreq() }}>{FREQ_LABEL[i.freq] || FREQ_LABEL.monthly}</button>}
-        {!i.slug && <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>{fmt(i.date)}</span>}
+        {!i.planned && !i.trashed && i.freq !== 'off' && <button type="button" className="btn btn-sm btn-primary" title="Choose a day in the Planner" aria-label={`Add ${i.title} to the planner`} onClick={e => { e.stopPropagation(); onPlan(chosen, caption) }} style={{ alignSelf: 'flex-start', fontSize: 17, lineHeight: 1, minWidth: 36 }}>+</button>}
         <button type="button" className="btn btn-sm" title={i.trashed ? 'Put this idea back' : 'Hide this idea (you can put it back)'} aria-label={i.trashed ? `Put back ${i.title}` : `Hide ${i.title}`} onClick={e => { e.stopPropagation(); onHide() }} style={{ alignSelf: 'flex-start' }}>{i.trashed ? '↩ Put back' : '🗑'}</button>
       </div>
-      {!open && summary && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 2, marginLeft: 20 }}>{summary}</div>}
+      {!open && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4, marginLeft: 20 }}>
+        {i.type === 'plan' && onFreq && <button className="btn btn-sm" title="How often this idea comes back: press to change" onClick={onFreq}>{FREQ_LABEL[i.freq] || FREQ_LABEL.monthly}</button>}
+        {[summary, !i.slug && !i.event ? fmt(i.date) : ''].filter(Boolean).join(' · ')}
+      </div>}
       {open && <>
         {i.groups ? (
           <div style={{ fontSize: 14, marginTop: 6, lineHeight: 1.5 }}>
@@ -151,10 +159,10 @@ export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphi
           </div>
         ) : count > 0 && <div style={{ fontSize: 14, marginTop: 6 }}>{i.people.map(p => p.name).join(', ')}</div>}
         {i.hidden > 0 && <div style={{ fontSize: 12, color: '#EF9F27', marginTop: 4 }}>⚠ {i.hidden} without media consent: named as first name + initial only, never in photos or videos ({i.people.filter(p => p.noConsent).map(p => p.name).join(', ')})</div>}
-        {i.note && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>ℹ {i.note}</div>}
+        {i.note && i.own && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>{i.note}</div>}
         {i.link && /^https?:/i.test(i.link) && <a href={i.link} target="_blank" rel="noreferrer" style={{ fontSize: 13, display: 'inline-block', marginTop: 6, overflowWrap: 'anywhere' }}>🔗 {i.link}</a>}
         <IdeaMedia idea={i} chosen={chosen} setChosen={setChosen} students={students} onFiles={onFiles} />
-        {cap && <CaptionPicker post={{ idea_key: i.key, brand: i.brand, title: i.title }} value={caption} original={i.caption} onPick={setPicked} />}
+        {cap && <CaptionPicker post={{ idea_key: i.key, brand: i.brand, title: i.title }} event={i.event} value={caption} original={i.caption} onPick={setPicked} />}
         {cap && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: 'var(--bg-secondary)', borderRadius: 8, padding: 10, marginTop: 8 }}>{caption || 'No caption yet.'}</div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
           <button className="btn btn-sm" onClick={() => setCap(c => !c)}>{cap ? 'Hide caption' : '📝 Caption'}</button>

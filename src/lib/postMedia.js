@@ -3,6 +3,10 @@
 
 const has = (t, words) => words.some(w => new RegExp(`\\b${w}\\b`).test(t))
 
+export const aboutFight = post => has(`${post.title || ''}`.toLowerCase(), ['bouts?', 'fights?', 'results?', 'podium', 'medals?', 'nationals', 'comps?'])
+// PKA media that shows fighting: left out unless the post is about a fight
+export const offTarget = (post, item) => post.brand === 'PKA' && !aboutFight(post) && ['fight', 'sparring'].includes(item?.category)
+
 export function postMediaHints(post) {
   const t = `${post.title || ''} ${post.notes || ''}`.toLowerCase()
   const discipline = ['KR', 'KRBA', 'PKA', 'F2F'].includes(post.brand) ? post.brand : 'KR'
@@ -12,6 +16,8 @@ export function postMediaHints(post) {
   else if (has(t, ['free first class', 'starters', 'join', 'come and train', 'offer', 'book'])) category = 'promo'
   else if (has(t, ['throwback', 'bouts?', 'fights?', 'win', 'wins', 'worlds', 'british', 'europeans', 'results?', 'podium', 'medals?', 'champions?', 'comps?'])) category = 'fight'
   else if (has(t, ['christmas', 'new year', 'party', 'awards', 'open day', 'events?'])) category = 'event'
+  // 🥋 PKA only gets fight media when the post is about a result or a bout; throwbacks use the club's own event photos
+  if (discipline === 'PKA' && category === 'fight' && !aboutFight(post)) category = has(t, ['throwback']) ? 'event' : 'training'
   const kind = has(t, ['clips?', 'reels?', 'videos?', 'footage', 'montage', 'bouts?', 'combination', 'padwork', 'tips?']) ? 'video' : 'photo'
   return { discipline, category, kind }
 }
@@ -39,9 +45,10 @@ export async function suggestMedia(supabase, post, exclude = []) {
 //   4. the right brand + type for content-plan ideas
 // Never: binned files, anything marked 🚫 Not for socials, spare copies, missing files, or anything that failed the consent check.
 const FOLDER_HINT = { champs: '%class champ%', awards: '%award%', grading: '%grading%', record: null, pb: null }
-const base = supabase => supabase.from('media_items').select('id, path, kind, status, consent_ok, student_ids, taken_at')
+const base = supabase => supabase.from('media_items').select('id, path, kind, category, status, consent_ok, student_ids, taken_at')
   .eq('missing', false).eq('is_duplicate', false).eq('no_socials', false).or('bout_result.is.null,bout_result.neq.loss').neq('status', 'binned').or('status.neq.checked,consent_ok.eq.true')
   .not('path', 'ilike', '%zoom%')
+const noFights = (q, post) => post.brand === 'PKA' && !aboutFight(post) ? q.or('category.is.null,category.not.in.(fight,sparring)') : q
 
 export async function suggestForIdea(supabase, idea, max = 8) {
   const out = [], seen = new Set()
@@ -49,7 +56,7 @@ export async function suggestForIdea(supabase, idea, max = 8) {
   const people = (idea.people || []).filter(p => !p.noConsent).map(p => p.id)
   try {
     if (people.length) {
-      const { data } = await base(supabase).eq('status', 'checked').eq('consent_ok', true).overlaps('student_ids', people)
+      const { data } = await noFights(base(supabase), idea).eq('status', 'checked').eq('consent_ok', true).overlaps('student_ids', people)
         .order('taken_at', { ascending: false, nullsFirst: false }).limit(4)
       take(data)
     }
@@ -93,7 +100,7 @@ export async function suggestForIdea(supabase, idea, max = 8) {
 export async function similarFor(supabase, post, wanted, thumbsFor, { exclude = [], count = 2 } = {}) {
   const h = postMediaHints(post)
   const photos = async (category, n) => {
-    const q = () => { let x = base(supabase).eq('discipline', h.discipline).eq('kind', 'photo'); return category ? x.eq('category', category) : x.not('category', 'is', null) }
+    const q = () => { let x = noFights(base(supabase), post).eq('discipline', h.discipline).eq('kind', 'photo'); return category ? x.eq('category', category) : x.not('category', 'is', null) }
     // a different slice of the Library each time, so pressing it again finds others
     const { count } = await supabase.from('media_items').select('id', { count: 'exact', head: true }).eq('discipline', h.discipline).eq('kind', 'photo')[category ? 'eq' : 'neq']('category', category || '')
     const from = Math.max(0, Math.floor(Math.random() * ((count || 0) * 0.7 - n)))

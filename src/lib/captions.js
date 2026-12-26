@@ -1,9 +1,10 @@
 import { monthPlan, planKey } from './yearPlan.js'
+import { eventCaptions } from './clubEvents.js'
 
 // 📝 Three ready-written captions for a post: Short, Friendly, Question. All written in advance, nothing is generated live.
 // PKA is warm with emoji, KRBA is short and plain, TKR is bold. [square brackets] = fill in before posting.
 export const STYLES = ['Short', 'Friendly', 'Question']
-const TAGS = { PKA: '#DerbyPKA #Kickboxing #Derby', KRBA: '#KRBA #Boxing #Derby', KR: '#TeamKodeRed #Kickboxing #Derby' }
+export const TAGS = { PKA: '#DerbyPKA #Kickboxing #Derby', KRBA: '#KRBA #Boxing #Derby', KR: '#TeamKodeRed #Kickboxing #Derby' }
 
 // month -> club -> [short, friendly, question]
 const ADVERTS = {
@@ -127,9 +128,13 @@ const BY_TITLE = [[/christmas/i, 'christmas'], [/look(ing)? back at 20/i, 'look-
   [/name the (combination|technique)/i, 'brain-teaser'], [/bout clip|results/i, 'results'], [/come and train/i, 'advert'], [/showreel/i, 'showreel'], [/spotlight/i, 'spotlight'], [/behind the scenes/i, 'behind'], [/round-?up/i, 'roundup'], [/house winners/i, 'houses']]
 
 // { styles: [[name, text]…], known: every caption the app itself wrote for this post }. base = the caption it first came with.
-export function captionsFor({ idea_key: key = '', brand, title = '', post_date }, base = '') {
+export function captionsFor({ idea_key: key = '', brand, title = '', post_date }, base = '', event = null) {
   const club = TAGS[brand] ? brand : 'KR', date = post_date || new Date().toISOString().slice(0, 10)
   const [kind, a, , slugY] = (key || '').split(':')
+  if (kind === 'event') {
+    const three = event ? eventCaptions(event, slugY).map((s, k) => [STYLES[k], `${s}\n\n${TAGS[club]}`]) : []
+    return { styles: three, known: [base, ...three.map(x => x[1])].filter(Boolean) }
+  }
   let slug = kind === 'year' ? slugY : kind === 'plan' ? a : null, ym = kind === 'year' ? a : date.slice(0, 7)
   const own = slug?.startsWith('own-')
   if (!kind || own) slug = BY_TITLE.find(([re]) => re.test(title))?.[1]

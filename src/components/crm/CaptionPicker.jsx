@@ -2,10 +2,10 @@ import { useMemo, useRef, useState } from 'react'
 import { captionsFor } from '../../lib/captions.js'
 
 // 📝 Short / Friendly / Question: press one to use it, then edit as normal. It asks before replacing your own words.
-export default function CaptionPicker({ post, value, original, onPick }) {
+export default function CaptionPicker({ post, value, original, event, onPick }) {
   const first = useRef(original || value || '')
   const [undo, setUndo] = useState(null)
-  const { styles, known } = useMemo(() => captionsFor(post, original || first.current), [post.idea_key, post.brand, post.title, post.post_date, original])
+  const { styles, known } = useMemo(() => captionsFor(post, original || first.current, event), [event, post.idea_key, post.brand, post.title, post.post_date, original])
   if (!styles.length) return null
   const now = (value || '').trim()
   function pick(text) {

@@ -156,6 +156,7 @@ export function throwbackDay(posts, club, from = new Date()) {
   return nextSlot(posts, club, 'throwback', from)?.date || isoOf(from)
 }
 export const iconFor = post => {
+  if (post.idea_key?.startsWith('event:')) return '📅'
   const slug = post.idea_key?.startsWith('year:') ? post.idea_key.split(':')[3] : null
   return [...SLOTS, ...ANNUAL].find(s => s.slug === slug)?.icon || (post.format === 'reel' ? '🎞' : post.format === 'story' ? '📱' : '📌')
 }
@@ -176,5 +177,12 @@ export function nextFreeDay(posts, club, from = new Date()) {
   return isoOf(from)
 }
 // the day an idea would go on: throwbacks and Then and now have their own, everything else takes the next free day
-export const dayForIdea = (idea, posts) => idea.slug === 'throwback' ? throwbackDay(posts, idea.brand)
+function beforeEvent(date, posts, brand) {
+  const d = new Date(date + 'T12:00:00'); d.setDate(d.getDate() - 28)
+  if (isoOf(d) > isoOf(new Date()) && !busyDay(posts, brand, isoOf(d))) return isoOf(d)      // four weeks before
+  const free = nextFreeDay(posts, brand, d > new Date() ? d : new Date())
+  const t = new Date(); t.setDate(t.getDate() + 1)
+  return free < date ? free : isoOf(t)
+}
+export const dayForIdea = (idea, posts) => idea.event?.date ? beforeEvent(idea.event.date, posts, idea.brand) : idea.slug === 'throwback' ? throwbackDay(posts, idea.brand)
   : (idea.slug === 'progression' && nextSlot(posts, idea.brand, 'then-now')?.date) || nextFreeDay(posts, idea.brand)

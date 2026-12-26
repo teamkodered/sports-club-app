@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
-import { suggestMedia, similarFor } from '../../lib/postMedia.js'
+import { suggestMedia, similarFor, offTarget } from '../../lib/postMedia.js'
 import { dbx, TagPeople } from './MediaLibrary.jsx'
 import BoutResult from './BoutResult.jsx'
 import ZoomPhoto from './ZoomPhoto.jsx'
-import FinishedPicture, { AddFinished, finishedUrls, liveFiles } from './FinishedPicture.jsx'
+import FinishedPicture, { AddFinished, PosterTile, finishedUrls, liveFiles } from './FinishedPicture.jsx'
 
 // The "look" of a calendar post: 2 Library options + a branded graphic. Admin picks one,
 // checks consent on it, then approves. The database refuses approval if the consent check fails.
@@ -13,7 +13,7 @@ import FinishedPicture, { AddFinished, finishedUrls, liveFiles } from './Finishe
 const thumbCache = {}
 const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }) : '')
 
-export default function PostLook({ post, students, onPatch, captionOpen, onCopy }) {
+export default function PostLook({ post, students, onPatch, captionOpen, onCopy, event }) {
   const [items, setItems] = useState({})       // id -> media_items row
   const [thumbs, setThumbs] = useState({})     // path -> dataUrl
   const [busy, setBusy] = useState(false)
@@ -37,6 +37,8 @@ export default function PostLook({ post, students, onPatch, captionOpen, onCopy 
     if (!ids.length) return
     const { data } = await supabase.from('media_items').select('*').in('id', ids)
     const map = Object.fromEntries((data || []).map(r => [r.id, r]))
+    // 🥋 a fight clip suggested earlier for a PKA post: swap the suggestions (anything already chosen stays)
+    if (post.look_status !== 'approved' && options.some(id => !chosen.includes(id) && offTarget(post, map[id]))) return more()
     setItems(map)
     const need = (data || []).map(r => r.path).filter(p => !thumbCache[p])
     if (need.length) {
@@ -135,6 +137,7 @@ export default function PostLook({ post, students, onPatch, captionOpen, onCopy 
             <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>Your graphic</div>
           </div>
         ))}
+        {!approved && <PosterTile event={event} folder={post.id} files={post.finished_files} size={88} onAdded={a => onPatch({ finished_files: [...(post.finished_files || []), ...a], use_finished: true, use_graphic: false, finished_checked: false, finished_bout: null, look_status: 'chosen' })} />}
         {!approved && <AddFinished post={post} onPatch={onPatch} label="Upload graphic" tile={88} />}
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
