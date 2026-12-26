@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
+import { isAthlete } from '../../lib/athletes.js'
 import { suggestMedia, similarFor, offTarget } from '../../lib/postMedia.js'
 import { dbx, TagPeople } from './MediaLibrary.jsx'
 import BoutResult from './BoutResult.jsx'
@@ -29,7 +30,7 @@ export default function PostLook({ post, students, onPatch, captionOpen, onCopy,
   // 🏆 Reels: no lost bouts, and TKR / KRBA bouts must be marked as won (the database checks this too)
   const boutStop = it => !it || post.format !== 'reel' ? null
     : it.bout_result === 'loss' ? 'Lost bout: it can’t go in a reel.'
-    : ['KR', 'KRBA'].includes(post.brand) && it.category === 'fight' && it.bout_result !== 'win' ? 'Mark this bout as won before it goes in a reel.' : null
+    : (['KR', 'KRBA'].includes(post.brand) || isAthlete(post.brand)) && it.category === 'fight' && it.bout_result !== 'win' ? 'Mark this bout as won before it goes in a reel.' : null
   const usable = it => cleared(it) && !boutStop(it)
   const cleared = it => it && !it.no_socials && it.status === 'checked' && it.consent_ok && (it.student_ids || []).every(id => students[id]?.media_restriction === 'Yes')
 

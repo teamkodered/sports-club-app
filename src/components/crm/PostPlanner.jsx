@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
-import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThenNow, isDated, isClubPush, isAdvert, clubPushes, dayTaken, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
+import { shownFor, MONTHS, KEY_DATES, monthPlan, isThenNow, isDated, isClubPush, isAdvert, clubPushes, dayTaken, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
+import { athleteOf } from '../../lib/athletes.js'
 import { BRANDS } from '../../lib/postIdeas.js'
 import { eventPosts } from '../../lib/clubEvents.js'
 import { TAGS, captionsFor } from '../../lib/captions.js'
@@ -59,7 +60,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
   const [busy, setBusy] = useState(false)
   const m = Number(ym.slice(5))
   const label = new Date(ym + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
-  const clubs = club === 'ALL' ? CLUBS : CLUBS.filter(c => c[0] === club)
+  const clubs = shownFor(club), athlete = athleteOf(club)
 
   useEffect(() => {
     supabase.from('settings').select('value').eq('key', 'club_post_plan').maybeSingle()
@@ -142,8 +143,8 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
         <button className="btn btn-sm" aria-label="Month before" onClick={() => setYm(shift(ym, -1))}>◀</button>
         <div style={{ fontSize: 17, fontWeight: 800, minWidth: 134, textAlign: 'center', whiteSpace: 'nowrap' }}>{label}</div>
         <button className="btn btn-sm" aria-label="Month after" onClick={() => setYm(shift(ym, 1))}>▶</button>
-        <div style={{ flex: '1 1 60px', minWidth: 0, fontSize: 13, lineHeight: 1.25 }}><span style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)' }}>Theme</span><b>{MONTHS[m].theme}</b></div>
-        <Help label="About the planner">{'Dashed cards are suggestions: tap one to read it and add it. Normal posts are on the left, adverts in the middle, and things to push in the club on the right (slide across).\n\nNothing goes on social media from here.'}</Help>
+        <div style={{ flex: '1 1 60px', minWidth: 0, fontSize: 13, lineHeight: 1.25 }}><span style={{ display: 'block', fontSize: 11, color: 'var(--text-secondary)' }}>Theme</span><b>{athlete ? athlete.theme : MONTHS[m].theme}</b></div>
+        <Help label="About the planner">{`Dashed cards are suggestions: tap one to read it and add it. Normal posts are on the left, ${athlete ? 'sponsor posts' : 'adverts'} in the middle, and things to push in the club on the right (slide across).\n\nNothing goes on social media from here.`}</Help>
       </div>
       {dates.length > 0 && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 6 }}>📅 {dates.join(' · ')}</div>}
 
@@ -169,7 +170,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
             {/* posts | adverts | club. On a phone the club cards' edges show, so you know to slide */}
             {weeks.length > 0 && <div className="plan-scroll">
               <div className="plan-cols">
-                {['Posts', 'Adverts', 'Club'].map(h => <div key={h} style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{h}</div>)}
+                {['Posts', athlete ? 'Sponsors' : 'Adverts', 'Club'].map(h => <div key={h} style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{h}</div>)}
                 {weeks.map(([wk, list]) => {
                   const col = x => isClubPush(x.post?.idea_key || x.sug?.key, x.post?.channels) ? 2 : isAdvert(x.post?.idea_key || x.sug?.key, (x.post || x.sug).title) ? 1 : 0
                   return <Fragment key={wk}>
@@ -186,7 +187,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
       {peek && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'rgba(0,0,0,0.6)', overflowY: 'auto', padding: 12 }} onClick={e => { if (e.target === e.currentTarget) setPeek(null) }}>
           <div className="card" style={{ maxWidth: 520, margin: '6vh auto 0', padding: 16 }}>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{CLUBS.find(c => c[0] === peek.club)[1]} · {day(peek.s.date)} {label}{FORMAT[peek.s.format] ? ` · ${FORMAT[peek.s.format]}` : ''}</div>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{shownFor(peek.club)[0][1]} · {day(peek.s.date)} {label}{FORMAT[peek.s.format] ? ` · ${FORMAT[peek.s.format]}` : ''}</div>
             <div style={{ fontSize: 17, fontWeight: 700, margin: '4px 0 10px' }}>{peek.s.icon} {peek.s.title}</div>
             <div style={{ fontSize: 14, whiteSpace: 'pre-wrap', background: 'var(--bg-secondary)', borderRadius: 8, padding: 10 }}>{peek.s.caption}</div>
             <CaptionPicker key={peek.s.key} post={{ idea_key: peek.s.key, brand: peek.club, title: peek.s.title, post_date: peek.s.date }} event={peek.s.event} value={peek.s.caption} original={peek.first ?? peek.s.caption} onPick={c => setPeek(p => ({ ...p, first: p.first ?? p.s.caption, s: { ...p.s, caption: c } }))} />

@@ -2,6 +2,8 @@
 // Everything here is a SUGGESTION until it is added to the calendar (marketing_posts).
 // [square brackets] = something for the admin to fill in before posting.
 
+import { ATHLETES, ATHLETE_SLOTS, ATHLETE_PUSH, athleteOf, athleteStyles, athleteText, isAthlete, plainSlug } from './athletes.js'
+
 export const CLUBS = [['PKA', 'PKA'], ['KRBA', 'KRBA'], ['KR', 'TKR']]
 const TAG = { PKA: '#DerbyPKA #Kickboxing #Derby', KRBA: '#KRBA #Boxing #Derby', KR: '#TeamKodeRed #Kickboxing #Derby' }
 
@@ -91,6 +93,8 @@ const SLOTS = [
 
 const pad = n => String(n).padStart(2, '0')
 const monthName = m => new Date(2027, m - 1, 15).toLocaleDateString('en-GB', { month: 'long' })
+// [[code, name]] for what's on screen: every club, one club, or one athlete
+export const shownFor = club => club === 'ALL' ? CLUBS : [...CLUBS, ...ATHLETES.map(a => [a.code, a.first])].filter(c => c[0] === club)
 export const defaultPerWeek = { PKA: 3, KRBA: 1, KR: 1 }
 
 // first Monday of the month ('YYYY-MM') as a day number
@@ -107,14 +111,17 @@ export function monthPlan(ym, club, perWeek = 3, ideas = []) {
   const lastYm = m === 1 ? `${y - 1}-12` : `${y}-${pad(m - 1)}`
   const fm = firstMonday(ym), days = new Date(y, m, 0).getDate()
   const fill = s => s.replaceAll('{month}', monthName(m)).replaceAll('{last}', monthName(last)).replaceAll('{nextAdvert}', MONTHS[next][club][0])
+  const who = athleteOf(club)
   const annual = ANNUAL.filter(s => s.month === m).map(s => {
+    if (who) return { key: planKey(ym, club, s.slug), date: `${ym}-${pad(s.date)}`, icon: s.icon, format: 'post', title: s.title.replaceAll('{year}', y), caption: athleteStyles(s.slug, who, ym)[1], note: null }
     const f = x => x.replaceAll('{year}', y).replaceAll('{club}', CLUB_NAME[club])
     return { key: planKey(ym, club, s.slug), date: `${ym}-${pad(s.date)}`, icon: s.icon, format: 'post', title: f(s.title), caption: `${f(s.caption)}\n\n${TAG[club]}`, note: s.note || null }
   })
-  const month = SLOTS.filter(s => s.level <= perWeek && (!s.only || s.only.includes(club))).map(s => {
+  const month = (who ? ATHLETE_SLOTS : SLOTS).filter(s => s.level <= perWeek && (!s.only || s.only.includes(club))).map(s => {
     // a late first Monday can push the last few past the month's end: bring them back in
     const mon = fm + (s.w - 1) * 7, want = mon + s.day
     const date = `${ym}-${pad(want <= days ? want : Math.min(s.slug === 'roundup' ? mon + 1 : days, days))}`
+    if (who) return { key: planKey(ym, club, s.slug), date, week: s.w, icon: s.icon, format: s.format || 'post', title: athleteText(s.title, who, ym), caption: athleteStyles(s.slug, who, ym)[1], note: s.note || null }
     let title, caption, note = s.note?.[club] || null
     if (s.advert) {
       title = `${s.again ? 'Reminder' : 'Advert'}: ${info[club][0]}`
@@ -162,17 +169,17 @@ const CLUB_PUSH = ['Bring a friend', 'Follow us and tag us', 'Leave us a review'
 export function clubPushes(ym, club, textFor) {
   const m = Number(ym.slice(5)), next = monthName(m === 12 ? 1 : m + 1)
   return weeksOf(ym).map(w => {
-    const key = planKey(ym, club, `club-${w.n}`), title = CLUB_PUSH[w.n - 1].replace('{next}', next), date = addDays(w.from, 1)
+    const key = planKey(ym, club, `club-${w.n}`), title = isAthlete(club) ? athleteText(ATHLETE_PUSH[w.n - 1], athleteOf(club), ym) : CLUB_PUSH[w.n - 1].replace('{next}', next), date = addDays(w.from, 1)
     return { key, date, icon: '📣', format: 'post', filler: true, title, caption: textFor({ idea_key: key, brand: club, title, post_date: date }), note: 'For inside the club: open the post and press Club for the share options.' }
   }).filter(s => s.date.startsWith(ym))
 }
 // 📣 the middle column of the planner
-export const isAdvert = (key, title) => /:(advert|reminder)$/.test(key || '') || /^plan:(new-starters|train-as-family|ladies-only|self-defence|quality-kickboxing|parking-times|giveaway):/.test(key || '') || (/^(advert|reminder)\b|free first class|first class (is )?free/i.test(title || '') && !/christmas/i.test(title))
+export const isAdvert = (key, title) => /:(advert|reminder|partner|open)$/.test(key || '') || /^plan:A_[A-Z]+-(partner|open):/.test(key || '') || /^plan:(new-starters|train-as-family|ladies-only|self-defence|quality-kickboxing|parking-times|giveaway):/.test(key || '') || (/^(advert|reminder)\b|free first class|first class (is )?free/i.test(title || '') && !/christmas/i.test(title))
 export const iconFor = post => {
   if (/:club-\d$/.test(post.idea_key || '')) return '📣'
   if (post.idea_key?.startsWith('event:')) return '📅'
   const slug = post.idea_key?.startsWith('year:') ? post.idea_key.split(':')[3] : null
-  return [...SLOTS, ...ANNUAL].find(s => s.slug === slug)?.icon || (post.format === 'reel' ? '🎞' : post.format === 'story' ? '📱' : '📌')
+  return [...SLOTS, ...ATHLETE_SLOTS, ...ANNUAL].find(s => s.slug === slug)?.icon || (post.format === 'reel' ? '🎞' : post.format === 'story' ? '📱' : '📌')
 }
 export const isThenNow = key => /:then-now$/.test(key || '')
 const DATED = /:(christmas|look-back|then-now|throwback)$/          // hidden once that day already has a post
@@ -201,7 +208,7 @@ function beforeEvent(date, posts, brand) {
   const t = new Date(); t.setDate(t.getDate() + 1)
   return free < date ? free : isoOf(t)
 }
-export const dayForIdea = (idea, posts) => idea.day ? idea.day : idea.event?.date ? beforeEvent(idea.event.date, posts, idea.brand) : idea.slug === 'throwback' ? throwbackDay(posts, idea.brand)
+export const dayForIdea = (idea, posts) => idea.day ? idea.day : idea.event?.date ? beforeEvent(idea.event.date, posts, idea.brand) : plainSlug(idea.slug) === 'throwback' ? throwbackDay(posts, idea.brand)
   : (idea.slug === 'progression' && nextSlot(posts, idea.brand, 'then-now')?.date) || nextFreeDay(posts, idea.brand)
 
 const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return isoOf(x) }
@@ -218,7 +225,7 @@ export function bestDay(idea, posts, monday) {
   if (!days.length) return null
   const want = dayForIdea(idea, posts)
   if (days.includes(want)) return want
-  const order = ['throwback', 'progression', 'throwback-to-now'].includes(idea.slug) ? [4, 3, 5, 1, 2, 6, 0] : [1, 3, 5, 2, 4, 6, 0]
+  const order = ['throwback', 'progression', 'throwback-to-now'].includes(plainSlug(idea.slug)) ? [4, 3, 5, 1, 2, 6, 0] : [1, 3, 5, 2, 4, 6, 0]
   const yearly = d => ANNUAL.some(a => d.endsWith(`-${pad(a.month)}-${pad(a.date)}`))
   const ranked = days.map(d => [(yearly(d) ? 200 : 0) + (busyDay(posts, idea.brand, d) ? 100 : 0) + (planWants(posts, idea.brand, d) ? 40 : 0) + (d === today ? 20 : 0) + order.indexOf(new Date(d + 'T12:00:00').getDay()), d]).sort((a, b) => a[0] - b[0])
   return ranked[0][1]

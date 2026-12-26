@@ -19,6 +19,7 @@ import PostMonth from './PostMonth.jsx'
 import WeekPicker from './WeekPicker.jsx'
 import Popup from '../shared/Popup.jsx'
 import { CLUBS, shiftMonth } from '../../lib/yearPlan.js'
+import { ATHLETES, athleteOf, isAthlete, isTest } from '../../lib/athletes.js'
 
 // 📸 Admin: post ideas from real club events, a content calendar, and photos coaches send in.
 const CHANNELS = [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['website', 'Website'], ['tiktok', 'TikTok']]
@@ -54,9 +55,11 @@ export default function PostsPanel() {
   const [calDay, setCalDay] = useState(null)
   const [calYm, setCalYm] = useState(null)
   // which club's posts are on screen (PKA first); remembered on this device
-  const [club, setClubState] = useState(() => { try { return localStorage.getItem('kc_posts_club') || 'PKA' } catch { return 'PKA' } })
-  const setClub = c => { setClubState(c); try { localStorage.setItem('kc_posts_club', c) } catch { /* fine */ } }
-  const inClub = brand => club === 'ALL' || brand === club
+  const [club, setClubState] = useState(() => { try { const c = localStorage.getItem('kc_posts_club'); return c === 'ALL' || CLUBS.some(x => x[0] === c) || isAthlete(c) ? c : 'PKA' } catch { return 'PKA' } })
+  const athlete = athleteOf(club)                       // the Athlete tab opens on the athlete used last
+  const setClub = c => { setClubState(c); try { localStorage.setItem('kc_posts_club', c); if (isAthlete(c)) localStorage.setItem('kc_posts_athlete', c) } catch { /* fine */ } }
+  const openAthlete = () => { if (athlete) return; let c = null; try { c = localStorage.getItem('kc_posts_athlete') } catch { /* fine */ } setClub(isAthlete(c) ? c : ATHLETES[0].code) }
+  const inClub = brand => club === 'ALL' ? !isAthlete(brand) : brand === club
   const [openPost, setOpenPost] = useState(null)
   const [thenNow, setThenNow] = useState(false)          // come from a throwback in the planner
   const [missingSql, setMissingSql] = useState(false)
@@ -198,7 +201,7 @@ export default function PostsPanel() {
     const idea = (ideas || []).find(i => i.key === p.idea_key || (slug && i.slug === slug))
     let key = idea?.stateKey, before = idea?.files || []
     if (!key) {
-      const { data, error } = await supabase.from('post_ideas').insert({ brand: CLUBS.some(c => c[0] === p.brand) ? p.brand : 'KR', title: p.title, note: p.notes || null, caption: p.caption || null, freq: 'once' }).select()
+      const { data, error } = await supabase.from('post_ideas').insert({ brand: CLUBS.some(c => c[0] === p.brand) || isAthlete(p.brand) ? p.brand : 'KR', title: p.title, note: p.notes || null, caption: p.caption || null, freq: 'once' }).select()
       if (error || !data?.length) { alert('It wasn’t moved, so it’s still in the calendar: ' + (error?.message || 'no permission')); return false }
       key = `plan:own-${data[0].id}`
     }
@@ -270,7 +273,8 @@ export default function PostsPanel() {
           {p.status === 'posted' ? 'Posted' : p.status === 'skipped' ? 'Skipped' : 'Planned'}
         </span>
       </div>
-      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 }}>
+      {isTest(p.brand) && <div style={{ fontSize: 13, color: '#EF9F27', marginTop: 8 }}>🧪 Test post: it can’t be ticked as posted or shared in the club.</div>}
+      {!isTest(p.brand) && <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 }}>
         {CHANNELS.map(([k, l]) => {
           const on = p.channels?.includes(k)
           return <button key={k} className="btn btn-sm" onClick={() => toggleChannel(p, k)}
@@ -278,9 +282,9 @@ export default function PostsPanel() {
         })}
         <button className="btn btn-sm" aria-expanded={openClub === p.id} onClick={() => setOpenClub(openClub === p.id ? null : p.id)}
           style={{ padding: '6px 7px', ...(p.channels?.includes('club') ? { background: '#1D9E75', color: '#fff', borderColor: '#1D9E75' } : { borderColor: 'var(--border-strong)' }) }}>{p.channels?.includes('club') ? '✓ ' : ''}Club</button>
-      </div>
+      </div>}
       {winnersFor(p) && <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} onClick={() => { updatePost(p.id, { caption: p.caption.replace(/\[winners[^\]]*\]/i, winnersFor(p).names) }); setCapRev(n => n + 1) }}>🏅 Put the winners in ({winnersFor(p).n})</button>}
-      {openClub === p.id && <ClubShare post={p} done={!!p.channels?.includes('club')} onDone={() => toggleChannel(p, 'club')} />}
+      {openClub === p.id && !isTest(p.brand) && <ClubShare post={p} done={!!p.channels?.includes('club')} onDone={() => toggleChannel(p, 'club')} />}
       {openCap === p.id && <>
         <CaptionPicker post={p} event={eventOf(p.idea_key, events)} value={p.caption} original={(ideas || []).find(i => i.key === p.idea_key)?.caption} onPick={c => { updatePost(p.id, { caption: c }); setCapRev(n => n + 1) }} />
         <textarea key={capRev} rows={6} defaultValue={p.caption || ''} placeholder="Caption…" onBlur={e => updatePost(p.id, { caption: e.target.value })}
@@ -332,7 +336,7 @@ export default function PostsPanel() {
       <button ref={toggle} className="btn btn-primary" onClick={() => step(1)} aria-label={`${VIEWS[at][1]}. Press for ${nextView[1]}`} style={{ flex: 1, minWidth: 0, minHeight: 42, padding: '7px 14px', justifyContent: 'space-between', whiteSpace: 'nowrap', overflow: 'hidden' }}>
         <span>{VIEWS[at][1]}</span><span aria-hidden="true" style={{ fontSize: 12, opacity: 0.6, marginLeft: 3 }}>▶</span>
       </button>
-      <button className="btn" style={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: 42 }} onClick={() => setGraphic({})}>🎨 Blank graphic</button>
+      <button className="btn" style={{ whiteSpace: 'nowrap', flexShrink: 0, minHeight: 42 }} onClick={() => setGraphic(athlete ? { brand: club } : {})}>🎨 Blank graphic</button>
     </div>
   )
 
@@ -342,11 +346,18 @@ export default function PostsPanel() {
       {newMoments > 0 && view !== 'moments' && <button className="btn btn-sm" style={{ marginBottom: 12 }} onClick={() => setView('moments')}>📷 {newMoments} new from coaches</button>}
 
       {['planner', 'ideas', 'calendar'].includes(view) && (
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-          {[...CLUBS, ['ALL', 'All clubs']].map(([k, l]) => (
-            <button key={k} className="btn" onClick={() => setClub(k)} aria-pressed={club === k}
-              style={{ fontWeight: 700, borderBottom: `4px solid ${k === 'ALL' ? '#888' : BRANDS[k].colour}`, opacity: club === k ? 1 : 0.6, background: club === k ? 'var(--bg-secondary)' : 'transparent' }}>{l}</button>
-          ))}
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginBottom: athlete ? 8 : 14 }}>
+          {[...CLUBS, ['ATHLETE', 'Athlete'], ['ALL', 'All clubs']].map(([k, l]) => {
+            const on = k === 'ATHLETE' ? !!athlete : club === k
+            return <button key={k} className="btn" onClick={() => k === 'ATHLETE' ? openAthlete() : setClub(k)} aria-pressed={on}
+              style={{ fontWeight: 700, padding: '8px 10px', whiteSpace: 'nowrap', borderBottom: `4px solid ${k === 'ALL' ? '#888' : k === 'ATHLETE' ? '#A855F7' : BRANDS[k].colour}`, opacity: on ? 1 : 0.6, background: on ? 'var(--bg-secondary)' : 'transparent' }}>{l}</button>
+          })}
+        </div>
+      )}
+      {athlete && ['planner', 'ideas', 'calendar'].includes(view) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
+          {ATHLETES.map(a => <button key={a.code} className="btn" onClick={() => setClub(a.code)} aria-pressed={club === a.code} style={club === a.code ? { background: '#A855F722', borderColor: '#A855F7', fontWeight: 700 } : undefined}>{a.first}{a.test ? ' 🧪' : ''}</button>)}
+          {athlete.test && <span style={{ fontSize: 13, color: '#EF9F27', flex: '1 1 150px' }}>🧪 For testing only. Don’t post anything from here.</span>}
         </div>
       )}
 
@@ -365,14 +376,14 @@ export default function PostsPanel() {
           {ideas === null && <div className="card" style={{ padding: 16, color: 'var(--text-secondary)' }}>Finding things to post…</div>}
           {shownIdeas.some(i => i.own) && <div style={{ fontSize: 15, fontWeight: 700, margin: '6px 0 6px' }}>✨ Your ideas</div>}
           {shownIdeas.filter(i => i.own).map(ideaCard)}
-          {ideas && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '18px 0 8px' }}>
+          {ideas && !athlete && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '18px 0 8px' }}>
             <span style={{ fontSize: 15, fontWeight: 700, flex: 1 }}>🏅 Club news</span>
             <select aria-label="How far back to look for club news" value={days} onChange={e => { const d = Number(e.target.value); setDays(d); loadIdeas(d) }} style={{ fontSize: 14 }}>
               <option value={7}>Last 7 days</option><option value={30}>Last 30 days</option><option value={90}>Last 90 days</option>
             </select>
             <Help label="About club news">{'How far back the app looks for things worth posting: Class Champ belts, gradings, awards, wins, PBs, session milestones and new adult members. Birthdays are always the week ahead.\n\nIt doesn’t change your ideas, the calendar or anything else on this page.'}</Help>
           </div>}
-          {ideas && !shownIdeas.some(i => i.type !== 'plan' && !i.event) && <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 10 }}>Nothing new in this time. Try looking further back.</div>}
+          {ideas && !athlete && !shownIdeas.some(i => i.type !== 'plan' && !i.event) && <div style={{ fontSize: 14, color: 'var(--text-secondary)', marginBottom: 10 }}>Nothing new in this time. Try looking further back.</div>}
           {shownIdeas.some(i => i.type === 'champs') && (
             <div className="card" style={{ padding: 0, marginBottom: 10, borderLeft: `4px solid ${BRANDS.PKA.colour}` }}>
               <button type="button" aria-expanded={showChamps} onClick={() => setShowChamps(v => !v)} style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', padding: 14, border: 0, background: 'none', color: 'var(--text)', font: 'inherit', fontSize: 16, fontWeight: 700, textAlign: 'left', cursor: 'pointer' }}>

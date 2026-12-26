@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BRANDS } from '../../lib/postIdeas.js'
+import { ATHLETES } from '../../lib/athletes.js'
 import { draw } from './PostGraphic.jsx'
 import { dbx } from './MediaLibrary.jsx'
 import { supabase } from '../../lib/supabase.js'
@@ -8,7 +9,7 @@ import { supabase } from '../../lib/supabase.js'
 // 👁 How a post will look in the feed: the picture (the chosen Library photo/video if it has passed
 // the consent check, otherwise the club-style graphic) with the caption under it, phone-sized.
 // Nothing is posted from here.
-const HANDLE = { KR: 'teamkodered', PKA: 'pka.kickboxing', KRBA: 'krba.boxing', F2F: 'fit2fight' }
+const HANDLE = { KR: 'teamkodered', PKA: 'pka.kickboxing', KRBA: 'krba.boxing', F2F: 'fit2fight', ...Object.fromEntries(ATHLETES.map(a => [a.code, a.handle])) }
 
 export default function PostPreview({ post, onClose }) {
   const brand = BRANDS[post.brand] || BRANDS.KR

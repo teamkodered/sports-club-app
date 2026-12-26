@@ -153,7 +153,7 @@ export default function PostGraphic({ initial, moments = [], onClose }) {
               ))}
             </div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {Object.entries(BRANDS).map(([k, b]) => (
+              {Object.entries(BRANDS).filter(([k, b]) => !b.athlete || k === o.brand || k === initial?.brand).map(([k, b]) => (
                 <button key={k} className="btn btn-sm" onClick={() => set('brand', k)}
                   style={{ borderColor: b.colour, color: o.brand === k ? '#000' : b.colour, background: o.brand === k ? b.colour : 'transparent', fontWeight: 700 }}>{b.label}</button>
               ))}

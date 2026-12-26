@@ -2,6 +2,7 @@ import { supabase } from './supabase.js'
 import { fetchAll } from './fetchAll.js'
 import { loadClubEvents, eventIdeas } from './clubEvents.js'
 import { monthPlan, planKey, shiftMonth } from './yearPlan.js'
+import { ATHLETES, ATHLETE_IDEAS } from './athletes.js'
 
 // 📸 Post ideas built from what's already in the app.
 // SAFEGUARDING: a person only ever appears if their student record says media consent = 'Yes'
@@ -13,6 +14,7 @@ export const BRANDS = {
   PKA:  { label: 'PKA',  colour: '#FFD400', logo: '/images/pka-logo.png' },
   F2F:  { label: 'F2F',  colour: '#39FF88', logo: '/logos/f2f-logo.png' },
   KRBA: { label: 'KRBA', colour: '#2F9BFF', logo: '/logos/krba-logo.png' },
+  ...Object.fromEntries(ATHLETES.map(a => [a.code, { label: a.first, colour: '#A855F7', logo: '/logos/krba-logo.png', athlete: true }])),
 }
 const TAGS = '#KRCentre #TeamKodeRed #Derby'
 
@@ -253,11 +255,11 @@ export async function loadPostIdeas(days = 30) {
     if (p) blanks.push({ key, stateKey: 'champs-blank', type: 'champs', blank: true, icon: '🏅', date: p.date, day: p.date, brand: 'PKA', people: [], hidden: 0, title: p.title, headline: 'Class Champs', subline: p.title.split(': ')[1],
       when: '🔁 Monthly · blank, the winners go in later', caption: p.caption, note: 'Add it now to hold the day. Once the month’s classes are done, open the post and press “Put the winners in”.' })
   }
-  return [...blanks, ...ideas, ...dated, ...[...mine, ...PLAN_IDEAS].map(i => {
+  return [...blanks, ...ideas, ...dated, ...[...mine, ...PLAN_IDEAS, ...ATHLETE_IDEAS(todayIso.slice(0, 7))].map(i => {
     const freq = freqs[i.slug] || i.freq || 'monthly'
     const key = `plan:${i.slug}:${periodKey(freq, today)}`
     return { ...i, key, freq, type: 'plan', date: todayIso, people: [], hidden: 0, allowEmpty: true,
-      caption: i.own ? i.caption : `${i.caption}\n\n${TAGS}`, planned: plannedKeys.has(key) }
+      caption: i.own || i.tagged ? i.caption : `${i.caption}\n\n${TAGS}`, planned: plannedKeys.has(key) }
   }).sort((a, b) => (a.freq === 'off') - (b.freq === 'off'))].map(withState)
 }
 

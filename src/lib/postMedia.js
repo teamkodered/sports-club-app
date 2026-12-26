@@ -1,6 +1,8 @@
 // What kind of media suits a calendar post, worked out from its brand and title.
 // Used to ask the database (kc_media_suggest) for Library options.
 
+import { athleteOf } from './athletes.js'
+
 const has = (t, words) => words.some(w => new RegExp(`\\b${w}\\b`).test(t))
 
 export const aboutFight = post => has(`${post.title || ''}`.toLowerCase(), ['bouts?', 'fights?', 'results?', 'podium', 'medals?', 'nationals', 'comps?'])
@@ -23,6 +25,8 @@ export function postMediaHints(post) {
 }
 
 export async function suggestMedia(supabase, post, exclude = []) {
+  const who = athleteOf(post.brand)
+  if (who) return athleteMedia(supabase, who, post, exclude, 3).then(l => l.map(x => x.id))
   const h = postMediaHints(post)
   const out = []
   // the database gives one per folder, so ask again until there are three
@@ -50,7 +54,18 @@ const base = supabase => supabase.from('media_items').select('id, path, kind, ca
   .not('path', 'ilike', '%zoom%')
 const noFights = (q, post) => post.brand === 'PKA' && !aboutFight(post) ? q.or('category.is.null,category.not.in.(fight,sparring)') : q
 
+// 🥊 Only pictures of that athlete: tagged ones first, then files with their name on (still to be checked before use)
+async function athleteMedia(supabase, who, post, exclude = [], n = 8) {
+  const q = who.find ? base(supabase).or(`student_ids.cs.{${who.id}},path.ilike.%${who.find}%,event_name.ilike.%${who.find}%`) : base(supabase).contains('student_ids', [who.id]).eq('status', 'checked').eq('consent_ok', true)
+  const { data, error } = await q.limit(400)
+  if (error) throw error
+  const kind = postMediaHints(post).kind, score = r => (r.student_ids?.includes(who.id) ? 2 : 0) + (r.status === 'checked' ? 1 : 0) + (r.kind === kind ? 3 : 0) + Math.random() * 2
+  return (data || []).filter(r => !exclude.includes(r.id)).map(r => [score(r), r]).sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1])
+}
+
 export async function suggestForIdea(supabase, idea, max = 8) {
+  const who = athleteOf(idea.brand)
+  if (who) return athleteMedia(supabase, who, idea, [], max).catch(() => [])
   const out = [], seen = new Set()
   const take = rows => (rows || []).forEach(r => { if (!seen.has(r.id) && out.length < max) { seen.add(r.id); out.push(r) } })
   const people = (idea.people || []).filter(p => !p.noConsent).map(p => p.id)
@@ -110,8 +125,9 @@ export async function similarFor(supabase, post, wanted, thumbsFor, { exclude = 
     return data || []
   }
   // the right kind of photo first, then others from the same club, so there's enough to compare
-  let rows = await photos(h.category, 40)
-  if (rows.length < 40) rows = [...rows, ...(await photos(null, 60)).filter(r => !rows.some(x => x.id === r.id))]
+  const who = athleteOf(post.brand)
+  let rows = who ? (await athleteMedia(supabase, who, post, exclude, 60)).filter(r => r.kind === 'photo') : await photos(h.category, 40)
+  if (!who && rows.length < 40) rows = [...rows, ...(await photos(null, 60)).filter(r => !rows.some(x => x.id === r.id))]
   rows = rows.filter(r => !exclude.includes(r.id)).slice(0, 60)
   const { closestFirst } = await import('./similar.js')
   return (await closestFirst(rows, await thumbsFor(rows.map(r => r.path)), wanted)).slice(0, count)

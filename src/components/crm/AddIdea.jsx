@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { FREQS, FREQ_LABEL } from '../../lib/postIdeas.js'
 import { CLUBS } from '../../lib/yearPlan.js'
+import { ATHLETES } from '../../lib/athletes.js'
 import { UploadButton } from './FinishedPicture.jsx'
 
 // ✨ Your own idea: a title is enough. Saved to the Ideas list for that club.
@@ -30,8 +31,8 @@ export default function AddIdea({ club, idea, onSaved, onClose }) {
     <div style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'rgba(0,0,0,0.7)', overflowY: 'auto', padding: 12 }}>
       <div className="card" role="dialog" aria-label="Your idea" style={{ maxWidth: 480, margin: '4vh auto 0', padding: 16 }}>
         <div style={{ fontSize: 17, fontWeight: 700 }}>✨ {idea ? 'Change your idea' : 'Add an idea'}</div>
-        <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
-          {CLUBS.map(([k, l]) => <button key={k} className={`btn${f.brand === k ? ' btn-primary' : ''}`} aria-pressed={f.brand === k} onClick={() => set('brand', k)}>{l}</button>)}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
+          {[...CLUBS, ...ATHLETES.map(a => [a.code, a.first])].map(([k, l]) => <button key={k} className={`btn${f.brand === k ? ' btn-primary' : ''}`} aria-pressed={f.brand === k} onClick={() => set('brand', k)}>{l}</button>)}
         </div>
         {Label({ t: 'The idea', children: <input value={f.title} onChange={e => set('title', e.target.value)} placeholder="e.g. Coach kicks a target blindfolded" style={box} /> })}
         {Label({ t: 'Notes (optional)', children: <textarea rows={3} value={f.note} onChange={e => set('note', e.target.value)} placeholder="What you have in mind, what you like about it" style={box} /> })}

@@ -41,7 +41,7 @@ async function loadMonth(m) {
     safe(supabase.from('campaigns').select('id, name, code, spend, starts_on, ends_on, created_at')),
     safe(supabase.from('referrals').select('id').gte('created_at', from).lt('created_at', to)),
     safe(supabase.from('winback_log').select('member_id, enquiry_id, list, created_at').gte('created_at', from).lt('created_at', to)),
-    safe(supabase.from('marketing_posts').select('id, status, channels, post_date').gte('post_date', from).lt('post_date', to)),
+    safe(supabase.from('marketing_posts').select('id, status, channels, post_date').in('brand', ['PKA', 'KRBA', 'KR', 'F2F']).gte('post_date', from).lt('post_date', to)),
     safe(supabase.from('moments').select('id').gte('created_at', from).lt('created_at', to)),
   ])
   const newMembers = members.filter(x => inMonth(x.joined_date, m) && !['pending', 'not_started'].includes(x.status))

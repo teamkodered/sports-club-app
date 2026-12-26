@@ -1,3 +1,4 @@
+import { isAthlete } from '../../lib/athletes.js'
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
@@ -86,7 +87,7 @@ export default function FinishedPicture({ post, students, onPatch, captionOpen, 
   const people = (post.finished_people || []).map(id => students[id] || { id, unknown: true })
   const noConsent = people.filter(s => s.media_restriction !== 'Yes')
   const checked = post.finished_checked, reel = post.format === 'reel'
-  const askBout = reel && ['KR', 'KRBA'].includes(post.brand)
+  const askBout = reel && (['KR', 'KRBA'].includes(post.brand) || isAthlete(post.brand))
   const why = !files.length ? 'Add a picture first.'
     : !checked ? 'Say who’s in it, or that no one is recognisable.'
     : noConsent.length ? 'Someone in it hasn’t got media consent, so it can’t be used.'

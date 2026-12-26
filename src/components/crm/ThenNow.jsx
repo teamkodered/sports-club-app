@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
 import { nextSlot, CLUBS } from '../../lib/yearPlan.js'
+import { athleteOf } from '../../lib/athletes.js'
 import { dbx } from './MediaLibrary.jsx'
 import ZoomPhoto from './ZoomPhoto.jsx'
 
@@ -100,6 +101,7 @@ function Pictures({ student, part, chosen, onChoose }) {
 }
 
 export default function ThenNow({ club, posts, startOpen = false, onAdd }) {
+  const athlete = athleteOf(club), brandFor = s => athlete ? athlete.code : brandOf(s)
   const [open, setOpen] = useState(startOpen)
   const [list, setList] = useState(null)
   const [error, setError] = useState('')
@@ -112,20 +114,21 @@ export default function ThenNow({ club, posts, startOpen = false, onAdd }) {
   const top = useRef(null)          // after choosing a picture, back up to the pair and the Add button
   useEffect(() => { if (then || now) top.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, [then, now])
   useEffect(() => { if (startOpen) setOpen(true) }, [startOpen])
+  useEffect(() => { setWho(null) }, [club])
   useEffect(() => { if (open && !list) supabase.rpc('kc_then_now_list').then(({ data, error: e }) => { if (e) setError(e.message); setList(data || []) }) }, [open])
-  const mine = useMemo(() => (list || []).filter(s => club === 'ALL' || brandOf(s) === club), [list, club])
+  const mine = useMemo(() => (list || []).filter(s => athlete ? s.id === athlete.id : club === 'ALL' || brandOf(s) === club), [list, club])
   const words = find.trim().toLowerCase()
   const shown = mine.filter(s => s.consent === 'Yes' && s.joined_date && (!words || `${s.first_name} ${s.last_name}`.toLowerCase().includes(words)))
   const noDate = mine.filter(s => s.consent === 'Yes' && !s.joined_date), noConsent = mine.filter(s => s.consent !== 'Yes').length
   const label = s => postName({ members: s })
   const pick = s => { setWho(s); setThen(null); setNow(null) }
-  const slot = who && nextSlot(posts, brandOf(who), 'then-now')
+  const slot = who && nextSlot(posts, brandFor(who), 'then-now')
   async function add() {
     setBusy(true)
-    const name = label(who), brand = brandOf(who), ids = [then.id, now.id]
+    const name = label(who), brand = brandFor(who), ids = [then.id, now.id]
     const ok = await onAdd({
       title: `Then and now: ${name}`, brand, post_date: slot.date, idea_key: slot.key, format: 'post',
-      caption: `Then and now ⏪ ${name}, ${new Date(then.taken_at).getFullYear()} to ${new Date(now.taken_at).getFullYear()}.\n\nThat’s ${trainedFor(who.joined_date).replace(/ \d+ months?$/, '')} of training. 👏\n\n#Throwback #TeamKodeRed`.replace('#TeamKodeRed', brand === 'PKA' ? '#DerbyPKA' : brand === 'KRBA' ? '#KRBA' : '#TeamKodeRed'),
+      caption: `Then and now ⏪ ${name}, ${new Date(then.taken_at).getFullYear()} to ${new Date(now.taken_at).getFullYear()}.\n\nThat’s ${trainedFor(who.joined_date).replace(/ \d+ months?$/, '')} of training. 👏\n\n#Throwback #TeamKodeRed`.replace('#TeamKodeRed', athlete ? athlete.tags : brand === 'PKA' ? '#DerbyPKA' : brand === 'KRBA' ? '#KRBA' : '#TeamKodeRed'),
       media_item_ids: ids, media_options: ids, look_status: 'chosen',
     })
     setBusy(false)
@@ -134,7 +137,7 @@ export default function ThenNow({ club, posts, startOpen = false, onAdd }) {
   return (
     <div className="card" style={{ padding: 12, marginBottom: 14 }}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(o => !o)} style={{ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', display: 'flex', gap: 8, alignItems: 'center', width: '100%', minHeight: 32, fontSize: 15 }}>
-        <b>⏪ Then and now</b><span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>who has trained longest</span><span style={{ marginLeft: 'auto' }}>{open ? '▲' : '▼'}</span>
+        <b>⏪ Then and now</b><span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{athlete ? 'choose an old and a new picture' : 'who has trained longest'}</span><span style={{ marginLeft: 'auto' }}>{open ? '▲' : '▼'}</span>
       </button>
       {open && !who && (
         <div style={{ marginTop: 8 }}>

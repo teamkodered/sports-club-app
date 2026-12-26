@@ -1,10 +1,11 @@
 import { monthPlan, planKey } from './yearPlan.js'
 import { eventCaptions } from './clubEvents.js'
+import { ATHLETES, BOXING_TIPS, athleteOf, athleteStyles, plainSlug } from './athletes.js'
 
 // 📝 Three ready-written captions for a post: Short, Friendly, Question. All written in advance, nothing is generated live.
 // PKA is warm with emoji, KRBA is short and plain, TKR is bold. [square brackets] = fill in before posting.
 export const STYLES = ['Short', 'Friendly', 'Question']
-export const TAGS = { PKA: '#DerbyPKA #Kickboxing #Derby', KRBA: '#KRBA #Boxing #Derby', KR: '#TeamKodeRed #Kickboxing #Derby' }
+export const TAGS = { PKA: '#DerbyPKA #Kickboxing #Derby', KRBA: '#KRBA #Boxing #Derby', KR: '#TeamKodeRed #Kickboxing #Derby', ...Object.fromEntries(ATHLETES.map(a => [a.code, a.tags])) }
 
 // month -> club -> [short, friendly, question]
 const ADVERTS = {
@@ -50,8 +51,7 @@ const ADVERTS = {
 const TIPS = {
   PKA: ['Bring your punch back as fast as you threw it.', 'Lift your knee first, then kick.', 'Keep your hands up, even when you’re tired.', 'Turn your standing foot on a round kick, so your hips can do the work.', 'Breathe out on every punch and kick.', 'Look at your partner, not at your feet.',
     'Slow and tidy beats fast and messy.', 'Land back in your stance after every kick.', 'Stay on the balls of your feet, ready to move.', 'Practise both sides, especially the one you don’t like.', 'Warm up before you stretch.', 'Five minutes of practice at home shows in your next class.'],
-  KRBA: ['Every punch finishes at your chin. Bring it back.', 'Jab first. Everything else follows it.', 'Chin down, eyes up.', 'Turn your hip on the cross.', 'Don’t cross your feet when you move.', 'Breathe out on every shot.',
-    'Move your head after you punch, not just before.', 'Relax your shoulders. Tight is slow.', 'Step with your jab.', 'Drill your defence like you drill your punches.', 'Skipping builds your feet. Don’t skip it.', 'Finish every combination with your guard up.'],
+  KRBA: BOXING_TIPS,
   KR: ['Score, then move. Don’t admire your work.', 'Win the distance and you win the exchange.', 'Bring the kick back as fast as you sent it.', 'Hide your first move. Start everything from the same stance.', 'Train both sides. Make them guess.', 'Set the kick up with your hands.',
     'Reset after every exchange. The next point starts now.', 'Know the rules as well as you know your kicks.', 'Watch your own bouts back. Pick one thing to fix.', 'Spar with a plan, not just for a workout.', 'Hands stay up when you kick.', 'Recovery is training too. Sleep well before you compete.'],
 }
@@ -136,6 +136,12 @@ const BY_TITLE = [[/christmas/i, 'christmas'], [/look(ing)? back at 20/i, 'look-
 export function captionsFor({ idea_key: key = '', brand, title = '', post_date }, base = '', event = null) {
   const club = TAGS[brand] ? brand : 'KR', date = post_date || new Date().toISOString().slice(0, 10)
   const [kind, a, , slugY] = (key || '').split(':')
+  const who = athleteOf(brand)
+  if (who) {
+    const slug = kind === 'year' ? slugY : kind === 'plan' && !a.startsWith('own-') ? plainSlug(a) : BY_TITLE.find(([re]) => re.test(title))?.[1]
+    const three = athleteStyles(slug, who, kind === 'year' ? a : date.slice(0, 7))
+    return { styles: three.map((t, k) => [STYLES[k], t]), known: [kind && base, ...three].filter(Boolean) }
+  }
   if (kind === 'event') {
     const three = event ? eventCaptions(event, slugY).map((s, k) => [STYLES[k], `${s}\n\n${TAGS[club]}`]) : []
     return { styles: three, known: [base, ...three.map(x => x[1])].filter(Boolean) }
