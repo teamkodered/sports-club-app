@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
-import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThenNow, isDated, dayTaken, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
+import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThenNow, isDated, isClubPush, dayTaken, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
 import { BRANDS } from '../../lib/postIdeas.js'
 import { eventPosts } from '../../lib/clubEvents.js'
 import { TAGS } from '../../lib/captions.js'
@@ -24,6 +24,16 @@ const weekLabel = (ym, wk) => {
 const FORMAT = { story: 'Story', reel: 'Reel' }
 const cache = {}
 
+const PLAN_CSS = `
+.plan-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.plan-cols { display: grid; grid-template-columns: calc(100% - 34px) minmax(170px, 48%); column-gap: 10px; }
+.plan-club { background: var(--bg-secondary); border-left: 3px solid #EC4899; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+.plan-club > button { background: var(--bg) !important; }
+.plan-club-top { font-size: 13px; font-weight: 700; padding: 6px 8px 0; z-index: 1; background: none; border-left-color: transparent; align-self: start; border-radius: 10px 0 0 0; }
+.plan-club-end { border-radius: 0 0 10px 0; }
+@media (min-width: 900px) { .plan-cols { grid-template-columns: minmax(0, 1fr) 240px; } }
+`
+
 export function stageOf(p) {
   if (p.status === 'posted') return ['Posted', '#1D9E75']
   if (p.status === 'skipped') return ['Skipped', '#888']
@@ -33,10 +43,12 @@ export function stageOf(p) {
   return ['Choose a picture', '#EF9F27']
 }
 
-export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, onThenNow }) {
+export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, onThenNow, focus }) {
   const today = iso(new Date())
   // late in the month the next month is what needs planning
-  const [ym, setYm] = useState(() => new Date().getDate() >= 20 ? shift(today.slice(0, 7), 1) : today.slice(0, 7))
+  const [ym, setYm] = useState(() => focus?.ym || (new Date().getDate() >= 20 ? shift(today.slice(0, 7), 1) : today.slice(0, 7)))
+  const added = useRef(null)                         // the post just put in: outlined, and scrolled to
+  useEffect(() => { added.current?.scrollIntoView({ block: 'center' }) }, [])
   const [perWeek, setPerWeek] = useState(defaultPerWeek)
   const [holidays, setHolidays] = useState([])
   const [thumbs, setThumbs] = useState({ ...cache })      // media id -> picture
@@ -96,8 +108,27 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
       .map(h => [`${h.start_date}${h.end_date}`, `${short(h.start_date)}${h.end_date !== h.start_date ? ` to ${short(h.end_date)}` : ''}: ${h.name}`])).values()],
   ]
 
+  const card = (c, { post, sug: s }) => {
+                    const x = post || s, pic = post && (post.use_finished ? done[firstDone(post)] : thumbs[post.media_item_ids?.[0]])
+                    const [st, sc] = post ? stageOf(post) : ['Suggested', 'var(--text-tertiary)']
+                    return (
+                      <button key={post?.id || s.key} ref={post && post.id === focus?.id ? added : undefined} onClick={() => post ? onOpen(post.id) : setPeek({ club: c, s })}
+                        style={{ textAlign: 'left', font: 'inherit', color: 'var(--text)', cursor: 'pointer', padding: 0, borderRadius: 10, overflow: 'hidden', background: post ? 'var(--bg-secondary)' : 'transparent',
+                          border: post && post.id === focus?.id ? '2px solid #1D9E75' : post ? `1px solid var(--border)` : '1.5px dashed var(--border-strong)', opacity: post?.status === 'skipped' ? 0.5 : 1, display: 'flex', flexDirection: 'column' }}>
+                        {pic && <img src={pic} alt="" style={{ width: '100%', height: 96, objectFit: 'cover', display: 'block' }} />}
+                        <span style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
+                          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{day(x.post_date || x.date)}{FORMAT[x.format] ? ` · ${FORMAT[x.format]}` : ''}</span>
+                          <span style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.3, flex: 1 }}>{post ? iconFor(post) : s.icon} {x.title}</span>
+                          <span style={{ fontSize: 12, fontWeight: 600, color: sc }}>{st}</span>
+                        </span>
+                      </button>
+                    )
+  }
+
   return (
     <div>
+      <style>{PLAN_CSS}</style>
+      {focus?.day && <div role="status" style={{ fontSize: 14, fontWeight: 600, color: '#1D9E75', marginBottom: 10 }}>✓ Added to {day(focus.day)} {short(focus.day).split(' ')[1]}. Press it to finish the picture and caption.</div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 6 }}>
         <button className="btn btn-sm" aria-label="Month before" onClick={() => setYm(shift(ym, -1))}>◀</button>
         <div style={{ fontSize: 18, fontWeight: 800, minWidth: 150, textAlign: 'center' }}>{label}</div>
@@ -111,7 +142,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
         const colour = BRANDS[c].colour
         const sug = suggestionsFor(c)
         const real = monthPosts.filter(p => p.brand === c)
-        const free = sug.filter(s => !real.some(p => p.post_date === s.date && (p.format || 'post') === s.format))   // 'Add all' leaves days that already have a post
+        const free = sug.filter(s => !real.some(p => p.post_date === s.date && isClubPush(p.idea_key, p.channels) === isClubPush(s.key) && (p.format || 'post') === s.format))   // 'Add all' leaves days that already have a post
         const cards = [...real.map(p => ({ date: p.post_date, post: p })), ...sug.map(s => ({ date: s.date, sug: s }))].sort((a, b) => a.date.localeCompare(b.date))
         const weeks = Object.entries(cards.reduce((g, x) => { (g[mondayOf(x.date)] ||= []).push(x); return g }, {}))
         return (
@@ -127,29 +158,23 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
               {free.length > 0 && <button className="btn btn-sm btn-primary" disabled={busy} title="Skips days that already have a post" onClick={() => add(c, free)}>{busy ? 'Adding…' : `Add ${free.length} to free days`}</button>}
             </div>
             {weeks.length === 0 && <div style={{ fontSize: 14, color: 'var(--text-secondary)', padding: '8px 0' }}>Nothing planned for this month.</div>}
-            {weeks.map(([wk, list]) => (
-              <div key={wk} style={{ marginBottom: 10 }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)', margin: '2px 0 5px' }}>{weekLabel(ym, wk)}</div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(155px, 1fr))', gap: 8 }}>
-                  {list.map(({ post, sug: s }) => {
-                    const x = post || s, pic = post && (post.use_finished ? done[firstDone(post)] : thumbs[post.media_item_ids?.[0]])
-                    const [st, sc] = post ? stageOf(post) : ['Suggested', 'var(--text-tertiary)']
-                    return (
-                      <button key={post?.id || s.key} onClick={() => post ? onOpen(post.id) : setPeek({ club: c, s })}
-                        style={{ textAlign: 'left', font: 'inherit', color: 'var(--text)', cursor: 'pointer', padding: 0, borderRadius: 10, overflow: 'hidden', background: post ? 'var(--bg-secondary)' : 'transparent',
-                          border: post ? `1px solid var(--border)` : '1.5px dashed var(--border-strong)', opacity: post?.status === 'skipped' ? 0.5 : 1, display: 'flex', flexDirection: 'column' }}>
-                        {pic && <img src={pic} alt="" style={{ width: '100%', height: 96, objectFit: 'cover', display: 'block' }} />}
-                        <span style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 4, flex: 1 }}>
-                          <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{day(x.post_date || x.date)}{FORMAT[x.format] ? ` · ${FORMAT[x.format]}` : ''}</span>
-                          <span style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.3, flex: 1 }}>{post ? iconFor(post) : s.icon} {x.title}</span>
-                          <span style={{ fontSize: 12, fontWeight: 600, color: sc }}>{st}</span>
-                        </span>
-                      </button>
-                    )
-                  })}
-                </div>
+            {/* two columns of posts, then a third for club pushes: its edge shows on a phone so you know to slide */}
+            {weeks.length > 0 && <div className="plan-scroll">
+              <div className="plan-cols">
+                <div style={{ gridColumn: 2, gridRow: 1 }} className="plan-club plan-club-top">📣 Club</div>
+                {weeks.map(([wk, list], n) => {
+                  const inClub = list.filter(x => isClubPush(x.post?.idea_key || x.sug?.key, x.post?.channels)), rest = list.filter(x => !inClub.includes(x))
+                  return <Fragment key={wk}>
+                    <div style={{ gridColumn: 1, gridRow: n + 1, paddingBottom: 10, minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-secondary)', margin: '2px 0 6px' }}>{weekLabel(ym, wk)}</div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(145px, 1fr))', gap: 8 }}>{rest.map(x => card(c, x))}</div>
+                      {rest.length === 0 && <div style={{ fontSize: 13, color: 'var(--text-tertiary)' }}>Only club pushes this week.</div>}
+                    </div>
+                    <div className={`plan-club${n === weeks.length - 1 ? ' plan-club-end' : ''}`} style={{ gridColumn: 2, gridRow: n + 1, paddingTop: n ? 26 : 32 }}>{inClub.map(x => card(c, x))}</div>
+                  </Fragment>
+                })}
               </div>
-            ))}
+            </div>}
           </section>
         )
       })}

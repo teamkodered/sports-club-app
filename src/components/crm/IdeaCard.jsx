@@ -145,7 +145,7 @@ export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphi
         <span style={{ fontSize: 13, color: 'var(--text-tertiary)', width: 12 }}>{open ? '▾' : '▸'}</span>
         <div style={{ fontSize: 16, fontWeight: 700, flex: 1 }}>{i.icon} {i.title}</div>
         {i.planned && <span style={{ fontSize: 12, color: '#1D9E75' }}>✓ In calendar</span>}
-        {!i.planned && !i.trashed && i.freq !== 'off' && <button type="button" className="btn btn-sm btn-primary" title="Choose a day in the Planner" aria-label={`Add ${i.title} to the planner`} onClick={e => { e.stopPropagation(); onPlan(chosen, caption) }} style={{ alignSelf: 'flex-start', fontSize: 17, lineHeight: 1, minWidth: 36 }}>+</button>}
+        {!i.planned && !i.trashed && i.freq !== 'off' && <button type="button" className="btn btn-sm btn-primary" title="Choose a week in the Planner" aria-label={`Add ${i.title} to the planner`} onClick={e => { e.stopPropagation(); onPlan(chosen, caption) }} style={{ alignSelf: 'flex-start', fontSize: 17, lineHeight: 1, minWidth: 36 }}>+</button>}
         <button type="button" className="btn btn-sm" title={i.trashed ? 'Put this idea back' : 'Hide this idea (you can put it back)'} aria-label={i.trashed ? `Put back ${i.title}` : `Hide ${i.title}`} onClick={e => { e.stopPropagation(); onHide() }} style={{ alignSelf: 'flex-start' }}>{i.trashed ? '↩ Put back' : '🗑'}</button>
       </div>
       {!open && <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4, marginLeft: 20 }}>
@@ -173,7 +173,7 @@ export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphi
           {i.type === 'plan' && onFreq && <button className="btn btn-sm" title="How often this idea comes back — press to change" onClick={onFreq}>{FREQ_LABEL[i.freq] || FREQ_LABEL.monthly}</button>}
           {i.planned ? <span style={{ fontSize: 13, color: '#1D9E75', alignSelf: 'center' }}>✓ In calendar</span>
             : i.freq === 'off' ? <span style={{ fontSize: 13, color: 'var(--text-tertiary)', alignSelf: 'center' }}>⏸ Off — press the frequency button to turn it back on</span>
-            : <button className="btn btn-sm btn-primary" onClick={() => onPlan(chosen, caption)}>📅 Choose a day{chosen.length ? ` with ${chosen.length} picture${chosen.length === 1 ? '' : 's'}` : ''}</button>}
+            : <button className="btn btn-sm btn-primary" onClick={() => onPlan(chosen, caption)}>🗓 Add to planner{chosen.length ? ` with ${chosen.length} picture${chosen.length === 1 ? '' : 's'}` : ''}</button>}
         </div>
       </>}
     </div>

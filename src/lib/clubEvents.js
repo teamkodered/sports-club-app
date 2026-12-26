@@ -13,7 +13,8 @@ export function kindOf(title) {
   return null
 }
 export const EVENT_ICON = { grading: '🥋', photoshoot: '📸', course: '📚', show: '🏆', comp: '🔥' }
-const clean = t => t.replace(/^[^\p{L}\p{N}]+/u, '').trim()
+const clean = t => t.replace(/^[^\p{L}\p{N}]+/u, '').replace(/\bS\/D\b/i, 'Self Defence').trim()
+const THEME = [/self.?defence/i, /nunchaku/i, /photo ?shoot/i, /black belt course|brown.*belt course/i]
 const same = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase()
 const clubsFor = e => e.kind === 'show' ? ['PKA', 'KRBA', 'KR'] : ['PKA', 'KRBA', 'KR'].includes(e.team) ? [e.team] : /box/i.test(e.title) ? ['KRBA'] : e.kind === 'comp' ? ['KR'] : ['PKA']
 
@@ -51,7 +52,7 @@ export async function loadClubEvents() {
   // no poster of its own: offer the one from the last notice of the same name (its printed date will need checking)
   const past = (notices || []).filter(n => n.start_date < today).map(fromNotice).reverse()
   upcoming.forEach(e => {
-    const old = past.find(p => same(p.title, e.title)) || past.find(p => p.kind === e.kind && e.kind === 'grading')
+    const old = past.find(p => same(p.title, e.title)) || past.find(p => p.kind === e.kind && e.kind === 'grading') || past.find(p => THEME.some(t => t.test(p.title) && t.test(e.title)))
     if (old) { e.place ||= old.place; if (!e.poster && old.poster) { e.poster = old.poster; e.posterFrom = old.date } }
   })
   const again = past.filter((p, i) => !upcoming.some(e => same(e.title, p.title)) && past.findIndex(x => same(x.title, p.title)) === i)

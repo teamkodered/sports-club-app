@@ -133,7 +133,9 @@ export function monthPlan(ym, club, perWeek = 3, ideas = []) {
   // a yearly post takes its day
   return [...month.filter(s => s.format !== 'post' || !annual.some(a => a.date === s.date)), ...annual].sort((a, b) => a.date.localeCompare(b.date))
 }
-const busyDay = (posts, brand, date) => posts.some(p => p.brand === brand && p.post_date === date && (p.format || 'post') === 'post' && p.status !== 'skipped')
+// 📣 pushed inside the club (notices, gradings, courses): kept in their own column, so they never use up a posting day
+export const isClubPush = (key, channels) => !!key?.startsWith('event:') || (channels?.length === 1 && channels[0] === 'club')
+const busyDay = (posts, brand, date) => posts.some(p => p.brand === brand && p.post_date === date && !isClubPush(p.idea_key, p.channels) && (p.format || 'post') === 'post' && p.status !== 'skipped')
 export const dayTaken = busyDay
 const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 // the next free day the plan has for one kind of post ('then-now' or 'throwback'), looking up to a year and a half ahead
@@ -168,11 +170,14 @@ export const needsFilling = post => /\[[^\]]+\]/.test(post.caption || '')
 export const localIso = isoOf
 export const shiftMonth = (ym, n) => { const [y, m] = ym.split('-').map(Number); return isoOf(new Date(y, m - 1 + n, 1, 12)).slice(0, 7) }
 export const monthLabel = ym => new Date(ym + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+// a day the plan's main suggestions are waiting for (so an idea doesn't land on top of one)
+const planned1 = {}
+const planWants = (posts, club, date) => (planned1[`${club}${date.slice(0, 7)}`] ||= monthPlan(date.slice(0, 7), club, 1).filter(s => s.format === 'post')).some(s => s.date === date && !posts.some(p => p.idea_key === s.key))
 // the next Monday, Wednesday or Friday without a post for this club (never on a yearly post's day)
 export function nextFreeDay(posts, club, from = new Date()) {
   for (let i = 1; i < 400; i++) {
     const d = new Date(from.getFullYear(), from.getMonth(), from.getDate() + i, 12), day = isoOf(d)
-    if ([1, 3, 5].includes(d.getDay()) && !busyDay(posts, club, day) && !ANNUAL.some(a => day.endsWith(`-${pad(a.month)}-${pad(a.date)}`))) return day
+    if ([1, 3, 5].includes(d.getDay()) && !busyDay(posts, club, day) && !planWants(posts, club, day) && !ANNUAL.some(a => day.endsWith(`-${pad(a.month)}-${pad(a.date)}`))) return day
   }
   return isoOf(from)
 }
@@ -184,5 +189,25 @@ function beforeEvent(date, posts, brand) {
   const t = new Date(); t.setDate(t.getDate() + 1)
   return free < date ? free : isoOf(t)
 }
-export const dayForIdea = (idea, posts) => idea.event?.date ? beforeEvent(idea.event.date, posts, idea.brand) : idea.slug === 'throwback' ? throwbackDay(posts, idea.brand)
+export const dayForIdea = (idea, posts) => idea.day ? idea.day : idea.event?.date ? beforeEvent(idea.event.date, posts, idea.brand) : idea.slug === 'throwback' ? throwbackDay(posts, idea.brand)
   : (idea.slug === 'progression' && nextSlot(posts, idea.brand, 'then-now')?.date) || nextFreeDay(posts, idea.brand)
+
+const addDays = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return isoOf(x) }
+// the weeks of a month, Monday to Sunday: week 1 has the month's first Monday, the same as the plan
+export function weeksOf(ym) {
+  const out = []
+  for (let d = `${ym}-${pad(firstMonday(ym))}`; d.startsWith(ym); d = addDays(d, 7)) out.push({ n: out.length + 1, from: d, to: addDays(d, 6) })
+  return out
+}
+// the best day for an idea in the week starting on a Monday; null if the week has gone or the event has
+export function bestDay(idea, posts, monday) {
+  const today = isoOf(new Date()), until = idea.event?.date
+  const days = [0, 1, 2, 3, 4, 5, 6].map(n => addDays(monday, n)).filter(d => d >= today && (!until || d < until))
+  if (!days.length) return null
+  const want = dayForIdea(idea, posts)
+  if (days.includes(want)) return want
+  const order = ['throwback', 'progression', 'throwback-to-now'].includes(idea.slug) ? [4, 3, 5, 1, 2, 6, 0] : [1, 3, 5, 2, 4, 6, 0]
+  const yearly = d => ANNUAL.some(a => d.endsWith(`-${pad(a.month)}-${pad(a.date)}`))
+  const ranked = days.map(d => [(yearly(d) ? 200 : 0) + (busyDay(posts, idea.brand, d) ? 100 : 0) + (planWants(posts, idea.brand, d) ? 40 : 0) + (d === today ? 20 : 0) + order.indexOf(new Date(d + 'T12:00:00').getDay()), d]).sort((a, b) => a[0] - b[0])
+  return ranked[0][1]
+}

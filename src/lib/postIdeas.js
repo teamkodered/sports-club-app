@@ -1,6 +1,7 @@
 import { supabase } from './supabase.js'
 import { fetchAll } from './fetchAll.js'
 import { loadClubEvents, eventIdeas } from './clubEvents.js'
+import { monthPlan, planKey, shiftMonth } from './yearPlan.js'
 
 // 📸 Post ideas built from what's already in the app.
 // SAFEGUARDING: a person only ever appears if their student record says media consent = 'Yes'
@@ -239,10 +240,19 @@ export async function loadPostIdeas(days = 30) {
   const state = Object.fromEntries((st || []).map(r => [r.idea_key, r]))
   const mine = (own || []).map(r => ({ slug: `own-${r.id}`, id: r.id, own: true, icon: '✨', brand: r.brand, title: r.title, headline: r.title, subline: '', freq: r.freq, link: r.link,
     ownNote: r.note, ownCaption: r.caption, note: r.note, caption: r.caption || '' }))
-  const withState = i => { const stateKey = i.slug ? `plan:${i.slug}` : i.key; return { ...i, stateKey, trashed: !!state[stateKey]?.hidden, files: state[stateKey]?.files || [], savedCaption: state[stateKey]?.caption || null, savedMedia: state[stateKey]?.media_ids || [] } }
+  const withState = i => { const stateKey = i.stateKey ? i.stateKey : i.slug ? `plan:${i.slug}` : i.key; return { ...i, stateKey, trashed: !!state[stateKey]?.hidden, files: state[stateKey]?.files || [], savedCaption: state[stateKey]?.caption || null, savedMedia: state[stateKey]?.media_ids || [] } }
   const tagsFor = c => ({ PKA: '#DerbyPKA #Kickboxing #Derby', KRBA: '#KRBA #Boxing #Derby', KR: '#TeamKodeRed #Kickboxing #Derby' }[c])
   const dated = eventIdeas(events, tagsFor).map(i => ({ ...i, planned: plannedKeys.has(i.key) || plannedKeys.has(`${i.key}:28`) }))
-  return [...ideas, ...dated, ...[...mine, ...PLAN_IDEAS].map(i => {
+  // 🏅 a blank belt-winners post for the next month without one, to put in the planner early. It uses the plan's own key, so it's never there twice.
+  const blanks = []
+  for (let n = 1; n < 14 && !blanks.length; n++) {
+    const post = shiftMonth(todayIso.slice(0, 7), n), month = shiftMonth(post, -1), key = planKey(post, 'PKA', 'belts')
+    if (plannedKeys.has(key) || ideas.some(i => i.key === `champs:${month}:PKA`)) continue
+    const p = monthPlan(post, 'PKA', 3).find(x => x.key === key)
+    if (p) blanks.push({ key, stateKey: 'champs-blank', type: 'champs', blank: true, icon: '🏅', date: p.date, day: p.date, brand: 'PKA', people: [], hidden: 0, title: p.title, headline: 'Class Champs', subline: p.title.split(': ')[1],
+      when: '🔁 Monthly · blank, the winners go in later', caption: p.caption, note: 'Add it now to hold the day. Once the month’s classes are done, open the post and press “Put the winners in”.' })
+  }
+  return [...blanks, ...ideas, ...dated, ...[...mine, ...PLAN_IDEAS].map(i => {
     const freq = freqs[i.slug] || i.freq || 'monthly'
     const key = `plan:${i.slug}:${periodKey(freq, today)}`
     return { ...i, key, freq, type: 'plan', date: todayIso, people: [], hidden: 0, allowEmpty: true,
