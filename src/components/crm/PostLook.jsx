@@ -154,7 +154,7 @@ export default function PostLook({ post, students, onPatch, captionOpen, onCopy,
         ))}
       </div>
 
-      {post.use_finished && <FinishedPicture post={post} students={students} onPatch={onPatch} captionOpen={captionOpen} onCopy={onCopy} />}
+      {post.use_finished && <FinishedPicture event={event} post={post} students={students} onPatch={onPatch} captionOpen={captionOpen} onCopy={onCopy} />}
 
       {viewing && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.85)', overflowY: 'auto', padding: 12 }} onClick={e => { if (e.target === e.currentTarget) setViewing(null) }}>

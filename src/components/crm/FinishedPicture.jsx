@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase.js'
 import { postName } from '../../lib/postIdeas.js'
 import { TagPeople } from './MediaLibrary.jsx'
 import ZoomPhoto from './ZoomPhoto.jsx'
+import { datedPoster } from '../../lib/posterDate.js'
 
 // 🖼 A finished picture (or short video) kept on the post, ready to save and share. Admins only, stored privately.
 // Someone has to say who's in it before it can be approved; the database checks consent as well.
@@ -49,24 +50,25 @@ export function UploadButton({ folder, onAdded, label, primary, tile }) {
   </>
 }
 // a notice's poster, copied into the posts' own storage so it can be used like any other graphic
-export async function copyPoster(poster, folder, title) {
+export async function copyPoster({ poster, stamp, date, title }, folder) {
   try {
-    const blob = await (await fetch(poster)).blob()
+    const dated = stamp && date
+    const blob = dated ? await datedPoster(poster, date) : await (await fetch(poster)).blob()
     if (!TYPES[blob.type]) throw new Error('it isn’t a JPG, PNG or WebP')
     const path = `${folder}/${Date.now()}-poster.${TYPES[blob.type]}`
     const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: blob.type })
     if (error) throw error
-    return [{ path, name: `${title} poster.${TYPES[blob.type]}`, kind: 'photo', poster }]
+    return [{ path, name: `${title} poster.${TYPES[blob.type]}`, kind: 'photo', poster, ...(dated ? { date } : {}) }]
   } catch (e) { alert('The poster wasn’t added: ' + e.message); return [] }
 }
 export function PosterTile({ event, folder, files, size, onAdded }) {
   const [busy, setBusy] = useState(false)
-  if (!event?.poster || (files || []).some(f => f.poster === event.poster && !f.removed)) return null
+  if (!event?.poster || (files || []).some(f => f.poster === event.poster && !f.removed && (!event.stamp || f.date === event.date))) return null
   return (
-    <button type="button" disabled={busy} aria-label="Use the notice poster" onClick={async () => { setBusy(true); const a = await copyPoster(event.poster, folder, event.title); if (a.length) await onAdded(a); setBusy(false) }}
+    <button type="button" disabled={busy} aria-label="Use the notice poster" onClick={async () => { setBusy(true); const a = await copyPoster(event, folder); if (a.length) await onAdded(a); setBusy(false) }}
       style={{ position: 'relative', width: size, height: size, flexShrink: 0, padding: 0, border: 0, borderRadius: 8, overflow: 'hidden', cursor: 'pointer', background: 'var(--bg-secondary)', font: 'inherit' }}>
       <img src={event.poster} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-      <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, fontSize: 11, padding: '3px 2px', background: 'rgba(0,0,0,0.75)', color: '#fff' }}>{busy ? 'Adding…' : event.posterFrom ? 'Old poster' : 'Use poster'}</span>
+      <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, fontSize: 11, padding: '3px 2px', background: 'rgba(0,0,0,0.75)', color: '#fff' }}>{busy ? 'Adding…' : event.posterFrom ? 'Old poster' : event.stamp && event.date ? 'With the date' : 'Use poster'}</span>
     </button>
   )
 }
@@ -74,7 +76,7 @@ export function AddFinished({ post, onPatch, label = '➕ Add finished picture',
   return <UploadButton folder={post.id} label={label} tile={tile} onAdded={added => onPatch({ finished_files: [...(post.finished_files || []), ...added], use_finished: true, use_graphic: false, finished_checked: false, finished_bout: null, look_status: 'chosen' })} />
 }
 
-export default function FinishedPicture({ post, students, onPatch, captionOpen, onCopy }) {
+export default function FinishedPicture({ post, students, onPatch, captionOpen, onCopy, event }) {
   const files = liveFiles(post), gone = (post.finished_files || []).filter(f => f.removed)
   const [src, setSrc] = useState({})
   const [failed, setFailed] = useState(false)
@@ -139,6 +141,7 @@ export default function FinishedPicture({ post, students, onPatch, captionOpen, 
             <button className="btn btn-sm" onClick={() => remove(f)}>Take off</button>
             <span style={{ fontSize: 12, color: 'var(--text-tertiary)', overflowWrap: 'anywhere' }}>{f.name}</span>
           </div>
+          {f.poster && !approved && (f.date ? event?.date && event.date !== f.date : true) && <div style={{ fontSize: 13, color: '#EF9F27', marginTop: 6 }}>{f.date ? '⚠ The date has changed in the calendar. Take this one off, then press the poster marked “With the date”.' : '⚠ Check the date and price printed on this poster before you approve it.'}</div>}
         </div>
       ))}
       {!captionOpen && post.caption && files.length > 0 && (

@@ -12,6 +12,7 @@ import ThenNow from './ThenNow.jsx'
 import AddIdea from './AddIdea.jsx'
 import ClubShare from './ClubShare.jsx'
 import Help from '../shared/Help.jsx'
+import { copyPoster } from './FinishedPicture.jsx'
 import { eventOf } from '../../lib/clubEvents.js'
 import CaptionPicker from './CaptionPicker.jsx'
 import PostMonth from './PostMonth.jsx'
@@ -118,6 +119,15 @@ export default function PostsPanel() {
   function chooseDay(idea, ids = [], caption = idea.caption) {
     setView('planner'); setPlacing({ idea, ids, caption }); requestAnimationFrame(() => root.current?.scrollIntoView({ block: 'start' }))
   }
+  // 📌 a post about a notice or calendar event gets the notice's picture straight away
+  async function addPosters(list) {
+    for (const p of list) {
+      const ev = eventOf(p.idea_key, events)
+      if (!ev?.poster || p.finished_files?.length || p.media_item_ids?.length) continue
+      const added = await copyPoster(ev, p.id)
+      if (added.length) await updatePost(p.id, { finished_files: added, use_finished: true, use_graphic: false, look_status: 'chosen' })
+    }
+  }
   async function planIdea({ idea, ids, day, caption }) {
     const files = (idea.files || []).filter(f => !f.removed && !f.used)
     const row = { title: idea.title, caption, brand: idea.brand, idea_key: idea.key, post_date: day, notes: [idea.note, idea.link].filter(Boolean).join('\n') || null,
@@ -130,6 +140,7 @@ export default function PostsPanel() {
     if (files.length || idea.savedCaption || idea.savedMedia?.length) saveIdeaState(idea, { files: (idea.files || []).map(f => files.includes(f) ? { ...f, used: true } : f), caption: null, media_ids: null })
     // stay in the planner, on the month it went in
     setPlacing(null); setFocus({ id: data[0].id, day, ym: day.slice(0, 7) })
+    addPosters(data)
     if (idea.blank) loadPostIdeas(days).then(setIdeas, () => {})      // offer the month after
   }
   // hide / put back, and graphics uploaded to an idea
@@ -149,8 +160,9 @@ export default function PostsPanel() {
   async function addPlanned(rows) {
     const { data, error } = await supabase.from('marketing_posts').upsert(rows, { onConflict: 'idea_key', ignoreDuplicates: true }).select()
     if (error) return alert('Could not add: ' + error.message)
-    if ((data || []).length < rows.length) loadPosts()
+    if ((data || []).length < rows.length) await loadPosts()
     else setPosts(p => [...p, ...data].sort((a, b) => a.post_date.localeCompare(b.post_date)))
+    addPosters(data || [])
   }
   async function addThenNow(row) {
     const { data, error } = await supabase.from('marketing_posts').insert(row).select()

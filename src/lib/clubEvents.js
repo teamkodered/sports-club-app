@@ -1,4 +1,5 @@
 import { supabase } from './supabase.js'
+import { takesDate } from './posterDate.js'
 
 // 📅 Things worth posting about: notices, the club calendar (gradings, comps, shows) and the shared Google calendars.
 // The same event in two places is only listed once; a notice wins because it has the poster and details.
@@ -52,8 +53,12 @@ export async function loadClubEvents() {
   // no poster of its own: offer the one from the last notice of the same name (its printed date will need checking)
   const past = (notices || []).filter(n => n.start_date < today).map(fromNotice).reverse()
   upcoming.forEach(e => {
+    // a "DATE TBC" poster of the same kind is best: the date gets written in
+    const tbc = !e.poster && past.find(p => p.kind === e.kind && takesDate(p.poster))
+    if (tbc) e.poster = tbc.poster
     const old = past.find(p => same(p.title, e.title)) || past.find(p => p.kind === e.kind && e.kind === 'grading') || past.find(p => THEME.some(t => t.test(p.title) && t.test(e.title)))
     if (old) { e.place ||= old.place; if (!e.poster && old.poster) { e.poster = old.poster; e.posterFrom = old.date } }
+    e.stamp = takesDate(e.poster)
   })
   const again = past.filter((p, i) => !upcoming.some(e => same(e.title, p.title)) && past.findIndex(x => same(x.title, p.title)) === i)
     .map(p => ({ ...p, past: true, was: p.date, date: null, posterFrom: p.date }))
@@ -86,7 +91,7 @@ export function eventIdeas(events, tagsFor) {
   return events.map(e => ({
     key: eventKey(e), type: 'event', event: e, past: !!e.past, icon: EVENT_ICON[e.kind], brand: e.club, date: e.date || e.was, title: e.title, headline: e.title, subline: [shortDay(e.date), e.place].filter(Boolean).join(' · '),
     people: [], hidden: 0, when: e.past ? `last run ${shortDay(e.was)}` : shortDay(e.date),
-    note: [e.price && `Price on the notice: ${e.price}.`, e.posterFrom && `The poster is from the ${shortDay(e.posterFrom)} notice, so check the date printed on it.`].filter(Boolean).join(' ') || null,
+    note: [e.price && `Price on the notice: ${e.price}.`, e.stamp && 'The date is written onto the notice poster for you.', e.posterFrom && `The poster is from the ${shortDay(e.posterFrom)} notice, so check the date printed on it.`].filter(Boolean).join(' ') || null,
     caption: `${eventCaptions(e)[1]}\n\n${tagsFor(e.club)}`,
   }))
 }
