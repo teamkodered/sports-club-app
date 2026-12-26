@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../../lib/supabase.js'
 import { CLUBS, MONTHS, KEY_DATES, monthPlan, isThenNow, isDated, dayTaken, iconFor, needsFilling, firstMonday, defaultPerWeek } from '../../lib/yearPlan.js'
 import { BRANDS } from '../../lib/postIdeas.js'
+import CaptionPicker from './CaptionPicker.jsx'
 import { dbx } from './MediaLibrary.jsx'
 import { finishedUrls, liveFiles } from './FinishedPicture.jsx'
 
@@ -151,6 +152,7 @@ export default function PostPlanner({ club, posts, ideas, onAdd, onOpen, onNew, 
             <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>{CLUBS.find(c => c[0] === peek.club)[1]} · {day(peek.s.date)} {label}{FORMAT[peek.s.format] ? ` · ${FORMAT[peek.s.format]}` : ''}</div>
             <div style={{ fontSize: 17, fontWeight: 700, margin: '4px 0 10px' }}>{peek.s.icon} {peek.s.title}</div>
             <div style={{ fontSize: 14, whiteSpace: 'pre-wrap', background: 'var(--bg-secondary)', borderRadius: 8, padding: 10 }}>{peek.s.caption}</div>
+            <CaptionPicker key={peek.s.key} post={{ idea_key: peek.s.key, brand: peek.club, title: peek.s.title, post_date: peek.s.date }} value={peek.s.caption} original={peek.first ?? peek.s.caption} onPick={c => setPeek(p => ({ ...p, first: p.first ?? p.s.caption, s: { ...p.s, caption: c } }))} />
             {peek.s.note && <div style={{ fontSize: 13, color: 'var(--text-secondary)', marginTop: 8 }}>{peek.s.note}</div>}
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
               <button className="btn btn-sm btn-primary" disabled={busy} onClick={async () => { await add(peek.club, [peek.s]); setPeek(null) }}>Add to the calendar</button>

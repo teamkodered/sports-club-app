@@ -10,6 +10,7 @@ import IdeaCard from './IdeaCard.jsx'
 import PostPlanner from './PostPlanner.jsx'
 import ThenNow from './ThenNow.jsx'
 import AddIdea from './AddIdea.jsx'
+import CaptionPicker from './CaptionPicker.jsx'
 import PostMonth from './PostMonth.jsx'
 import { CLUBS, dayForIdea } from '../../lib/yearPlan.js'
 
@@ -70,6 +71,7 @@ export default function PostsPanel() {
   const [preview, setPreview] = useState(null)
   const [openCap, setOpenCap] = useState(null)
   const [copied, setCopied] = useState('')
+  const [capRev, setCapRev] = useState(0)              // a caption was picked: show it in the box
 
   async function loadPosts() {
     const { data, error } = await supabase.from('marketing_posts').select('*').order('post_date', { ascending: true })
@@ -102,13 +104,13 @@ export default function PostsPanel() {
   const flash = k => { setCopied(k); setTimeout(() => setCopied(''), 1500) }
 
   // ── calendar actions (all show on screen straight away) ──
-  function chooseDay(idea, ids = []) {
+  function chooseDay(idea, ids = [], caption = idea.caption) {
     const day = dayForIdea(idea, posts)
-    setView('planner'); setPlacing({ idea, ids, day, ym: day.slice(0, 7) }); window.scrollTo?.(0, 0)
+    setView('planner'); setPlacing({ idea, ids, caption, day, ym: day.slice(0, 7) }); window.scrollTo?.(0, 0)
   }
-  async function planIdea({ idea, ids, day }) {
+  async function planIdea({ idea, ids, day, caption }) {
     const files = (idea.files || []).filter(f => !f.removed && !f.used)
-    const row = { title: idea.title, caption: idea.caption, brand: idea.brand, idea_key: idea.key, post_date: day, notes: [idea.note, idea.link].filter(Boolean).join('\n') || null,
+    const row = { title: idea.title, caption, brand: idea.brand, idea_key: idea.key, post_date: day, notes: [idea.note, idea.link].filter(Boolean).join('\n') || null,
       ...(ids.length ? { media_item_ids: ids, media_options: ids, look_status: 'chosen' } : {}),
       ...(files.length ? { finished_files: files, use_finished: true, look_status: 'chosen' } : {}) }
     const { data, error } = await supabase.from('marketing_posts').insert(row).select()
@@ -194,9 +196,9 @@ export default function PostsPanel() {
   const otherIdeas = (ideas || []).filter(i => !i.trashed && (showPlanned || !i.planned) && !inClub(i.brand)).length
   const ideaCard = i => (
     <IdeaCard key={i.key} i={i} students={students} onFreq={() => cycleFreq(i)} copied={copied === i.key}
-      onPlan={ids => chooseDay(i, ids)} onFiles={files => saveIdeaState(i, { files })} onHide={() => saveIdeaState(i, { hidden: !i.trashed })} onEdit={i.own ? () => setAdding({ idea: i }) : null}
-      onCopy={() => { copyText(i.caption); flash(i.key) }}
-      onPreview={ids => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption: i.caption, media_item_ids: ids, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
+      onPlan={(ids, caption) => chooseDay(i, ids, caption)} onFiles={files => saveIdeaState(i, { files })} onHide={() => saveIdeaState(i, { hidden: !i.trashed })} onEdit={i.own ? () => setAdding({ idea: i }) : null}
+      onCopy={caption => { copyText(caption); flash(i.key) }}
+      onPreview={(ids, caption) => setPreview({ brand: i.brand, title: i.title, headline: i.headline, subline: i.subline, caption, media_item_ids: ids, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' && !i.groups })}
       onGraphic={() => setGraphic({ brand: i.brand, headline: i.headline, subline: i.subline, names: i.people.map(p => p.name).join('\n'), showNames: i.type !== 'record' })} />
   )
 
@@ -220,10 +222,11 @@ export default function PostsPanel() {
             style={{ background: on ? '#1D9E75' : 'transparent', color: on ? '#fff' : 'var(--text)', borderColor: on ? '#1D9E75' : 'var(--border-strong)' }}>{on ? '✓ ' : ''}{l}</button>
         })}
       </div>
-      {openCap === p.id && (
-        <textarea rows={6} defaultValue={p.caption || ''} placeholder="Caption…" onBlur={e => updatePost(p.id, { caption: e.target.value })}
+      {openCap === p.id && <>
+        <CaptionPicker post={p} value={p.caption} original={(ideas || []).find(i => i.key === p.idea_key)?.caption} onPick={c => { updatePost(p.id, { caption: c }); setCapRev(n => n + 1) }} />
+        <textarea key={capRev} rows={6} defaultValue={p.caption || ''} placeholder="Caption…" onBlur={e => updatePost(p.id, { caption: e.target.value })}
           style={{ width: '100%', fontSize: 14, marginTop: 8, resize: 'vertical' }} />
-      )}
+      </>}
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
         <button className="btn btn-sm" onClick={() => setOpenCap(openCap === p.id ? null : p.id)}>{openCap === p.id ? 'Done' : '📝 Caption'}</button>
         {openCap === p.id && p.caption && <button className="btn btn-sm" onClick={() => { copyText(p.caption); flash(p.id) }}>{copied === p.id ? '✓ Copied' : 'Copy caption'}</button>}

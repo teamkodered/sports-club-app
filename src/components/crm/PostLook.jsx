@@ -61,7 +61,7 @@ export default function PostLook({ post, students, onPatch, captionOpen, onCopy 
     try {
       const pics = mine.filter(f => f.kind === 'photo').map(f => f.path)
       const wanted = exclude.length && pics.length ? Object.values(await finishedUrls(pics)) : []
-      const next = wanted.length ? (await similarFor(supabase, post, wanted, thumbsFor, { exclude: [...exclude, ...chosen] })).map(x => x.id)
+      const next = wanted.length ? (await similarFor(supabase, post, wanted, thumbsFor, { exclude: [...exclude, ...chosen] })).map(x => x.id).concat(options.slice(2, 3))
         : await suggestMedia(supabase, post, [...exclude, ...chosen])
       if (next.length) await onPatch({ media_options: next })
       else if (exclude.length) alert('No more matching files in the Library for this post.')
@@ -92,8 +92,8 @@ export default function PostLook({ post, students, onPatch, captionOpen, onCopy 
   const Tile = ({ id, label }) => {
     const it = items[id], on = !post.use_finished && chosen.includes(id)
     return (
-      <div style={{ width: 104, flexShrink: 0 }}>
-        <div onClick={() => it && open(it)} style={{ position: 'relative', width: 104, height: 104, borderRadius: 8, overflow: 'hidden', background: 'var(--bg-secondary)', cursor: 'pointer', outline: on ? '3px solid #1D9E75' : 'none' }}>
+      <div style={{ width: 88, flexShrink: 0 }}>
+        <div onClick={() => it && open(it)} style={{ position: 'relative', width: 88, height: 88, borderRadius: 8, overflow: 'hidden', background: 'var(--bg-secondary)', cursor: 'pointer', outline: on ? '3px solid #1D9E75' : 'none' }}>
           {it && thumbs[it.path] ? <img src={thumbs[it.path]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
             : <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', fontSize: 24 }}>{it?.kind === 'video' ? '🎬' : '🖼'}</div>}
           {it?.kind === 'video' && <span style={{ position: 'absolute', bottom: 4, left: 4, fontSize: 14 }}>▶️</span>}
@@ -121,21 +121,21 @@ export default function PostLook({ post, students, onPatch, captionOpen, onCopy 
       <div style={{ display: 'flex', gap: 8, overflowX: 'auto', padding: '4px 4px 4px' }}>
         {chosen.filter(id => !options.includes(id)).map(id => <Tile key={id} id={id} label="Chosen" />)}
         {options.filter(id => !items[id]?.no_socials || chosen.includes(id)).map((id, n) => <Tile key={id} id={id} label={`Option ${n + 1}`} />)}
-        {post.use_graphic && <div style={{ width: 104, flexShrink: 0 }}>
-          <div style={{ width: 104, height: 104, borderRadius: 8, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 13, textAlign: 'center', background: 'var(--bg-secondary)', outline: '3px solid #1D9E75' }}><span style={{ fontSize: 26 }}>🎨</span>Branded graphic</div>
+        {post.use_graphic && <div style={{ width: 88, flexShrink: 0 }}>
+          <div style={{ width: 88, height: 88, borderRadius: 8, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, fontSize: 13, textAlign: 'center', background: 'var(--bg-secondary)', outline: '3px solid #1D9E75' }}><span style={{ fontSize: 26 }}>🎨</span>Branded graphic</div>
           <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>Chosen · no people</div>
         </div>}
         {/* what you've uploaded sits next to the Library options, so no choice is lost */}
         {mine.map(f => (
-          <div key={f.path} style={{ width: 104, flexShrink: 0 }}>
+          <div key={f.path} style={{ width: 88, flexShrink: 0 }}>
             <button type="button" disabled={approved} aria-pressed={!!post.use_finished} aria-label={`Use your graphic ${f.name}`} onClick={() => !post.use_finished && onPatch({ use_finished: true, use_graphic: false, look_status: 'chosen' })}
-              style={{ width: 104, height: 104, padding: 0, border: 0, borderRadius: 8, overflow: 'hidden', cursor: 'pointer', background: 'var(--bg-secondary)', outline: post.use_finished ? '3px solid #1D9E75' : 'none' }}>
+              style={{ width: 88, height: 88, padding: 0, border: 0, borderRadius: 8, overflow: 'hidden', cursor: 'pointer', background: 'var(--bg-secondary)', outline: post.use_finished ? '3px solid #1D9E75' : 'none' }}>
               {f.kind === 'photo' && mineSrc[f.path] ? <img src={mineSrc[f.path]} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <span style={{ fontSize: 24 }}>{f.kind === 'video' ? '🎬' : '🖼'}</span>}
             </button>
             <div style={{ fontSize: 11, color: 'var(--text-tertiary)', marginTop: 2 }}>Your graphic</div>
           </div>
         ))}
-        {!approved && <AddFinished post={post} onPatch={onPatch} label="Upload graphic" tile={104} />}
+        {!approved && <AddFinished post={post} onPatch={onPatch} label="Upload graphic" tile={88} />}
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
         {!approved && <button className="btn btn-sm" disabled={busy} onClick={() => more()}>🔄 {mine.some(f => f.kind === 'photo') ? 'Find similar' : 'New options'}</button>}

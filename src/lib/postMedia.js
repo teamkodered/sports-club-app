@@ -18,12 +18,18 @@ export function postMediaHints(post) {
 
 export async function suggestMedia(supabase, post, exclude = []) {
   const h = postMediaHints(post)
-  const { data, error } = await supabase.rpc('kc_media_suggest', {
-    p_post: post.id, p_discipline: h.discipline, p_category: h.category, p_kind: h.kind,
-    p_exclude: exclude, p_seed: Math.floor(Math.random() * 1e6), p_limit: 2,
-  })
-  if (error) throw error
-  return (data || []).map(r => (typeof r === 'string' ? r : r.kc_media_suggest))
+  const out = []
+  // the database gives one per folder, so ask again until there are three
+  for (let i = 0; i < 3 && out.length < 3; i++) {
+    const { data, error } = await supabase.rpc('kc_media_suggest', {
+      p_post: post.id, p_discipline: h.discipline, p_category: h.category, p_kind: h.kind,
+      p_exclude: [...exclude, ...out], p_seed: Math.floor(Math.random() * 1e6), p_limit: 3 - out.length,
+    })
+    if (error) throw error
+    if (!data?.length) break
+    out.push(...data.map(r => (typeof r === 'string' ? r : r.kc_media_suggest)))
+  }
+  return [...new Set(out)]
 }
 
 // 🖼 Suggested Library photos/videos for an idea on 💡 Ideas, best first:

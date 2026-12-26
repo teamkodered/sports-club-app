@@ -3,6 +3,7 @@ import { supabase } from '../../lib/supabase.js'
 import { BRANDS, FREQ_LABEL } from '../../lib/postIdeas.js'
 import { suggestForIdea, similarFor } from '../../lib/postMedia.js'
 import { UploadButton, finishedUrls } from './FinishedPicture.jsx'
+import CaptionPicker from './CaptionPicker.jsx'
 import { dbx, TagPeople } from './MediaLibrary.jsx'
 import { postName } from '../../lib/postIdeas.js'
 
@@ -127,6 +128,8 @@ function IdeaMedia({ idea, chosen, setChosen, students, onFiles }) {
 export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphic, onCopy, copied, onFreq, onFiles, onHide, onEdit }) {
   const [open, setOpen] = useState(false)
   const [cap, setCap] = useState(false)
+  const [picked, setPicked] = useState(null)         // one of the ready-made captions, carried onto the post
+  const caption = picked ?? i.caption
   const [chosen, setChosen] = useState([])
   const count = i.people?.length || 0
   const summary = [count ? `${count} ${count === 1 ? 'person' : 'people'}` : '', i.hidden ? `${i.hidden} named only` : '', i.mix || '', i.when || ''].filter(Boolean).join(' · ')
@@ -151,17 +154,18 @@ export default function IdeaCard({ i, students = {}, onPlan, onPreview, onGraphi
         {i.note && <div style={{ fontSize: 12, color: 'var(--text-tertiary)', marginTop: 4 }}>ℹ {i.note}</div>}
         {i.link && /^https?:/i.test(i.link) && <a href={i.link} target="_blank" rel="noreferrer" style={{ fontSize: 13, display: 'inline-block', marginTop: 6, overflowWrap: 'anywhere' }}>🔗 {i.link}</a>}
         <IdeaMedia idea={i} chosen={chosen} setChosen={setChosen} students={students} onFiles={onFiles} />
-        {cap && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: 'var(--bg-secondary)', borderRadius: 8, padding: 10, marginTop: 8 }}>{i.caption || 'No caption yet.'}</div>}
+        {cap && <CaptionPicker post={{ idea_key: i.key, brand: i.brand, title: i.title }} value={caption} original={i.caption} onPick={setPicked} />}
+        {cap && <div style={{ whiteSpace: 'pre-wrap', fontSize: 13, background: 'var(--bg-secondary)', borderRadius: 8, padding: 10, marginTop: 8 }}>{caption || 'No caption yet.'}</div>}
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 }}>
           <button className="btn btn-sm" onClick={() => setCap(c => !c)}>{cap ? 'Hide caption' : '📝 Caption'}</button>
-          <button className="btn btn-sm" onClick={() => onPreview(chosen)}>👁 Preview</button>
-          {cap && i.caption && <button className="btn btn-sm" onClick={onCopy}>{copied ? '✓ Copied' : 'Copy caption'}</button>}
+          <button className="btn btn-sm" onClick={() => onPreview(chosen, caption)}>👁 Preview</button>
+          {cap && caption && <button className="btn btn-sm" onClick={() => onCopy(caption)}>{copied ? '✓ Copied' : 'Copy caption'}</button>}
           {onEdit && <button className="btn btn-sm" onClick={onEdit}>✏️ Edit</button>}
           <button className="btn btn-sm" onClick={onGraphic}>🎨 Graphic</button>
           {i.type === 'plan' && onFreq && <button className="btn btn-sm" title="How often this idea comes back — press to change" onClick={onFreq}>{FREQ_LABEL[i.freq] || FREQ_LABEL.monthly}</button>}
           {i.planned ? <span style={{ fontSize: 13, color: '#1D9E75', alignSelf: 'center' }}>✓ In calendar</span>
             : i.freq === 'off' ? <span style={{ fontSize: 13, color: 'var(--text-tertiary)', alignSelf: 'center' }}>⏸ Off — press the frequency button to turn it back on</span>
-            : <button className="btn btn-sm btn-primary" onClick={() => onPlan(chosen)}>📅 Choose a day{chosen.length ? ` with ${chosen.length} picture${chosen.length === 1 ? '' : 's'}` : ''}</button>}
+            : <button className="btn btn-sm btn-primary" onClick={() => onPlan(chosen, caption)}>📅 Choose a day{chosen.length ? ` with ${chosen.length} picture${chosen.length === 1 ? '' : 's'}` : ''}</button>}
         </div>
       </>}
     </div>
